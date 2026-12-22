@@ -1,0 +1,17 @@
+# Backend dependencies and build output
+/backend/node_modules/
+/backend/dist/
+/backend/build/
+/backend/coverage/
+/backend/.nyc_output/
+/backend/*.tsbuildinfo
+
+# Backend environment files
+/backend/.env*
+!/backend/.env.example
+
+# Backend logs and local files
+/backend/logs/
+/backend/*.log
+/.DS_Store
+
