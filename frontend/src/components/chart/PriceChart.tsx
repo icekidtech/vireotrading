@@ -13,9 +13,12 @@ import {
   changeFromPrevious,
   INITIAL_CANDLES,
   candlesToApply,
+  applyTick,
   mergeCandles,
   nextRefreshDelayMs,
   OLDER_PAGE_CANDLES,
+  periodStartSeconds,
+  tickSchema,
   TIMEFRAMES,
   type Candle,
   type CandlesResponse,
@@ -27,6 +30,10 @@ import styles from "./PriceChart.module.css";
 
 const LOAD_OLDER_WHEN_WITHIN = 30; // candles from the left edge
 const SHOW_ON_OPEN = 120;
+/** While a live price has arrived this recently, the live stream is trusted for the candle being formed. */
+const LIVE_TICK_WINDOW_MS = 5000;
+/** The header and legend follow live prices at most this often; the chart itself updates on every price. */
+const READOUT_MS = 250;
 
 const price = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -70,6 +77,7 @@ export function PriceChart({ symbols }: { symbols: MarketSymbol[] }) {
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [refreshFailing, setRefreshFailing] = useState(false);
+  const [live, setLive] = useState(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -78,6 +86,8 @@ export function PriceChart({ symbols }: { symbols: MarketSymbol[] }) {
   const olderRef = useRef({ loading: false, exhausted: false });
   /** Which symbol and timeframe are shown now, so a slow answer for an earlier choice is ignored. */
   const currentRef = useRef({ symbol, timeframe, epoch: 0 });
+  /** When the last live price arrived. */
+  const lastTickAtRef = useRef(0);
 
   const symbolName = symbols.find((s) => s.id === symbol)?.name ?? symbol;
 
@@ -196,6 +206,54 @@ export function PriceChart({ symbols }: { symbols: MarketSymbol[] }) {
     return () => controller.abort();
   }, [symbol, timeframe, attempt]);
 
+  // ---- live prices ----
+  // One stream per market, through the app's server. Each price moves the candle being formed straight away.
+  useEffect(() => {
+    if (!symbol) return;
+    const source = new EventSource(`/api/market/stream?symbol=${encodeURIComponent(symbol)}`);
+    let readout: number | undefined;
+
+    function showReadout() {
+      readout = undefined;
+      setSummary(changeFromPrevious(candlesRef.current));
+      setLatest(candlesRef.current.at(-1) ?? null);
+    }
+
+    source.addEventListener("tick", (event) => {
+      let tick;
+      try {
+        tick = tickSchema.safeParse(JSON.parse((event as MessageEvent<string>).data));
+      } catch {
+        return;
+      }
+      const series = seriesRef.current;
+      if (!tick.success || !series) return;
+
+      const applied = applyTick(candlesRef.current, tick.data, currentRef.current.timeframe);
+      if (!applied) return; // no candles yet (still loading), or a price older than the newest candle
+      candlesRef.current = applied.candles;
+      lastTickAtRef.current = Date.now();
+      series.update(toBar(applied.candle));
+      readout ??= window.setTimeout(showReadout, READOUT_MS);
+    });
+    source.addEventListener("status", (event) => {
+      try {
+        setLive((JSON.parse((event as MessageEvent<string>).data) as { live?: boolean }).live === true);
+      } catch {
+        setLive(false);
+      }
+    });
+    // A refused stream (not available, too many open) stays closed; a dropped connection reconnects by itself.
+    source.onerror = () => setLive(false);
+
+    return () => {
+      source.close();
+      window.clearTimeout(readout);
+      // Resetting the indicator when the stream is replaced is the point of this cleanup.
+      setLive(false);
+    };
+  }, [symbol]);
+
   // ---- keep the chart current ----
   // Refreshes run on the candle clock: on a regular schedule (15 s for 1-minute candles, up to 60 s for longer ones) and
   // again just after each new candle opens. The server answers from its Redis cache, so this costs the data providers
@@ -215,8 +273,21 @@ export function PriceChart({ symbols }: { symbols: MarketSymbol[] }) {
         const series = seriesRef.current;
         if (currentRef.current.epoch !== epoch || !series || result.candles.length === 0) return;
 
-        for (const candle of candlesToApply(candlesRef.current, result.candles)) series.update(toBar(candle));
-        candlesRef.current = mergeCandles(candlesRef.current, result.candles);
+        // While live prices are flowing they own the candle being formed; the refresh then only supplies finished candles.
+        const streaming = Date.now() - lastTickAtRef.current < LIVE_TICK_WINDOW_MS;
+        const usable = streaming ? result.candles.filter((c) => c.time < periodStartSeconds(tf, Date.now() / 1000)) : result.candles;
+
+        const held = candlesRef.current;
+        const newest = held.at(-1)?.time ?? 0;
+        // A finished candle's true open, high, low and close replace the ones built from live prices.
+        const corrected = usable.some((c) => {
+          const mine = held.find((h) => h.time === c.time);
+          return mine !== undefined && c.time < newest && (mine.open !== c.open || mine.high !== c.high || mine.low !== c.low || mine.close !== c.close);
+        });
+        const merged = mergeCandles(held, usable);
+        if (corrected) series.setData(merged.map(toBar));
+        else for (const candle of candlesToApply(held, usable)) series.update(toBar(candle));
+        candlesRef.current = merged;
         setSummary(changeFromPrevious(candlesRef.current));
         setLatest(candlesRef.current.at(-1) ?? null);
         setStale(result.stale);
@@ -280,7 +351,11 @@ export function PriceChart({ symbols }: { symbols: MarketSymbol[] }) {
         <div>
           <h2 className={styles.name}>{symbolName}</h2>
           <p className={styles.meta}>
-            {symbol} · {timeframe} · UTC
+            {symbol} · {timeframe} · UTC{" "}
+            <span className={live ? styles.liveOn : styles.liveOff} title={live ? "Prices are streaming live" : "Prices refresh every few seconds"}>
+              <span className={styles.dot} aria-hidden="true" />
+              {live ? "Live" : "Delayed"}
+            </span>
           </p>
         </div>
         {summary ? (

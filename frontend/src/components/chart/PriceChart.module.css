@@ -65,6 +65,46 @@
   font-size: 13px;
 }
 
+.liveOn,
+.liveOff {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 6px;
+  font-weight: 600;
+}
+
+.liveOn {
+  color: var(--up);
+}
+
+.liveOff {
+  color: var(--text-muted);
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.liveOn .dot {
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .liveOn .dot {
+    animation: none;
+  }
+}
+
 .price {
   display: flex;
   align-items: baseline;

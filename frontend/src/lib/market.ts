@@ -66,7 +66,7 @@ export function changeFromPrevious(candles: Candle[]): { price: number; percent:
 /** How often to check for a change in the candle being formed, in seconds. Shorter timeframes move faster. */
 export const REFRESH_SECONDS: Record<Timeframe, number> = { "1m": 15, "5m": 30, "15m": 30, "30m": 60, "1h": 60, "4h": 60, "1d": 60, "1w": 60 };
 
-const PERIOD_SECONDS: Record<Timeframe, number> = { "1m": 60, "5m": 300, "15m": 900, "30m": 1800, "1h": 3600, "4h": 14_400, "1d": 86_400, "1w": 604_800 };
+export const PERIOD_SECONDS: Record<Timeframe, number> = { "1m": 60, "5m": 300, "15m": 900, "30m": 1800, "1h": 3600, "4h": 14_400, "1d": 86_400, "1w": 604_800 };
 /** A moment after a candle opens, so the provider has had time to publish it. */
 const NEW_CANDLE_GRACE_MS = 1500;
 
@@ -92,4 +92,38 @@ export function candlesToApply(held: Candle[], incoming: Candle[]): Candle[] {
   const newest = held.at(-1)?.time;
   if (newest === undefined) return incoming;
   return incoming.filter((candle) => candle.time >= newest);
+}
+
+/** When the candle containing this moment opened, in seconds since 1970 (UTC). Weekly candles open on Monday. */
+export function periodStartSeconds(timeframe: Timeframe, seconds: number): number {
+  const period = PERIOD_SECONDS[timeframe];
+  if (timeframe === "1w") {
+    const monday = 4 * 86_400; // 1 January 1970 was a Thursday, so the first Monday is 4 days in
+    return Math.floor((seconds - monday) / period) * period + monday;
+  }
+  return Math.floor(seconds / period) * period;
+}
+
+export const tickSchema = z.object({ price: z.number().positive(), time: z.number() });
+export type Tick = z.infer<typeof tickSchema>;
+
+/**
+ * Applies a live price to the candle being formed. If the newest candle is the current period's, its high, low and
+ * close follow the price. If a new period has begun, the price opens a new candle. A price older than the newest
+ * candle is ignored. Returns the new list and the candle to draw, or null when nothing changes.
+ */
+export function applyTick(candles: Candle[], tick: Tick, timeframe: Timeframe): { candles: Candle[]; candle: Candle } | null {
+  const last = candles.at(-1);
+  if (!last) return null;
+  const start = periodStartSeconds(timeframe, Math.floor(tick.time / 1000));
+
+  if (last.time === start) {
+    const candle = { ...last, high: Math.max(last.high, tick.price), low: Math.min(last.low, tick.price), close: tick.price };
+    return { candles: [...candles.slice(0, -1), candle], candle };
+  }
+  if (last.time < start) {
+    const candle = { time: start, open: tick.price, high: tick.price, low: tick.price, close: tick.price };
+    return { candles: [...candles, candle], candle };
+  }
+  return null;
 }

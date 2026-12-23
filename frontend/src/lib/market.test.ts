@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { candlesQuerySchema, candlesToApply, changeFromPrevious, INITIAL_CANDLES, mergeCandles, nextRefreshDelayMs, REFRESH_SECONDS, TIMEFRAMES, type Candle } from "./market";
+import { applyTick, candlesQuerySchema, candlesToApply, periodStartSeconds, changeFromPrevious, INITIAL_CANDLES, mergeCandles, nextRefreshDelayMs, REFRESH_SECONDS, TIMEFRAMES, type Candle } from "./market";
 
 const c = (time: number, close = 1): Candle => ({ time, open: 1, high: 2, low: 0.5, close });
 
@@ -104,5 +104,71 @@ describe("nextRefreshDelayMs", () => {
         expect(delay).toBeLessThanOrEqual(REFRESH_SECONDS[tf] * 1000);
       }
     }
+  });
+});
+
+describe("periodStartSeconds", () => {
+  const sec = (iso: string) => Date.parse(iso) / 1000;
+
+  it("finds when the candle containing a moment opened", () => {
+    expect(periodStartSeconds("1m", sec("2026-12-23T18:39:42Z"))).toBe(sec("2026-12-23T18:39:00Z"));
+    expect(periodStartSeconds("15m", sec("2026-12-23T18:44:59Z"))).toBe(sec("2026-12-23T18:30:00Z"));
+    expect(periodStartSeconds("4h", sec("2026-12-23T18:44:59Z"))).toBe(sec("2026-12-23T16:00:00Z"));
+    expect(periodStartSeconds("1d", sec("2026-12-23T23:59:59Z"))).toBe(sec("2026-12-23T00:00:00Z"));
+  });
+
+  it("opens a candle exactly on the boundary", () => {
+    expect(periodStartSeconds("1m", sec("2026-12-23T18:40:00Z"))).toBe(sec("2026-12-23T18:40:00Z"));
+  });
+
+  it("opens weekly candles on Monday 00:00 UTC", () => {
+    // 2026-12-23 is a Wednesday; its week opened Monday 2026-12-21.
+    expect(periodStartSeconds("1w", sec("2026-12-23T18:39:42Z"))).toBe(sec("2026-12-21T00:00:00Z"));
+    expect(periodStartSeconds("1w", sec("2026-12-21T00:00:00Z"))).toBe(sec("2026-12-21T00:00:00Z"));
+    expect(periodStartSeconds("1w", sec("2026-12-20T23:59:59Z"))).toBe(sec("2026-12-14T00:00:00Z"));
+  });
+});
+
+describe("applyTick", () => {
+  const at = (iso: string) => Date.parse(iso);
+  const candle = (time: string): Candle => ({ time: Date.parse(time) / 1000, open: 100, high: 110, low: 90, close: 105 });
+
+  it("moves the candle being formed: close follows the price, high and low stretch when it goes beyond them", () => {
+    const held = [candle("2026-12-23T18:38:00Z"), candle("2026-12-23T18:39:00Z")];
+    const up = applyTick(held, { price: 120, time: at("2026-12-23T18:39:30Z") }, "1m")!;
+    expect(up.candle).toEqual({ time: held[1]!.time, open: 100, high: 120, low: 90, close: 120 });
+    const down = applyTick(up.candles, { price: 80, time: at("2026-12-23T18:39:40Z") }, "1m")!;
+    expect(down.candle).toEqual({ time: held[1]!.time, open: 100, high: 120, low: 80, close: 80 });
+    const inside = applyTick(down.candles, { price: 100, time: at("2026-12-23T18:39:50Z") }, "1m")!;
+    expect(inside.candle).toMatchObject({ high: 120, low: 80, close: 100 });
+    expect(inside.candles).toHaveLength(2); // the same candle, not a new one
+  });
+
+  it("opens a new candle when a new period begins, at the price", () => {
+    const held = [candle("2026-12-23T18:39:00Z")];
+    const next = applyTick(held, { price: 111, time: at("2026-12-23T18:40:01Z") }, "1m")!;
+    expect(next.candle).toEqual({ time: Date.parse("2026-12-23T18:40:00Z") / 1000, open: 111, high: 111, low: 111, close: 111 });
+    expect(next.candles).toHaveLength(2);
+    expect(next.candles[0]).toBe(held[0]); // earlier candles are untouched
+  });
+
+  it("works on longer timeframes: a price inside the 15-minute candle updates it, a price after it opens the next", () => {
+    const held = [candle("2026-12-23T18:30:00Z")];
+    expect(applyTick(held, { price: 107, time: at("2026-12-23T18:44:00Z") }, "15m")!.candles).toHaveLength(1);
+    expect(applyTick(held, { price: 107, time: at("2026-12-23T18:45:00Z") }, "15m")!.candles).toHaveLength(2);
+  });
+
+  it("ignores a price older than the newest candle, and does nothing without candles", () => {
+    const held = [candle("2026-12-23T18:39:00Z")];
+    expect(applyTick(held, { price: 100, time: at("2026-12-23T18:38:59Z") }, "1m")).toBeNull();
+    expect(applyTick([], { price: 100, time: at("2026-12-23T18:38:59Z") }, "1m")).toBeNull();
+  });
+
+  it("does not change the list it is given", () => {
+    const held = [candle("2026-12-23T18:39:00Z")];
+    const snapshot = JSON.stringify(held);
+    applyTick(held, { price: 500, time: at("2026-12-23T18:39:30Z") }, "1m");
+    applyTick(held, { price: 500, time: at("2026-12-23T18:41:30Z") }, "1m");
+    expect(JSON.stringify(held)).toBe(snapshot);
   });
 });

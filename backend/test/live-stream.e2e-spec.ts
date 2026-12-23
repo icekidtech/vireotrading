@@ -64,8 +64,12 @@ describe('live price stream (e2e)', () => {
     base = (await app.getUrl()).replace('[::1]', '127.0.0.1');
     token = (await app.get(AuthService).register('stream@example.com', 'correct horse battery')).accessToken;
   });
+  // Each test closes what it opened, so tests do not use up one another's per-person limit.
+  afterEach(async () => {
+    for (const stream of open.splice(0)) stream.close();
+    await new Promise((r) => setTimeout(r, 100));
+  });
   afterAll(async () => {
-    for (const stream of open) stream.close();
     await app.close();
     await client.close();
   });
