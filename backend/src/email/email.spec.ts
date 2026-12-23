@@ -1,0 +1,128 @@
+import type { ConfigService } from '@nestjs/config';
+import { describe, expect, it, vi } from 'vitest';
+import type { Env } from '../config/env.js';
+import { EmailNotConfiguredError, EmailService, type MailClient } from './email.service.js';
+import { escapeHtml, htmlToText, renderTemplate } from './template-renderer.js';
+import { EMAIL_TEMPLATE_META, describeDuration, type EmailTemplateName, type EmailTemplates } from './templates.js';
+
+function service(overrides: Partial<Record<keyof Env, string>> = {}, client: MailClient | null = null) {
+  const values: Record<string, string | undefined> = {
+    EMAIL_FROM: 'Vireo Trading <no-reply@test.example>',
+    EMAIL_LOGO_URL: 'https://assets.test.example/logo.png',
+    ...overrides,
+  };
+  return new EmailService({ get: (key: string) => values[key] } as unknown as ConfigService<Env, true>, client);
+}
+
+const SAMPLES: { [K in EmailTemplateName]: EmailTemplates[K] } = {
+  'verify-email': { email: 'a@example.com', url: 'https://app.example/verify-email?token=abc', expiresIn: '24 hours' },
+  welcome: { url: 'https://app.example/dashboard' },
+  'password-reset': { email: 'a@example.com', url: 'https://app.example/reset-password?token=abc', expiresIn: '1 hour' },
+  'password-changed': { email: 'a@example.com', url: 'https://app.example/forgot-password' },
+};
+
+describe('renderTemplate', () => {
+  it('escapes values so they cannot inject markup', () => {
+    const html = renderTemplate('<p>{{name}}</p>', { name: '<script>alert(1)</script> & "x"' });
+    expect(html).toBe('<p>&lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;x&quot;</p>');
+  });
+
+  it('only puts trusted HTML where triple braces are used', () => {
+    expect(renderTemplate('{{{content}}}', {}, { content: '<b>ok</b>' })).toBe('<b>ok</b>');
+    expect(() => renderTemplate('{{{content}}}', {})).toThrow(/content/);
+  });
+
+  it('handles if / else blocks', () => {
+    const template = '{{#if logo}}IMG{{else}}TEXT{{/if}}';
+    expect(renderTemplate(template, { logo: 'x' })).toBe('IMG');
+    expect(renderTemplate(template, { logo: undefined })).toBe('TEXT');
+  });
+
+  it('refuses to render when a value is missing', () => {
+    expect(() => renderTemplate('Hello {{name}}', {})).toThrow(/name/);
+  });
+
+  it('escapeHtml covers the five characters', () => {
+    expect(escapeHtml(`&<>"'`)).toBe('&amp;&lt;&gt;&quot;&#39;');
+  });
+});
+
+describe('htmlToText', () => {
+  it('keeps links readable and strips markup', () => {
+    const text = htmlToText('<p>Hi <strong>there</strong></p><p><a href="https://x.example/a?b=1&amp;c=2">Confirm</a></p>');
+    expect(text).toContain('Hi there');
+    expect(text).toContain('Confirm (https://x.example/a?b=1&c=2)');
+    expect(text).not.toContain('<');
+  });
+});
+
+describe('describeDuration', () => {
+  it('speaks in minutes and hours', () => {
+    expect(describeDuration(60 * 60_000)).toBe('1 hour');
+    expect(describeDuration(24 * 60 * 60_000)).toBe('24 hours');
+    expect(describeDuration(45 * 60_000)).toBe('45 minutes');
+    expect(describeDuration(1000)).toBe('1 minute');
+  });
+});
+
+describe('EmailService templates', () => {
+  it.each(Object.keys(EMAIL_TEMPLATE_META) as EmailTemplateName[])('renders "%s" completely', (name) => {
+    const { subject, html, text } = service().render(name, SAMPLES[name] as never);
+    expect(subject).toBe(EMAIL_TEMPLATE_META[name].subject);
+    expect(html).not.toMatch(/\{\{/); // nothing left unfilled
+    expect(html).toContain('<!doctype html>');
+    expect(html).toContain(escapeHtml(EMAIL_TEMPLATE_META[name].preheader));
+    expect(html).toContain('https://assets.test.example/logo.png');
+    expect(html).toContain('info@vireofinance.app');
+    expect(text).not.toContain('<');
+    expect(text.length).toBeGreaterThan(40);
+    const url = (SAMPLES[name] as { url: string }).url;
+    expect(html).toContain(url);
+    expect(text).toContain(url);
+  });
+
+  it('shows the name as text when there is no logo URL', () => {
+    const { html } = service({ EMAIL_LOGO_URL: undefined }).render('welcome', SAMPLES.welcome);
+    expect(html).not.toContain('<img');
+    expect(html).toContain('Vireo Trading</span>');
+  });
+
+  it('cannot be tricked by a hostile address', () => {
+    const { html } = service().render('verify-email', { ...SAMPLES['verify-email'], email: '"><script>x()</script>@example.com' });
+    expect(html).not.toContain('<script>');
+  });
+});
+
+describe('EmailService sending', () => {
+  it('refuses to send when email is not configured', async () => {
+    const unconfigured = service({}, null);
+    expect(unconfigured.isConfigured()).toBe(false);
+    await expect(unconfigured.send('welcome', 'a@example.com', SAMPLES.welcome)).rejects.toBeInstanceOf(EmailNotConfiguredError);
+  });
+
+  it('is not configured without a sender address', () => {
+    const client = { emails: { send: vi.fn() } } as unknown as MailClient;
+    expect(service({ EMAIL_FROM: undefined }, client).isConfigured()).toBe(false);
+  });
+
+  it('sends the rendered subject, html and text to the recipient', async () => {
+    const send = vi.fn().mockResolvedValue({ data: { id: '1' }, error: null });
+    const mailer = service({}, { emails: { send } } as unknown as MailClient);
+    await mailer.send('welcome', 'a@example.com', SAMPLES.welcome);
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        from: 'Vireo Trading <no-reply@test.example>',
+        to: 'a@example.com',
+        subject: 'Welcome to Vireo Trading',
+        html: expect.stringContaining('Welcome to Vireo Trading'),
+        text: expect.stringContaining('https://app.example/dashboard'),
+      }),
+    );
+  });
+
+  it('fails, without leaking Resend details to the caller, when Resend refuses', async () => {
+    const send = vi.fn().mockResolvedValue({ data: null, error: { name: 'validation_error', message: 'bad domain' } });
+    const mailer = service({}, { emails: { send } } as unknown as MailClient);
+    await expect(mailer.send('welcome', 'a@example.com', SAMPLES.welcome)).rejects.toThrow('Could not send the "welcome" email');
+  });
+});

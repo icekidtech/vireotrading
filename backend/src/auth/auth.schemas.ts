@@ -19,3 +19,15 @@ export const refreshSchema = z.object({
   refreshToken: z.string().min(1).max(512),
 });
 export type RefreshBody = z.infer<typeof refreshSchema>;
+
+export const forgotPasswordSchema = z.object({ email });
+export type ForgotPasswordBody = z.infer<typeof forgotPasswordSchema>;
+
+export const resetPasswordSchema = z.object({
+  token: z.string().min(1).max(512),
+  password: z.string().min(10, 'Password must be at least 10 characters').max(128),
+});
+export type ResetPasswordBody = z.infer<typeof resetPasswordSchema>;
+
+export const verifyEmailSchema = z.object({ token: z.string().min(1).max(512) });
+export type VerifyEmailBody = z.infer<typeof verifyEmailSchema>;

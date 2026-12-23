@@ -178,3 +178,11 @@
   gap: 12px;
   margin-top: 18px;
 }
+
+.verified {
+  color: var(--success);
+}
+
+.unverified {
+  color: var(--text-muted);
+}

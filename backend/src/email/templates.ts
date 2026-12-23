@@ -1,0 +1,38 @@
+/** Every email the app sends: its file in `templates/`, subject, inbox preview line and the values it needs. */
+export interface EmailTemplates {
+  'verify-email': { email: string; url: string; expiresIn: string };
+  welcome: { url: string };
+  'password-reset': { email: string; url: string; expiresIn: string };
+  'password-changed': { email: string; url: string };
+}
+
+export type EmailTemplateName = keyof EmailTemplates;
+
+export const EMAIL_TEMPLATE_META: Record<EmailTemplateName, { subject: string; preheader: string }> = {
+  'verify-email': {
+    subject: 'Confirm your email for Vireo Trading',
+    preheader: 'One click to confirm your email address.',
+  },
+  welcome: {
+    subject: 'Welcome to Vireo Trading',
+    preheader: 'Your email is confirmed and your account is ready.',
+  },
+  'password-reset': {
+    subject: 'Reset your Vireo Trading password',
+    preheader: 'Use this link to choose a new password.',
+  },
+  'password-changed': {
+    subject: 'Your Vireo Trading password was changed',
+    preheader: "If this wasn't you, reset your password right away.",
+  },
+};
+
+/** "1 hour", "45 minutes": how long a link lives, for the email text. */
+export function describeDuration(milliseconds: number): string {
+  const minutes = Math.max(Math.round(milliseconds / 60_000), 1);
+  if (minutes >= 60) {
+    const hours = Math.round(minutes / 60);
+    return hours === 1 ? '1 hour' : `${hours} hours`;
+  }
+  return minutes === 1 ? '1 minute' : `${minutes} minutes`;
+}

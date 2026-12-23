@@ -36,7 +36,7 @@ Note: Lightweight Charts only renders candles. It supplies no market data, and n
 |---|---|
 | `#05161A` `#072E33` `#0C7075` `#0F969C` `#6DA5C0` `#294D61` | `#111522` `#1E263B` `#303D59` `#536684` `#98A9C4` `#DCE3EF` |
 
-Candle up/down colours (green/red), warnings and errors are separate semantic colours that stay readable in both themes.
+Candles are red and green (green up, red down) in both themes, the colours traders expect. Letting users customise candle colours and other chart styling is planned for the dashboard later, not now. Warnings and errors are separate semantic colours that stay readable in both themes.
 
 **Screens**
 - Sign-up, sign-in and forgot-password: glass card on a full-screen background, based on the supplied references. Fields are email and password (the backend signs in by email, not username).

@@ -44,6 +44,9 @@
 :root {
   --danger: #ff8a8a;
   --success: #5fd6a0;
+  /* Candles: the colours traders expect, the same in both themes. */
+  --up: #2ebd85;
+  --down: #f6465d;
   --radius: 14px;
   --radius-pill: 999px;
   --font: var(--font-geist-sans), system-ui, -apple-system, "Segoe UI", sans-serif;

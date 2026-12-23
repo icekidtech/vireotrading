@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ResendVerification } from "@/components/ResendVerification";
 import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 import { requireUser } from "@/lib/dal";
 import { logoutEverywhereAction } from "../../(auth)/actions";
@@ -26,10 +27,17 @@ export default async function DashboardPage() {
               <dd>{user.email}</dd>
             </div>
             <div className={styles.fact}>
+              <dt>Email status</dt>
+              <dd className={user.emailVerified ? styles.verified : styles.unverified}>
+                {user.emailVerified ? "Confirmed" : "Not confirmed yet"}
+              </dd>
+            </div>
+            <div className={styles.fact}>
               <dt>Member since</dt>
               <dd>{memberSince}</dd>
             </div>
           </dl>
+          {user.emailVerified ? null : <ResendVerification />}
         </section>
 
         <section className={styles.panel} aria-labelledby="appearance-title">

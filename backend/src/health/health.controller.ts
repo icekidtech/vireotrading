@@ -6,7 +6,7 @@ import { sql } from 'drizzle-orm';
 import type { Database } from '../db/database.js';
 
 @Public()
-@SkipThrottle({ default: true, auth: true, login: true })
+@SkipThrottle({ default: true, auth: true, login: true, mail: true })
 @Controller()
 export class HealthController {
   constructor(@InjectDrizzle() private readonly db: Database) {}

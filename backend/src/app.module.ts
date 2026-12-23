@@ -7,6 +7,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import type { Request } from 'express';
 import { AuthModule } from './auth/auth.module.js';
 import { envSchema, type Env } from './config/env.js';
+import { EmailModule } from './email/email.module.js';
 import { DatabaseModule } from './db/database.module.js';
 import { HealthModule } from './health/health.module.js';
 import { UsersModule } from './users/users.module.js';
@@ -36,6 +37,9 @@ const requestPath = (context: ExecutionContext) => context.switchToHttp().getReq
           ttl: config.get('REFRESH_TOKEN_TTL', { infer: true }),
           absoluteTtl: config.get('REFRESH_TOKEN_ABSOLUTE_TTL', { infer: true }),
         },
+        // Where the links in emails lead: pages in the product app that take ?token=... and post it back.
+        passwordReset: { url: `${config.get('APP_URL', { infer: true })}/reset-password`, ttl: '1h' },
+        emailVerification: { url: `${config.get('APP_URL', { infer: true })}/verify-email`, ttl: '24h' },
       }),
     }),
     ThrottlerModule.forRoot({
@@ -44,6 +48,17 @@ const requestPath = (context: ExecutionContext) => context.switchToHttp().getReq
         { name: 'default', ttl: 60_000, limit: 120 },
         // Sign-up, sign-in and token routes: tighter, set per route with @Throttle().
         { name: 'auth', ttl: 60_000, limit: 30, skipIf: (c) => !requestPath(c).startsWith('/auth/') },
+        // Emails we send: per IP and email, so nobody can use us to flood an inbox.
+        {
+          name: 'mail',
+          ttl: 15 * 60_000,
+          limit: 3,
+          skipIf: (c) => !['/auth/forgot-password', '/auth/resend-verification'].includes(requestPath(c)),
+          getTracker: (req) => {
+            const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase().slice(0, 254) : '';
+            return `${req.ip}|${email}`;
+          },
+        },
         // Sign-in attempts per IP *and* email, so a single account can't be guessed at from one place.
         {
           name: 'login',
@@ -58,6 +73,7 @@ const requestPath = (context: ExecutionContext) => context.switchToHttp().getReq
       ],
     }),
     UsersModule,
+    EmailModule,
     AuthModule,
     HealthModule,
   ],

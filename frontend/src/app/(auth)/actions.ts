@@ -4,7 +4,14 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { backendFetch } from "@/lib/backend";
 import { getClientIp, getCurrentUser } from "@/lib/dal";
-import { loginSchema, registerSchema, type FormState } from "@/lib/schemas";
+import {
+  forgotPasswordSchema,
+  loginSchema,
+  registerSchema,
+  resetPasswordSchema,
+  tokenSchema,
+  type FormState,
+} from "@/lib/schemas";
 import {
   ACCESS_COOKIE,
   REFRESH_COOKIE,
@@ -109,4 +116,86 @@ export async function logoutEverywhereAction(): Promise<void> {
   }
   await endSession();
   redirect("/login");
+}
+
+const EMAIL_UNAVAILABLE = "Email isn't available right now. Please try again later.";
+const TOO_MANY = "Too many attempts. Wait a few minutes and try again.";
+const BAD_LINK = "This link is invalid or has expired. Request a new one.";
+
+export async function forgotPasswordAction(_previous: FormState, formData: FormData): Promise<FormState> {
+  const email = String(formData.get("email") ?? "");
+  const parsed = forgotPasswordSchema.safeParse({ email });
+  if (!parsed.success) return { email, fieldErrors: firstFieldErrors(parsed.error.issues) };
+
+  const response = await backendFetch("/auth/forgot-password", {
+    method: "POST",
+    body: parsed.data,
+    clientIp: await getClientIp(),
+  });
+
+  // The same answer whether or not the address has an account, so the form reveals nothing.
+  if (response.status === 202) {
+    return { done: true, message: "If an account exists for that email, a reset link is on its way. Check your inbox." };
+  }
+  if (response.status === 503) return { email, error: EMAIL_UNAVAILABLE };
+  if (response.status === 429) return { email, error: TOO_MANY };
+  return { email, error: GENERIC_ERROR };
+}
+
+export async function resetPasswordAction(_previous: FormState, formData: FormData): Promise<FormState> {
+  const parsed = resetPasswordSchema.safeParse({
+    token: formData.get("token"),
+    password: formData.get("password"),
+    confirmPassword: formData.get("confirmPassword"),
+  });
+  if (!parsed.success) {
+    const fieldErrors = firstFieldErrors(parsed.error.issues);
+    // A missing token is not a field the person can fix.
+    return fieldErrors && Object.keys(fieldErrors).length > 0 ? { fieldErrors } : { error: BAD_LINK };
+  }
+
+  const response = await backendFetch("/auth/reset-password", {
+    method: "POST",
+    body: { token: parsed.data.token, password: parsed.data.password },
+    clientIp: await getClientIp(),
+  });
+
+  if (response.status === 204) redirect("/login?reset=1");
+  if (response.status === 400) return { error: BAD_LINK };
+  if (response.status === 429) return { error: TOO_MANY };
+  return { error: GENERIC_ERROR };
+}
+
+export async function verifyEmailAction(_previous: FormState, formData: FormData): Promise<FormState> {
+  const parsed = tokenSchema.safeParse({ token: formData.get("token") });
+  if (!parsed.success) return { error: BAD_LINK };
+
+  const response = await backendFetch("/auth/verify-email", {
+    method: "POST",
+    body: parsed.data,
+    clientIp: await getClientIp(),
+  });
+
+  if (response.status === 200) return { done: true, message: "Your email is confirmed." };
+  if (response.status === 400) return { error: BAD_LINK };
+  if (response.status === 429) return { error: TOO_MANY };
+  return { error: GENERIC_ERROR };
+}
+
+export async function resendVerificationAction(): Promise<FormState> {
+  const accessToken = (await cookies()).get(ACCESS_COOKIE)?.value;
+  if (!accessToken) redirect("/session/expired");
+
+  const response = await backendFetch("/auth/resend-verification", {
+    method: "POST",
+    accessToken,
+    clientIp: await getClientIp(),
+  });
+
+  if (response.status === 202) return { done: true, message: "We sent you a new confirmation link. Check your inbox." };
+  if (response.status === 409) return { done: true, message: "Your email is already confirmed." };
+  if (response.status === 401) redirect("/session/expired");
+  if (response.status === 503) return { error: EMAIL_UNAVAILABLE };
+  if (response.status === 429) return { error: TOO_MANY };
+  return { error: GENERIC_ERROR };
 }

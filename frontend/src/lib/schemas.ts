@@ -19,6 +19,21 @@ export const registerSchema = z
     message: "Passwords do not match",
   });
 
+export const forgotPasswordSchema = z.object({ email });
+
+export const resetPasswordSchema = z
+  .object({
+    token: z.string().min(1).max(512),
+    password: z.string().min(10, "Use at least 10 characters").max(128, "Use at most 128 characters"),
+    confirmPassword: z.string(),
+  })
+  .refine((value) => value.password === value.confirmPassword, {
+    path: ["confirmPassword"],
+    message: "Passwords do not match",
+  });
+
+export const tokenSchema = z.object({ token: z.string().min(1).max(512) });
+
 export const THEMES = ["teal", "navy"] as const;
 export type Theme = (typeof THEMES)[number];
 export const themeSchema = z.enum(THEMES);
@@ -28,6 +43,10 @@ export interface FormState {
   error?: string;
   /** Messages for single fields. */
   fieldErrors?: Partial<Record<"email" | "password" | "confirmPassword", string>>;
+  /** A friendly confirmation (for example "we sent you an email"). */
+  message?: string;
+  /** The task finished (for example the email was confirmed). */
+  done?: boolean;
   /** Echoed back so the field keeps its value after an error. The password is never echoed. */
   email?: string;
 }

@@ -26,6 +26,11 @@ describe("buildCsp", () => {
     expect(prod).not.toContain("ws://");
   });
 
+  it("keeps styles locked to the nonce in production, and loosens only in development", () => {
+    expect(buildCsp("n", false)).toContain("style-src 'self' 'nonce-n'");
+    expect(buildCsp("n", true)).toContain("style-src 'self' 'unsafe-inline'");
+  });
+
   it("makes a different nonce every time", () => {
     expect(generateNonce()).not.toBe(generateNonce());
   });

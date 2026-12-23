@@ -58,23 +58,21 @@
 }
 
 .up line {
-  stroke: var(--accent);
+  stroke: var(--up);
   stroke-width: 2;
 }
 
 .up rect {
-  fill: var(--accent);
+  fill: var(--up);
 }
 
 .down line {
-  stroke: var(--text-muted);
+  stroke: var(--down);
   stroke-width: 2;
 }
 
 .down rect {
-  fill: var(--border);
-  stroke: var(--text-muted);
-  stroke-width: 2;
+  fill: var(--down);
 }
 
 .tagline {
@@ -135,4 +133,19 @@
   text-align: center;
   color: var(--text-muted);
   font-size: 14px;
+}
+
+.formNotice {
+  padding: 12px 16px;
+  border: 1px solid color-mix(in srgb, var(--success) 50%, transparent);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--success) 10%, transparent);
+  color: var(--success);
+  font-size: 14px;
+}
+
+.forgot {
+  align-self: flex-end;
+  margin-top: -8px;
+  font-size: 13px;
 }

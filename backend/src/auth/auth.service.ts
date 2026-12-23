@@ -1,5 +1,14 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
-import { PasswordHasher, TokenService, type TokenPair } from '@nestjs/authentication';
+import { BadRequestException, ConflictException, Injectable, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import {
+  EmailVerificationService,
+  PasswordHasher,
+  PasswordResetService,
+  TokenService,
+  type TokenPair,
+} from '@nestjs/authentication';
+import type { Env } from '../config/env.js';
+import { EmailService } from '../email/email.service.js';
 import { UsersRepository, type User } from '../users/users.repository.js';
 
 export interface AuthResult extends TokenPair {
@@ -12,11 +21,16 @@ export class AuthService {
     private readonly users: UsersRepository,
     private readonly passwordHasher: PasswordHasher,
     private readonly tokens: TokenService,
+    private readonly passwordReset: PasswordResetService,
+    private readonly emailVerification: EmailVerificationService,
+    private readonly email: EmailService,
+    private readonly config: ConfigService<Env, true>,
   ) {}
 
   async register(email: string, password: string): Promise<AuthResult> {
     // Insert and let the unique index decide (409): a lookup first would race.
     const user = await this.users.create(email, await this.passwordHasher.hash(password));
+    this.sendVerificationInBackground(user);
     return { user, ...(await this.issue(user)) };
   }
 
@@ -46,6 +60,57 @@ export class AuthService {
   /** Signs out every device. Access tokens already issued live until they expire (keep the TTL short). */
   logoutEverywhere(userId: string): Promise<void> {
     return this.tokens.revokeAll(userId);
+  }
+
+  /**
+   * Asks for a reset link by email. Always answers the same, whether or not the address has an
+   * account, and the email goes out in the background, so the response time doesn't tell either.
+   * The one honest exception: when email is not set up, nothing can be sent, so say so.
+   */
+  requestPasswordReset(email: string): void {
+    this.requireEmail();
+    this.passwordReset.request(email);
+  }
+
+  /** Spends a reset link and sets the new password. Every session of the user ends. */
+  async resetPassword(token: string, password: string): Promise<void> {
+    const result = await this.passwordReset.reset(token, password);
+    if (!result) throw new BadRequestException('This link is invalid or has expired. Request a new one.');
+
+    const user = await this.users.findById(result.userId);
+    if (user) {
+      this.email.sendInBackground('password-changed', user.email, {
+        email: user.email,
+        url: `${this.config.get('APP_URL', { infer: true })}/forgot-password`,
+      });
+    }
+  }
+
+  /** Spends a verification link, and welcomes the user. */
+  async verifyEmail(token: string): Promise<void> {
+    const verified = await this.emailVerification.verify(token);
+    if (!verified) throw new BadRequestException('This link is invalid or has expired. Request a new one.');
+    this.email.sendInBackground('welcome', verified.email, { url: `${this.config.get('APP_URL', { infer: true })}/dashboard` });
+  }
+
+  async resendVerification(user: User): Promise<void> {
+    this.requireEmail();
+    if (user.emailVerified) throw new ConflictException('Your email is already confirmed.');
+    await this.emailVerification.send({ id: user.id, email: user.email });
+  }
+
+  private requireEmail() {
+    if (!this.email.isConfigured()) {
+      throw new ServiceUnavailableException('Email is not available right now. Please try again later.');
+    }
+  }
+
+  /** A sign-up that succeeded stays successful if the email can't go out; the user can ask for another. */
+  private sendVerificationInBackground(user: User) {
+    if (!this.email.isConfigured()) return;
+    this.emailVerification.send({ id: user.id, email: user.email }).catch(() => {
+      // The mail service already logged why.
+    });
   }
 
   private async issue(user: User): Promise<TokenPair> {

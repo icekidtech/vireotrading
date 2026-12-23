@@ -4,6 +4,7 @@ const valid = {
   DATABASE_URL: 'postgres://u:p@localhost:5432/db',
   JWT_SECRET: 'x'.repeat(32),
   CORS_ORIGINS: 'http://localhost:3000, https://app.example.com',
+  APP_URL: 'https://app.example.com/',
 };
 
 describe('envSchema', () => {
@@ -19,12 +20,28 @@ describe('envSchema', () => {
     expect(() => envSchema.parse({ ...valid, JWT_SECRET: 'too-short' })).toThrow(/JWT_SECRET/);
   });
 
-  it.each(['DATABASE_URL', 'JWT_SECRET', 'CORS_ORIGINS'] as const)('refuses a missing %s', (key) => {
+  it.each(['DATABASE_URL', 'JWT_SECRET', 'CORS_ORIGINS', 'APP_URL'] as const)('refuses a missing %s', (key) => {
     const { [key]: _removed, ...rest } = valid;
     expect(() => envSchema.parse(rest)).toThrow(new RegExp(key));
   });
 
   it('refuses a CORS origin that is not a URL', () => {
     expect(() => envSchema.parse({ ...valid, CORS_ORIGINS: '*' })).toThrow(/CORS_ORIGINS/);
+  });
+
+  it('drops the trailing slash from APP_URL, so links are built cleanly', () => {
+    expect(envSchema.parse(valid).APP_URL).toBe('https://app.example.com');
+  });
+
+  it('treats blank email settings as not set, and email as optional', () => {
+    const env = envSchema.parse({ ...valid, RESEND_API_KEY: '', EMAIL_FROM: '', EMAIL_LOGO_URL: '' });
+    expect(env.RESEND_API_KEY).toBeUndefined();
+    expect(env.EMAIL_FROM).toBeUndefined();
+  });
+
+  it('needs both the Resend key and the sender address, or neither', () => {
+    expect(() => envSchema.parse({ ...valid, RESEND_API_KEY: 're_x' })).toThrow(/EMAIL_FROM/);
+    expect(() => envSchema.parse({ ...valid, EMAIL_FROM: 'Vireo <a@b.co>' })).toThrow(/EMAIL_FROM/);
+    expect(envSchema.parse({ ...valid, RESEND_API_KEY: 're_x', EMAIL_FROM: 'Vireo <a@b.co>' }).EMAIL_FROM).toBe('Vireo <a@b.co>');
   });
 });

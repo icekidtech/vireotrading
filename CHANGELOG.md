@@ -20,6 +20,10 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how entries and commit messages are w
 - Product app (`frontend/`, Next.js): sign-up and sign-in screens, and a dashboard showing your account, a theme choice, and sign-out (this device or all devices).
 - Two colour themes, teal and navy, switchable from the top bar and the dashboard. The choice is remembered on the device.
 - Sign-in security: tokens are only ever in `httpOnly` cookies, so scripts on the page cannot read them. A strict content security policy blocks injected scripts. Sessions renew quietly, and a replayed refresh token ends the session.
+- Emails (sent with Resend, HTML templates in `backend/src/email/templates/`): confirm your email, welcome, reset your password, and a notice when your password changes. Links lead to the app.
+- Forgot password, reset password and confirm email pages in the app, a "Forgot password?" link on sign-in, and a "Send a new confirmation email" button on the dashboard.
+- Rate limits on email-sending routes, so the forms can't be used to flood an inbox.
+- Candles are red and green.
 - Landing page (`landing/`, Vite): a light, animated marketing page with the same two themes and logo, linking to sign-up and sign-in in the app.
 - Vireo Trading logo (transparent background) in the app, and as the browser tab icon.
 - `LICENSE` (proprietary, Vireo Finance).

@@ -2,43 +2,15 @@
 // engine (PGlite, in memory) with the project's real migrations applied.
 // PGlite stands in for the database server only; all application code is the real code.
 
-import { PGlite } from '@electric-sql/pglite';
-import { StandardSchemaValidationPipe, type INestApplication } from '@nestjs/common';
-import { PasswordHasher } from '@nestjs/authentication';
-import { getDrizzleToken } from '@nestjs/drizzle';
-import { Test } from '@nestjs/testing';
-import { drizzle } from 'drizzle-orm/pglite';
-import { migrate } from 'drizzle-orm/pglite/migrator';
+import type { PGlite } from '@electric-sql/pglite';
+import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { AppModule } from '../src/app.module.js';
 import { AuthService } from '../src/auth/auth.service.js';
-import { DatabaseShutdown } from '../src/db/database.module.js';
-import { relations } from '../src/db/relations.js';
 import { refreshTokens, users } from '../src/db/schema.js';
 import { eq } from 'drizzle-orm';
+import { createApp } from './create-app.js';
 
 const PASSWORD = 'correct horse battery';
-
-async function createApp() {
-  const client = new PGlite();
-  const db = drizzle({ client, relations });
-  await migrate(db, { migrationsFolder: './drizzle' });
-
-  const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
-    .overrideProvider(getDrizzleToken())
-    .useValue(db)
-    .overrideProvider(DatabaseShutdown)
-    .useValue({})
-    // The real hash costs ~0.3 s and 128 MiB each; the algorithm is the same, only cheaper.
-    .overrideProvider(PasswordHasher)
-    .useValue(new PasswordHasher({ logN: 10 }))
-    .compile();
-
-  const app = moduleRef.createNestApplication();
-  app.useGlobalPipes(new StandardSchemaValidationPipe());
-  await app.init();
-  return { app, db, client };
-}
 
 describe('auth (e2e)', () => {
   let app: INestApplication;

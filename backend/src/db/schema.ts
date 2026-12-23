@@ -5,6 +5,8 @@ export const users = pgTable('users', {
   /** Stored lower-cased; the unique index is the final guard against duplicates. */
   email: text().notNull().unique(),
   passwordHash: text('password_hash').notNull(),
+  /** Set when the owner proves control of the address (verification link, or a password reset link). */
+  emailVerifiedAt: timestamp('email_verified_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
@@ -39,5 +41,30 @@ export const revokedRefreshFamilies = pgTable('revoked_refresh_families', {
   familyId: text('family_id').primaryKey(),
   revokedAt: timestamp('revoked_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * Single-use links mailed to a user: email verification and password reset. `id` is the SHA-256 of the
+ * token, so a database leak does not leak working links.
+ */
+export const emailTokens = pgTable(
+  'email_tokens',
+  {
+    id: text().primaryKey(),
+    purpose: text().$type<'password-reset' | 'email-verification'>().notNull(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** The address the link was sent to; the link only works for it. */
+    email: text().notNull(),
+    /** Password resets: a hash of the password hash at send time, so changing the password kills older links. */
+    fingerprint: text(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    index('email_tokens_user_purpose_idx').on(t.userId, t.purpose),
+    index('email_tokens_expires_at_idx').on(t.expiresAt),
+  ],
+);
 
 export type UserRow = typeof users.$inferSelect;

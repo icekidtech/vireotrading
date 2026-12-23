@@ -13,6 +13,7 @@ const userSchema = z.object({
   id: z.string(),
   email: z.string(),
   createdAt: z.coerce.date(),
+  emailVerified: z.boolean(),
 });
 
 export type CurrentUser = z.infer<typeof userSchema>;

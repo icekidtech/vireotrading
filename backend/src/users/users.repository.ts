@@ -1,6 +1,6 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import type { Database } from '../db/database.js';
 import { users } from '../db/schema.js';
 
@@ -9,9 +9,20 @@ export interface User {
   id: string;
   email: string;
   createdAt: Date;
+  /** True once the owner has proved control of the address. */
+  emailVerified: boolean;
 }
 
-const publicColumns = { id: users.id, email: users.email, createdAt: users.createdAt };
+const publicColumns = {
+  id: users.id,
+  email: users.email,
+  createdAt: users.createdAt,
+  emailVerifiedAt: users.emailVerifiedAt,
+};
+
+function toUser(row: { id: string; email: string; createdAt: Date; emailVerifiedAt: Date | null }): User {
+  return { id: row.id, email: row.email, createdAt: row.createdAt, emailVerified: row.emailVerifiedAt !== null };
+}
 
 /** Drizzle wraps the driver's error: walk the causes. PostgreSQL's unique violation is 23505. */
 function isUniqueViolation(error: unknown): boolean {
@@ -27,8 +38,8 @@ export class UsersRepository {
 
   async create(email: string, passwordHash: string): Promise<User> {
     try {
-      const [user] = await this.db.insert(users).values({ email, passwordHash }).returning(publicColumns);
-      return user;
+      const [row] = await this.db.insert(users).values({ email, passwordHash }).returning(publicColumns);
+      return toUser(row!);
     } catch (error) {
       if (isUniqueViolation(error)) throw new ConflictException('Email already registered');
       throw error;
@@ -38,8 +49,8 @@ export class UsersRepository {
   async findById(id: string): Promise<User | null> {
     // A malformed id (from a forged or old token) is simply no user, not a database error.
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
-    const [user] = await this.db.select(publicColumns).from(users).where(eq(users.id, id)).limit(1);
-    return user ?? null;
+    const [row] = await this.db.select(publicColumns).from(users).where(eq(users.id, id)).limit(1);
+    return row ? toUser(row) : null;
   }
 
   async findCredentials(email: string): Promise<{ user: User; passwordHash: string } | null> {
@@ -49,8 +60,27 @@ export class UsersRepository {
       .where(eq(users.email, email))
       .limit(1);
     if (!row) return null;
-    const { passwordHash, ...user } = row;
-    return { user, passwordHash };
+    const { passwordHash, ...rest } = row;
+    return { user: toUser(rest), passwordHash };
+  }
+
+  /** The stored email and password hash, for the password reset flow. */
+  async findResetAccount(email: string): Promise<{ id: string; email: string; passwordHash: string } | null> {
+    const found = await this.findCredentials(email);
+    return found ? { id: found.user.id, email: found.user.email, passwordHash: found.passwordHash } : null;
+  }
+
+  /**
+   * Marks the address as verified, only while the user still has that exact address.
+   * False when nothing changed (unknown user, address changed since, or already verified).
+   */
+  async markEmailVerified(id: string, email: string): Promise<boolean> {
+    const rows = await this.db
+      .update(users)
+      .set({ emailVerifiedAt: new Date(), updatedAt: new Date() })
+      .where(and(eq(users.id, id), eq(users.email, email), isNull(users.emailVerifiedAt)))
+      .returning({ id: users.id });
+    return rows.length === 1;
   }
 
   async updatePasswordHash(id: string, passwordHash: string): Promise<void> {

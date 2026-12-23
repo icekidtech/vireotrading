@@ -7,7 +7,8 @@ export function buildCsp(nonce: string, isDevelopment: boolean): string {
     `default-src 'self'`,
     // 'strict-dynamic' lets nonce-approved scripts load their own chunks; dev needs eval for React's stack traces.
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDevelopment ? " 'unsafe-eval'" : ""}`,
-    `style-src 'self' 'nonce-${nonce}'`,
+    // Development only: Next's developer badge injects styles without a nonce. Production stays strict.
+    `style-src 'self' ${isDevelopment ? "'unsafe-inline'" : `'nonce-${nonce}'`}`,
     `img-src 'self' blob: data:`,
     `font-src 'self'`,
     // Dev server hot reload uses a websocket.
