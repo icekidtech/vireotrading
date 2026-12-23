@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+/** Only the length is checked for now; stricter rules come later. Keep in step with the backend. */
+export const MIN_PASSWORD_LENGTH = 8;
+
 // Same limits as the backend; the backend re-checks everything, this only gives faster feedback.
 const email = z.string().trim().toLowerCase().max(254).pipe(z.email("Enter a valid email address"));
 
@@ -11,7 +14,7 @@ export const loginSchema = z.object({
 export const registerSchema = z
   .object({
     email,
-    password: z.string().min(10, "Use at least 10 characters").max(128, "Use at most 128 characters"),
+    password: z.string().min(MIN_PASSWORD_LENGTH, `Use at least ${MIN_PASSWORD_LENGTH} characters`).max(128, "Use at most 128 characters"),
     confirmPassword: z.string(),
   })
   .refine((value) => value.password === value.confirmPassword, {
@@ -24,7 +27,7 @@ export const forgotPasswordSchema = z.object({ email });
 export const resetPasswordSchema = z
   .object({
     token: z.string().min(1).max(512),
-    password: z.string().min(10, "Use at least 10 characters").max(128, "Use at most 128 characters"),
+    password: z.string().min(MIN_PASSWORD_LENGTH, `Use at least ${MIN_PASSWORD_LENGTH} characters`).max(128, "Use at most 128 characters"),
     confirmPassword: z.string(),
   })
   .refine((value) => value.password === value.confirmPassword, {

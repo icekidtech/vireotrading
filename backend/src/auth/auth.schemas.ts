@@ -1,11 +1,14 @@
 import { z } from 'zod';
 
+/** Sign-up and reset only check length for now; stricter rules come later. */
+const MIN_PASSWORD_LENGTH = 8;
+
 const email = z.string().trim().toLowerCase().max(254).pipe(z.email());
 
 /** Strength rules apply at sign-up only, so passwords set under older rules still sign in. */
 export const registerSchema = z.object({
   email,
-  password: z.string().min(10, 'Password must be at least 10 characters').max(128),
+  password: z.string().min(MIN_PASSWORD_LENGTH, `Password must be at least ${MIN_PASSWORD_LENGTH} characters`).max(128),
 });
 export type RegisterBody = z.infer<typeof registerSchema>;
 
@@ -25,7 +28,7 @@ export type ForgotPasswordBody = z.infer<typeof forgotPasswordSchema>;
 
 export const resetPasswordSchema = z.object({
   token: z.string().min(1).max(512),
-  password: z.string().min(10, 'Password must be at least 10 characters').max(128),
+  password: z.string().min(MIN_PASSWORD_LENGTH, `Password must be at least ${MIN_PASSWORD_LENGTH} characters`).max(128),
 });
 export type ResetPasswordBody = z.infer<typeof resetPasswordSchema>;
 

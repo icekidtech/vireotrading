@@ -8,6 +8,10 @@
       {
         "include": "email/templates/*.html",
         "watchAssets": true
+      },
+      {
+        "include": "email/assets/*.png",
+        "watchAssets": true
       }
     ]
   }

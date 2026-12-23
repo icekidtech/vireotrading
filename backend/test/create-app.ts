@@ -16,6 +16,7 @@ export interface SentEmail {
   subject: string;
   html?: string;
   text?: string;
+  attachments?: { filename?: string; contentId?: string; contentType?: string; content?: unknown }[];
 }
 
 /**

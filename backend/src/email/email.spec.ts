@@ -8,7 +8,6 @@ import { EMAIL_TEMPLATE_META, describeDuration, type EmailTemplateName, type Ema
 function service(overrides: Partial<Record<keyof Env, string>> = {}, client: MailClient | null = null) {
   const values: Record<string, string | undefined> = {
     EMAIL_FROM: 'Vireo Trading <no-reply@test.example>',
-    EMAIL_LOGO_URL: 'https://assets.test.example/logo.png',
     ...overrides,
   };
   return new EmailService({ get: (key: string) => values[key] } as unknown as ConfigService<Env, true>, client);
@@ -72,19 +71,14 @@ describe('EmailService templates', () => {
     expect(html).not.toMatch(/\{\{/); // nothing left unfilled
     expect(html).toContain('<!doctype html>');
     expect(html).toContain(escapeHtml(EMAIL_TEMPLATE_META[name].preheader));
-    expect(html).toContain('https://assets.test.example/logo.png');
+    expect(html).toContain('src="cid:vireo-logo"'); // embedded, not a web address
+    expect(html).not.toMatch(/src="https?:/);
     expect(html).toContain('info@vireofinance.app');
     expect(text).not.toContain('<');
     expect(text.length).toBeGreaterThan(40);
     const url = (SAMPLES[name] as { url: string }).url;
     expect(html).toContain(url);
     expect(text).toContain(url);
-  });
-
-  it('shows the name as text when there is no logo URL', () => {
-    const { html } = service({ EMAIL_LOGO_URL: undefined }).render('welcome', SAMPLES.welcome);
-    expect(html).not.toContain('<img');
-    expect(html).toContain('Vireo Trading</span>');
   });
 
   it('cannot be tricked by a hostile address', () => {
@@ -116,6 +110,10 @@ describe('EmailService sending', () => {
         subject: 'Welcome to Vireo Trading',
         html: expect.stringContaining('Welcome to Vireo Trading'),
         text: expect.stringContaining('https://app.example/dashboard'),
+        // The logo travels inside the email, as an inline PNG the HTML points at with cid:.
+        attachments: [
+          expect.objectContaining({ filename: 'vireo-logo.png', contentType: 'image/png', contentId: 'vireo-logo', content: expect.any(Buffer) }),
+        ],
       }),
     );
   });

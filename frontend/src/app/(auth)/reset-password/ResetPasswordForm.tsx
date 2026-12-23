@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { PasswordField } from "@/components/PasswordField";
 import { SubmitButton } from "@/components/SubmitButton";
-import type { FormState } from "@/lib/schemas";
+import { MIN_PASSWORD_LENGTH, type FormState } from "@/lib/schemas";
 import { resetPasswordAction } from "../actions";
 import styles from "../auth.module.css";
 
@@ -15,7 +15,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
     <>
       <div className={styles.heading}>
         <h1 className={styles.title}>Choose a new password</h1>
-        <p className={styles.subtitle}>Use at least 10 characters. You&apos;ll be signed out of every device.</p>
+        <p className={styles.subtitle}>Use at least {MIN_PASSWORD_LENGTH} characters. You&apos;ll be signed out of every device.</p>
       </div>
       <form action={action} className={styles.form} noValidate>
         {state.error ? (

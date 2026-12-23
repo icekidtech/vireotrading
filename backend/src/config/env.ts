@@ -47,8 +47,6 @@ export const envSchema = z
     /** Resend API key and the sender address (on a domain verified in Resend). Set both, or neither. */
     RESEND_API_KEY: optional(z.string().min(1)),
     EMAIL_FROM: optional(z.string().min(3)),
-    /** Public https URL of the logo shown at the top of emails. Without it, the name is shown as text. */
-    EMAIL_LOGO_URL: optional(z.url()),
   })
   .refine((env) => Boolean(env.RESEND_API_KEY) === Boolean(env.EMAIL_FROM), {
     path: ['EMAIL_FROM'],

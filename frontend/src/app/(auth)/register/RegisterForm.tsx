@@ -5,7 +5,7 @@ import { useActionState } from "react";
 import { PasswordField } from "@/components/PasswordField";
 import { SubmitButton } from "@/components/SubmitButton";
 import { TextField } from "@/components/TextField";
-import type { FormState } from "@/lib/schemas";
+import { MIN_PASSWORD_LENGTH, type FormState } from "@/lib/schemas";
 import { registerAction } from "../actions";
 import styles from "../auth.module.css";
 
@@ -16,7 +16,7 @@ export function RegisterForm() {
     <>
       <div className={styles.heading}>
         <h1 className={styles.title}>Create your account</h1>
-        <p className={styles.subtitle}>It takes a minute. Use at least 10 characters for your password.</p>
+        <p className={styles.subtitle}>It takes a minute. Use at least {MIN_PASSWORD_LENGTH} characters for your password.</p>
       </div>
       <form action={action} className={styles.form} noValidate>
         {state.error ? (

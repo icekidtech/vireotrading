@@ -34,7 +34,7 @@ describe('envSchema', () => {
   });
 
   it('treats blank email settings as not set, and email as optional', () => {
-    const env = envSchema.parse({ ...valid, RESEND_API_KEY: '', EMAIL_FROM: '', EMAIL_LOGO_URL: '' });
+    const env = envSchema.parse({ ...valid, RESEND_API_KEY: '', EMAIL_FROM: '' });
     expect(env.RESEND_API_KEY).toBeUndefined();
     expect(env.EMAIL_FROM).toBeUndefined();
   });

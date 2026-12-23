@@ -9,6 +9,15 @@ describe("registerSchema", () => {
     expect(registerSchema.parse(ok).email).toBe("trader@example.com");
   });
 
+  it("accepts exactly 8 characters and rejects 7", () => {
+    expect(registerSchema.safeParse({ ...ok, password: "abcdefgh", confirmPassword: "abcdefgh" }).success).toBe(true);
+    expect(registerSchema.safeParse({ ...ok, password: "abcdefg", confirmPassword: "abcdefg" }).success).toBe(false);
+  });
+
+  it("checks only the length: no capital letter, number or symbol is required", () => {
+    expect(registerSchema.safeParse({ ...ok, password: "alllowercase", confirmPassword: "alllowercase" }).success).toBe(true);
+  });
+
   it("rejects short passwords, mismatches and bad emails", () => {
     expect(registerSchema.safeParse({ ...ok, password: "short", confirmPassword: "short" }).success).toBe(false);
     expect(registerSchema.safeParse({ ...ok, confirmPassword: "different password" }).success).toBe(false);
