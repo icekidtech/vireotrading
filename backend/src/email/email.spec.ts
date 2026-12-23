@@ -2,12 +2,14 @@ import type { ConfigService } from '@nestjs/config';
 import { describe, expect, it, vi } from 'vitest';
 import type { Env } from '../config/env.js';
 import { EmailNotConfiguredError, EmailService, type MailClient } from './email.service.js';
+import { chooseLogoSource, isPubliclyReachable } from './logo-source.js';
 import { escapeHtml, htmlToText, renderTemplate } from './template-renderer.js';
 import { EMAIL_TEMPLATE_META, describeDuration, type EmailTemplateName, type EmailTemplates } from './templates.js';
 
 function service(overrides: Partial<Record<keyof Env, string>> = {}, client: MailClient | null = null) {
   const values: Record<string, string | undefined> = {
     EMAIL_FROM: 'Vireo Trading <no-reply@test.example>',
+    APP_URL: 'http://localhost:3000',
     ...overrides,
   };
   return new EmailService({ get: (key: string) => values[key] } as unknown as ConfigService<Env, true>, client);
@@ -71,8 +73,9 @@ describe('EmailService templates', () => {
     expect(html).not.toMatch(/\{\{/); // nothing left unfilled
     expect(html).toContain('<!doctype html>');
     expect(html).toContain(escapeHtml(EMAIL_TEMPLATE_META[name].preheader));
-    expect(html).toContain('src="cid:vireo-logo"'); // embedded, not a web address
-    expect(html).not.toMatch(/src="https?:/);
+    expect(html).toContain('src="data:image/png;base64,'); // local app: the logo is embedded
+    expect(html).not.toContain('cid:');
+    expect(html).toContain('Vireo Trading</td>'); // the brand name is live text, so it shows even if the image is blocked
     expect(html).toContain('info@vireofinance.app');
     expect(text).not.toContain('<');
     expect(text.length).toBeGreaterThan(40);
@@ -84,6 +87,27 @@ describe('EmailService templates', () => {
   it('cannot be tricked by a hostile address', () => {
     const { html } = service().render('verify-email', { ...SAMPLES['verify-email'], email: '"><script>x()</script>@example.com' });
     expect(html).not.toContain('<script>');
+  });
+});
+
+describe('logo source', () => {
+  it('uses the app\'s own public copy when the app is on a public https address', () => {
+    const service = chooseLogoSource('https://app.vireofinance.app/', 'data:embedded');
+    expect(service).toEqual({ src: 'https://app.vireofinance.app/brand/vireo-mark.png', hosted: true });
+  });
+
+  it.each(['http://localhost:3000', 'https://localhost:3000', 'http://app.example.com', 'https://192.168.1.5', 'https://box.local', 'not a url'])(
+    'embeds the logo when %s could not be reached by a mail reader',
+    (url) => {
+      expect(isPubliclyReachable(url)).toBe(false);
+      expect(chooseLogoSource(url, 'data:embedded')).toEqual({ src: 'data:embedded', hosted: false });
+    },
+  );
+
+  it('puts the hosted address into the email when the app is public', () => {
+    const { html } = service({ APP_URL: 'https://app.vireofinance.app' }).render('welcome', SAMPLES.welcome);
+    expect(html).toContain('src="https://app.vireofinance.app/brand/vireo-mark.png"');
+    expect(html).not.toContain('data:image');
   });
 });
 
@@ -110,10 +134,6 @@ describe('EmailService sending', () => {
         subject: 'Welcome to Vireo Trading',
         html: expect.stringContaining('Welcome to Vireo Trading'),
         text: expect.stringContaining('https://app.example/dashboard'),
-        // The logo travels inside the email, as an inline PNG the HTML points at with cid:.
-        attachments: [
-          expect.objectContaining({ filename: 'vireo-logo.png', contentType: 'image/png', contentId: 'vireo-logo', content: expect.any(Buffer) }),
-        ],
       }),
     );
   });

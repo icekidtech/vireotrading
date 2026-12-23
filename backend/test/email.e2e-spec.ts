@@ -46,10 +46,10 @@ describe('email flows (e2e)', () => {
     expect(sent[0]!.html).toContain('http://localhost:3000/verify-email?token=');
     expect(sent[0]!.text).toContain('http://localhost:3000/verify-email?token=');
     expect(sent[0]!.from).toBe('Vireo Trading <no-reply@test.example>');
-    // The logo is inside the email, so it cannot go missing.
-    expect(sent[0]!.attachments).toHaveLength(1);
-    expect(sent[0]!.attachments![0]).toMatchObject({ filename: 'vireo-logo.png', contentId: 'vireo-logo' });
-    expect(sent[0]!.html).toContain('cid:vireo-logo');
+    // No attachments and no cid: references; the logo is an image in the page, and the name is live text.
+    expect(sent[0]!.attachments).toBeUndefined();
+    expect(sent[0]!.html).not.toContain('cid:');
+    expect(sent[0]!.html).toContain('Vireo Trading</td>');
   });
 
   it('never stores the verification token itself, only a hash', async () => {

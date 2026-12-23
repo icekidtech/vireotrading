@@ -4,6 +4,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Resend } from 'resend';
 import type { Env } from '../config/env.js';
+import { chooseLogoSource } from './logo-source.js';
 import { htmlToText, renderTemplate } from './template-renderer.js';
 import { EMAIL_TEMPLATE_META, type EmailTemplateName, type EmailTemplates } from './templates.js';
 
@@ -20,20 +21,14 @@ export class EmailNotConfiguredError extends Error {
 
 const TEMPLATE_DIR = join(import.meta.dirname, 'templates');
 
-/**
- * The logo travels inside each email as an inline attachment (referenced as cid:vireo-logo), so there
- * is no web address that can go missing, and it shows in Gmail, Outlook and Apple Mail. (Email apps
- * do not display SVG, so it is a PNG.)
- */
-export const LOGO_CONTENT_ID = 'vireo-logo';
-const LOGO_FILE = join(import.meta.dirname, 'assets', 'vireo-logo.png');
+const LOGO_FILE = join(import.meta.dirname, 'assets', 'vireo-mark.png');
 
 @Injectable()
 export class EmailService {
   private readonly logger = new Logger(EmailService.name);
   private readonly layout: string;
   private readonly bodies = new Map<EmailTemplateName, string>();
-  private readonly logo: Buffer;
+  private readonly logoSrc: string;
   private readonly from?: string;
 
   constructor(
@@ -44,7 +39,8 @@ export class EmailService {
 
     // Read every template now, so a missing file stops startup instead of failing on someone's sign-up.
     this.layout = readFileSync(join(TEMPLATE_DIR, 'layout.html'), 'utf8');
-    this.logo = readFileSync(LOGO_FILE);
+    const embedded = `data:image/png;base64,${readFileSync(LOGO_FILE).toString('base64')}`;
+    this.logoSrc = chooseLogoSource(config.get('APP_URL', { infer: true }), embedded).src;
     for (const name of Object.keys(EMAIL_TEMPLATE_META) as EmailTemplateName[]) {
       this.bodies.set(name, readFileSync(join(TEMPLATE_DIR, `${name}.html`), 'utf8'));
     }
@@ -61,7 +57,7 @@ export class EmailService {
     const body = renderTemplate(this.bodies.get(name)!, values as Record<string, string>);
     const html = renderTemplate(
       this.layout,
-      { subject: meta.subject, preheader: meta.preheader, year: String(new Date().getUTCFullYear()) },
+      { subject: meta.subject, preheader: meta.preheader, year: String(new Date().getUTCFullYear()), logoSrc: this.logoSrc },
       { content: body },
     );
     return { subject: meta.subject, html, text: htmlToText(body) };
@@ -72,14 +68,7 @@ export class EmailService {
     if (!this.client || !this.from) throw new EmailNotConfiguredError();
     const { subject, html, text } = this.render(name, values);
 
-    const { error } = await this.client.emails.send({
-      from: this.from,
-      to,
-      subject,
-      html,
-      text,
-      attachments: [{ filename: 'vireo-logo.png', content: this.logo, contentType: 'image/png', contentId: LOGO_CONTENT_ID }],
-    });
+    const { error } = await this.client.emails.send({ from: this.from, to, subject, html, text });
     if (error) {
       // The message can name the recipient, so log only what is needed to debug: the template and Resend's error.
       this.logger.error(`Resend refused the "${name}" email: ${error.name}: ${error.message}`);

@@ -3,31 +3,44 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="dark" />
-    <meta name="supported-color-schemes" content="dark" />
+    <meta name="color-scheme" content="light" />
+    <meta name="supported-color-schemes" content="light" />
     <title>{{subject}}</title>
   </head>
-  <body style="margin:0;padding:0;background-color:#05161A;">
-    <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#05161A;font-size:1px;line-height:1px;">{{preheader}}</div>
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#05161A;">
+  <body style="margin:0;padding:0;background-color:#EEF3F5;">
+    <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#EEF3F5;font-size:1px;line-height:1px;">{{preheader}}</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#EEF3F5;">
       <tr>
-        <td align="center" style="padding:32px 16px;">
-          <table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:560px;">
+        <td align="center" style="padding:28px 12px;">
+          <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background-color:#FFFFFF;border:1px solid #DCE6EA;border-radius:14px;">
+            <!-- Header: brand name is live text, so it still shows when the image is blocked -->
             <tr>
-              <td align="center" style="padding:0 0 24px 0;">
-                <img src="cid:vireo-logo" alt="Vireo Trading" width="150" style="display:block;width:150px;max-width:100%;height:auto;border:0;font-family:Arial,Helvetica,sans-serif;font-size:22px;font-weight:700;color:#E8F4F6;" />
+              <td style="background-color:#05161A;border-radius:13px 13px 0 0;padding:22px 32px;">
+                <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                    <td style="vertical-align:middle;padding-right:12px;">
+                      <img src="{{logoSrc}}" alt="" width="52" height="46" style="display:block;width:52px;height:46px;border:0;outline:none;" />
+                    </td>
+                    <td style="vertical-align:middle;font-family:Arial,Helvetica,sans-serif;font-size:21px;font-weight:700;letter-spacing:-0.01em;color:#FFFFFF;">Vireo Trading</td>
+                  </tr>
+                </table>
               </td>
             </tr>
             <tr>
-              <td style="background-color:#072E33;border:1px solid #294D61;border-radius:18px;padding:36px 32px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.6;color:#E8F4F6;">
+              <td style="height:4px;line-height:4px;font-size:4px;background-color:#0F969C;">&nbsp;</td>
+            </tr>
+            <!-- Body -->
+            <tr>
+              <td style="padding:36px 32px 32px 32px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.6;color:#2B3D44;">
                 {{{content}}}
               </td>
             </tr>
+            <!-- Footer -->
             <tr>
-              <td align="center" style="padding:24px 8px 0 8px;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.6;color:#6DA5C0;">
+              <td style="background-color:#F6F9FA;border-top:1px solid #E3EBEF;border-radius:0 0 13px 13px;padding:22px 32px;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.6;color:#5D6F77;">
                 <p style="margin:0 0 6px 0;">Vireo Trading is a product of Vireo Finance.</p>
-                <p style="margin:0;">Questions? Write to <a href="mailto:info@vireofinance.app" style="color:#6DA5C0;">info@vireofinance.app</a></p>
-                <p style="margin:12px 0 0 0;color:#294D61;">&copy; {{year}} Vireo Finance. All rights reserved.</p>
+                <p style="margin:0 0 10px 0;">Questions? Write to <a href="mailto:info@vireofinance.app" style="color:#0C7075;">info@vireofinance.app</a></p>
+                <p style="margin:0;color:#8A9AA1;">&copy; {{year}} Vireo Finance. All rights reserved.</p>
               </td>
             </tr>
           </table>
