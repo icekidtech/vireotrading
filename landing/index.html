@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en" data-theme="teal">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Vireo Trading: charting that does the busywork</title>
+    <meta
+      name="description"
+      content="Vireo Trading is a charting platform with simple drawing tools and AI that does the manual marking for you. Early access is open."
+    />
+    <meta name="theme-color" content="#05161a" />
+    <meta property="og:title" content="Vireo Trading: charting that does the busywork" />
+    <meta
+      property="og:description"
+      content="Simple drawing tools, and AI that does the manual marking for you. Early access is open."
+    />
+    <meta property="og:type" content="website" />
+    <link rel="icon" type="image/png" href="/icon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <script src="/theme-init.js"></script>
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <div class="glow glow-a" aria-hidden="true"></div>
+    <div class="glow glow-b" aria-hidden="true"></div>
+
+    <header class="header" id="top">
+      <a class="brand" href="#top" aria-label="Vireo Trading, home">
+        <img src="/brand/vireo-mark.png" alt="" width="311" height="275" />
+        <span>Vireo Trading</span>
+      </a>
+      <nav class="nav" aria-label="Main">
+        <a href="#tools">Tools</a>
+        <a href="#ai">AI</a>
+        <a href="#markets">Markets</a>
+      </nav>
+      <div class="header-end">
+        <div class="theme" role="radiogroup" aria-label="Colour theme" id="theme-switch">
+          <button type="button" role="radio" aria-checked="true" data-theme-choice="teal" aria-label="Teal theme">
+            <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="7" class="dot-teal" /></svg>
+          </button>
+          <button type="button" role="radio" aria-checked="false" data-theme-choice="navy" aria-label="Navy theme">
+            <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="7" class="dot-navy" /></svg>
+          </button>
+        </div>
+        <a class="btn btn-quiet btn-small" href="%VITE_APP_URL%/login">Sign in</a>
+        <a class="btn btn-small" href="%VITE_APP_URL%/register">Create account</a>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="hero-copy">
+          <p class="pill reveal">Early access</p>
+          <h1 class="reveal">Charting that does <span class="accent">the busywork.</span></h1>
+          <p class="lead reveal">
+            Vireo Trading keeps the tools simple and lets AI handle the manual marking. Draw less, and spend your time on
+            the decision.
+          </p>
+          <div class="cta reveal">
+            <a class="btn" href="%VITE_APP_URL%/register">Get early access</a>
+            <a class="btn btn-quiet" href="#tools">See the tools</a>
+          </div>
+        </div>
+        <div class="hero-visual reveal" aria-hidden="true">
+          <svg id="hero-chart" class="chart" viewBox="0 0 640 400" preserveAspectRatio="xMidYMid meet"></svg>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="why-title">
+        <div class="section-head reveal">
+          <p class="eyebrow">Why Vireo</p>
+          <h2 id="why-title">Powerful charts shouldn't be hard work.</h2>
+          <p class="section-lead">
+            The big charting platforms can do almost anything, but you set up and mark up most of it by hand. We're building
+            the opposite: a focused set of tools that feels simple, with AI doing the repetitive part.
+          </p>
+        </div>
+        <div class="trio">
+          <article class="card reveal">
+            <svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M12 4v16" /></svg>
+            <h3>Simple by default</h3>
+            <p>A clean chart and the tools you actually reach for. Advanced options stay out of the way until you want them.</p>
+          </article>
+          <article class="card reveal">
+            <svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17l5-6 4 3 5-8" /><circle cx="19" cy="6" r="1.5" /></svg>
+            <h3>AI that marks the chart</h3>
+            <p>It finds patterns and draws them for you. Everything it draws is yours to move, change or delete.</p>
+          </article>
+          <article class="card reveal">
+            <svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4v5c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V7z" /></svg>
+            <h3>Your account, locked down</h3>
+            <p>Sessions are kept out of reach of page scripts and renew quietly, so you stay signed in without leaving the door open.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="section" id="tools" aria-labelledby="tools-title">
+        <div class="section-head reveal">
+          <p class="eyebrow">Drawing tools</p>
+          <h2 id="tools-title">The tools traders ask for, shipped one at a time.</h2>
+          <p class="section-lead">
+            Each tool is built and tested with real traders before the next one starts. These are on the way, so you'll see
+            new ones appear as early access grows.
+          </p>
+        </div>
+        <ul class="tools">
+          <li class="tool reveal">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18L20 6" /><circle cx="4" cy="18" r="1.6" /><circle cx="20" cy="6" r="1.6" /></svg>
+            Trend line
+          </li>
+          <li class="tool reveal">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18" /><circle cx="12" cy="12" r="1.6" /></svg>
+            Horizontal line
+          </li>
+          <li class="tool reveal">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18" /><circle cx="12" cy="12" r="1.6" /></svg>
+            Vertical line
+          </li>
+          <li class="tool reveal">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19L21 5" /><path d="M14 11l7-6" class="dash" /><circle cx="3" cy="19" r="1.6" /><circle cx="10" cy="14" r="1.6" /></svg>
+            Extended line
+          </li>
+          <li class="tool reveal">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 10h18M3 15h18M3 20h18" /></svg>
+            Fibonacci retracement
+          </li>
+          <li class="tool reveal">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M3 14h18M3 8h18M3 3h18" /><path d="M6 20l4-12" class="dash" /></svg>
+            Fibonacci extension
+          </li>
+          <li class="tool reveal">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="12" rx="1.5" /></svg>
+            Rectangle
+          </li>
+          <li class="tool reveal">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18C8 18 8 6 13 6s5 12 8 12" /></svg>
+            Curve
+          </li>
+          <li class="tool reveal">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="6" rx="1" /><rect x="4" y="13" width="16" height="6" rx="1" class="dash" /></svg>
+            Fair value gap
+          </li>
+          <li class="tool reveal">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="16" rx="1.5" /><path d="M5 12h14" /></svg>
+            Breaker block
+          </li>
+          <li class="tool reveal">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="7" rx="1" /><rect x="4" y="11" width="16" height="9" rx="1" class="dash" /></svg>
+            Long position
+          </li>
+          <li class="tool reveal">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="9" rx="1" class="dash" /><rect x="4" y="13" width="16" height="7" rx="1" /></svg>
+            Short position
+          </li>
+          <li class="tool reveal">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 15l7-9 5 4-7 9H8z" /><path d="M5 20h14" /></svg>
+            Eraser
+          </li>
+          <li class="tool reveal">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6" /><path d="M20 20l-4.5-4.5M11 8v6M8 11h6" /></svg>
+            Zoom in and out
+          </li>
+        </ul>
+      </section>
+
+      <section class="section split" id="ai" aria-labelledby="ai-title">
+        <div class="section-head reveal">
+          <p class="eyebrow">AI, in development</p>
+          <h2 id="ai-title">It does the marking. You keep the control.</h2>
+          <p class="section-lead">
+            Spotting and drawing the same patterns by hand, chart after chart, is slow. We're building AI that does it for
+            you, starting with a small, checkable piece and growing from there.
+          </p>
+          <ul class="checks">
+            <li>Everything it draws is a normal object you can edit or remove.</li>
+            <li>It works from the candles on your chart, so a mark always has a reason you can check.</li>
+            <li>It's added one capability at a time, never as a black box.</li>
+          </ul>
+        </div>
+        <div class="ai-visual reveal" aria-hidden="true">
+          <svg viewBox="0 0 360 260" class="ai-art">
+            <rect x="20" y="40" width="320" height="170" rx="14" class="ai-frame" />
+            <path d="M40 180L110 130 160 150 230 90 300 70" class="ai-line" />
+            <rect x="120" y="105" width="80" height="34" rx="4" class="ai-box" />
+            <circle cx="300" cy="70" r="6" class="ai-dot" />
+            <circle cx="300" cy="70" r="14" class="ai-ping" />
+          </svg>
+        </div>
+      </section>
+
+      <section class="section" id="markets" aria-labelledby="markets-title">
+        <div class="section-head reveal">
+          <p class="eyebrow">Markets</p>
+          <h2 id="markets-title">Starting with Gold and Bitcoin.</h2>
+          <p class="section-lead">
+            Early access begins with <strong>XAUUSD</strong> and <strong>BTC</strong>, on the timeframes traders use most,
+            from the 1-minute chart up to the weekly. More markets follow as we grow.
+          </p>
+        </div>
+      </section>
+
+      <section class="section final" aria-labelledby="final-title">
+        <div class="final-card reveal">
+          <h2 id="final-title">Try it while it's being built.</h2>
+          <p>Create an account and tell us what you need next. Early access shapes what we make.</p>
+          <div class="cta">
+            <a class="btn" href="%VITE_APP_URL%/register">Create account</a>
+            <a class="btn btn-quiet" href="%VITE_APP_URL%/login">Sign in</a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="footer-brand">
+        <img src="/brand/vireo-logo.png" alt="Vireo Trading" width="399" height="432" />
+        <p>Vireo Trading is a product of Vireo Finance.</p>
+      </div>
+      <div class="footer-links">
+        <p class="footer-title">Contact</p>
+        <a href="mailto:info@vireofinance.app">info@vireofinance.app</a>
+      </div>
+      <div class="footer-risk">
+        <p class="footer-title">Risk warning</p>
+        <p>
+          Trading involves risk and may not be suitable for everyone. You can lose money. Vireo Trading provides charting
+          tools, not financial advice.
+        </p>
+      </div>
+      <p class="footer-copy">&copy; 2026 Vireo Finance. All rights reserved.</p>
+    </footer>
+  </body>
+</html>
