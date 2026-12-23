@@ -34,7 +34,8 @@ export function withAlpha(colour: string, alpha: number): string {
 
 export function chartOptions(colors: ChartColors, fontFamily: string): DeepPartial<ChartOptions> {
   return {
-    layout: { background: { type: ColorType.Solid, color: colors.surface }, textColor: colors.muted, fontFamily, fontSize: 12 },
+    // The TradingView logo is off; the page shows their notice and link as text instead (see PriceChart), as the licence allows.
+    layout: { background: { type: ColorType.Solid, color: colors.surface }, textColor: colors.muted, fontFamily, fontSize: 12, attributionLogo: false },
     grid: { vertLines: { color: withAlpha(colors.border, 0.45) }, horzLines: { color: withAlpha(colors.border, 0.45) } },
     rightPriceScale: { borderColor: colors.border },
     timeScale: { borderColor: colors.border },

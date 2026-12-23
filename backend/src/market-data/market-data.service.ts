@@ -20,6 +20,9 @@ export const DEFAULT_CANDLES = 500;
 
 /** How long a stored copy is kept for use when the provider cannot be reached. */
 const STALE_KEEP_SECONDS = 7 * 24 * 60 * 60;
+/** How long after a candle opens we keep checking for it, and how often, when the previous one was trading. */
+const NEW_CANDLE_WAIT_SECONDS = 20;
+const NEW_CANDLE_RECHECK_SECONDS = 5;
 /** History older than the newest candle never changes, so it stays fresh for a day. */
 const HISTORY_FRESH_SECONDS = 24 * 60 * 60;
 
@@ -57,7 +60,7 @@ export class MarketDataService {
     const stored = await this.read(key);
     const now = Math.floor(Date.now() / 1000);
 
-    if (stored && now - stored.fetchedAt < freshFor) return this.result(symbol.id, timeframe, stored, false);
+    if (stored && this.isFresh(stored, timeframe, before === undefined, freshFor, now)) return this.result(symbol.id, timeframe, stored, false);
 
     try {
       const fresh = await this.refresh(key, () => this.fetchFromProvider(symbol.provider, symbol.providerSymbol, timeframe, limit, before));
@@ -71,6 +74,26 @@ export class MarketDataService {
       this.logger.warn(`Could not get ${symbol.id} ${timeframe}: ${error instanceof Error ? error.message : 'provider error'}`);
       throw new ServiceUnavailableException('Market data is not available right now. Please try again shortly.');
     }
+  }
+
+  /**
+   * Whether a saved copy can be served. A copy is too old once its age passes `freshFor`, and also as soon as
+   * a new candle period has begun since it was fetched: the chart must show each new candle when it opens, not
+   * up to `freshFor` seconds later. Right after a period begins, if the market was trading in the previous one
+   * but the new candle is not here yet, the copy is only trusted for a few seconds, so it is picked up quickly.
+   */
+  private isFresh(stored: Stored, timeframe: Timeframe, isLatest: boolean, freshFor: number, now: number): boolean {
+    const age = now - stored.fetchedAt;
+    if (age >= freshFor) return false;
+    if (!isLatest || timeframe === '1w') return true; // history never changes; weekly periods do not line up with the epoch
+
+    const period = TIMEFRAME_SECONDS[timeframe];
+    if (Math.floor(stored.fetchedAt / period) !== Math.floor(now / period)) return false; // a new candle has opened since
+
+    const periodStart = Math.floor(now / period) * period;
+    const newest = stored.candles.at(-1)?.time;
+    const newCandleDue = newest === periodStart - period && now - periodStart < NEW_CANDLE_WAIT_SECONDS;
+    return newCandleDue ? age < NEW_CANDLE_RECHECK_SECONDS : true;
   }
 
   /** The newest candle changes constantly, so it is kept only briefly: a quarter of a candle, between 5 and 30 seconds. */

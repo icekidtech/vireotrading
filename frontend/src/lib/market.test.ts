@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { candlesQuerySchema, changeFromPrevious, INITIAL_CANDLES, mergeCandles, TIMEFRAMES, type Candle } from "./market";
+import { candlesQuerySchema, candlesToApply, changeFromPrevious, INITIAL_CANDLES, mergeCandles, nextRefreshDelayMs, REFRESH_SECONDS, TIMEFRAMES, type Candle } from "./market";
 
 const c = (time: number, close = 1): Candle => ({ time, open: 1, high: 2, low: 0.5, close });
 
@@ -57,6 +57,52 @@ describe("first load sizes", () => {
     for (const tf of TIMEFRAMES) {
       expect(INITIAL_CANDLES[tf]).toBeGreaterThan(0);
       expect(INITIAL_CANDLES[tf]).toBeLessThanOrEqual(1000);
+    }
+  });
+});
+
+describe("candlesToApply", () => {
+  it("passes on the newest candle and anything newer, and drops older ones the chart would refuse", () => {
+    const held = [c(1), c(2), c(3)];
+    expect(candlesToApply(held, [c(2), c(3), c(4)]).map((x) => x.time)).toEqual([3, 4]);
+    expect(candlesToApply(held, [c(1), c(2), c(3)]).map((x) => x.time)).toEqual([3]);
+  });
+
+  it("passes everything on when the chart is empty", () => {
+    expect(candlesToApply([], [c(1), c(2)])).toHaveLength(2);
+  });
+});
+
+describe("nextRefreshDelayMs", () => {
+  const at = (iso: string) => Date.parse(iso);
+
+  it("on a 1-minute chart, refreshes just after each new minute starts", () => {
+    // 12:00:50: the next minute opens in 10 s, so refresh at 12:01:01.5, sooner than the 15 s schedule.
+    expect(nextRefreshDelayMs("1m", at("2026-12-23T12:00:50Z"))).toBe(11_500);
+  });
+
+  it("otherwise follows the regular schedule", () => {
+    expect(nextRefreshDelayMs("1m", at("2026-12-23T12:00:05Z"))).toBe(15_000);
+    expect(nextRefreshDelayMs("15m", at("2026-12-23T12:01:00Z"))).toBe(30_000);
+  });
+
+  it("lines up with longer candles too, and with the day", () => {
+    expect(nextRefreshDelayMs("15m", at("2026-12-23T12:14:50Z"))).toBe(11_500);
+    expect(nextRefreshDelayMs("4h", at("2026-12-23T15:59:40Z"))).toBe(21_500);
+    expect(nextRefreshDelayMs("1d", at("2026-12-23T23:59:50Z"))).toBe(11_500);
+  });
+
+  it("uses the regular schedule for weekly candles, which do not line up with the epoch", () => {
+    expect(nextRefreshDelayMs("1w", at("2026-12-20T23:59:59Z"))).toBe(REFRESH_SECONDS["1w"] * 1000);
+  });
+
+  it("never waits longer than the regular schedule, and never zero", () => {
+    for (const tf of TIMEFRAMES) {
+      for (const now of [0, 1, 1_000, 59_999, 60_000, 1_798_000_000_000, 1_798_000_000_001]) {
+        const delay = nextRefreshDelayMs(tf, now);
+        expect(delay).toBeGreaterThan(0);
+        expect(delay).toBeLessThanOrEqual(REFRESH_SECONDS[tf] * 1000);
+      }
     }
   });
 });

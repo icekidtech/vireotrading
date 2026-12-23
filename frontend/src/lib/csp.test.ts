@@ -35,16 +35,14 @@ describe("buildCsp", () => {
   });
 
   it("never allows inline scripts or eval in production, whatever else is relaxed", () => {
-    for (const csp of [buildCsp("n", false), buildCsp("n", false, { allowStyleElements: true })]) {
-      const scripts = csp.split("; ").find((d) => d.startsWith("script-src "))!;
-      expect(scripts).toBe("script-src 'self' 'nonce-n' 'strict-dynamic'");
-    }
+    const scripts = buildCsp("n", false).split("; ").find((d) => d.startsWith("script-src "))!;
+    expect(scripts).toBe("script-src 'self' 'nonce-n' 'strict-dynamic'");
   });
 
-  it("allows inline style attributes everywhere (Next adds them), but style elements only where asked", () => {
-    expect(buildCsp("n", false)).toContain("style-src-attr 'unsafe-inline'");
-    expect(buildCsp("n", false)).not.toContain("style-src-elem");
-    expect(buildCsp("n", false, { allowStyleElements: true })).toContain("style-src-elem 'self' 'unsafe-inline'");
+  it("allows inline style attributes (Next adds them) but never inline style elements", () => {
+    const csp = buildCsp("n", false);
+    expect(csp).toContain("style-src-attr 'unsafe-inline'");
+    expect(csp).not.toContain("style-src-elem");
   });
 
   it("makes a different nonce every time", () => {

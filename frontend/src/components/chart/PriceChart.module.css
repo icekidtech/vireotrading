@@ -136,6 +136,17 @@
   font-size: 13px;
 }
 
+.credit {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+.credit a {
+  color: inherit;
+}
+
 .warn {
   color: var(--danger);
 }

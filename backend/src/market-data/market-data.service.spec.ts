@@ -50,6 +50,55 @@ describe('MarketDataService', () => {
     expect(alpaca.calls).toHaveLength(2);
   });
 
+  it('fetches again as soon as a new candle period begins, even if the saved copy is only seconds old', async () => {
+    const { service, alpaca } = setup();
+    vi.setSystemTime(new Date('2026-12-23T12:00:50Z'));
+    await service.getCandles('BTCUSD', '1m', 3);
+    vi.advanceTimersByTime(5_000); // 12:00:55, same minute: saved copy is used
+    await service.getCandles('BTCUSD', '1m', 3);
+    expect(alpaca.calls).toHaveLength(1);
+
+    vi.advanceTimersByTime(7_000); // 12:01:02: a new minute opened, though the copy is 12 s old (< 15 s)
+    const result = await service.getCandles('BTCUSD', '1m', 3);
+    expect(alpaca.calls).toHaveLength(2);
+    expect(result.candles.at(-1)!.time).toBe(Date.parse('2026-12-23T12:01:00Z') / 1000);
+  });
+
+  it('does the same on every timeframe: 15 minutes, 4 hours and a day', async () => {
+    const { service, alpaca } = setup();
+    vi.setSystemTime(new Date('2026-12-23T11:59:50Z'));
+    for (const tf of ['15m', '4h', '1d'] as const) await service.getCandles('BTCUSD', tf, 3);
+    expect(alpaca.calls).toHaveLength(3);
+    vi.advanceTimersByTime(12_000); // 12:00:02: a new 15m and a new 4h (12:00) have opened; the day has not
+    for (const tf of ['15m', '4h', '1d'] as const) await service.getCandles('BTCUSD', tf, 3);
+    expect(alpaca.calls.map((c) => c.timeframe)).toEqual(['15m', '4h', '1d', '15m', '4h']);
+  });
+
+  it('keeps checking for a due candle for a few seconds, then stops, so a quiet market is not hammered', async () => {
+    const { service, alpaca } = setup();
+    vi.setSystemTime(new Date('2026-12-23T12:01:03Z'));
+    alpaca.lag = 1; // the 12:01 candle is not published yet; the newest is 12:00
+    await service.getCandles('BTCUSD', '1m', 3);
+    vi.advanceTimersByTime(2_000); // 12:01:05: copy is 2 s old: trusted
+    await service.getCandles('BTCUSD', '1m', 3);
+    expect(alpaca.calls).toHaveLength(1);
+
+    alpaca.lag = 0; // the new candle is published
+    vi.advanceTimersByTime(4_000); // 12:01:09: copy is 6 s old and a candle is due: check again
+    const result = await service.getCandles('BTCUSD', '1m', 3);
+    expect(alpaca.calls).toHaveLength(2);
+    expect(result.candles.at(-1)!.time).toBe(Date.parse('2026-12-23T12:01:00Z') / 1000);
+
+    // Quiet market: after 20 s into the period the missing candle is no longer chased.
+    alpaca.lag = 1;
+    vi.setSystemTime(new Date('2026-12-23T12:02:25Z'));
+    await service.getCandles('BTCUSD', '1m', 3); // fetched at :25, past the 20 s window
+    const calls = alpaca.calls.length;
+    vi.advanceTimersByTime(6_000);
+    await service.getCandles('BTCUSD', '1m', 3);
+    expect(alpaca.calls).toHaveLength(calls); // no extra call: normal 15 s freshness applies
+  });
+
   it('keeps older history for a day, since it never changes', async () => {
     const { service, alpaca } = setup();
     await service.getCandles('BTCUSD', '15m', 5, 1_700_000_000);

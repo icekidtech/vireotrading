@@ -12,7 +12,9 @@ import {
   candlesResponseSchema,
   changeFromPrevious,
   INITIAL_CANDLES,
+  candlesToApply,
   mergeCandles,
+  nextRefreshDelayMs,
   OLDER_PAGE_CANDLES,
   TIMEFRAMES,
   type Candle,
@@ -23,7 +25,6 @@ import {
 import { candleOptions, chartOptions, readChartColors } from "./chart-theme";
 import styles from "./PriceChart.module.css";
 
-const REFRESH_MS = 15_000;
 const LOAD_OLDER_WHEN_WITHIN = 30; // candles from the left edge
 const SHOW_ON_OPEN = 120;
 
@@ -68,6 +69,7 @@ export function PriceChart({ symbols }: { symbols: MarketSymbol[] }) {
   const [stale, setStale] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [refreshFailing, setRefreshFailing] = useState(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -194,28 +196,62 @@ export function PriceChart({ symbols }: { symbols: MarketSymbol[] }) {
     return () => controller.abort();
   }, [symbol, timeframe, attempt]);
 
-  // ---- keep the newest candle fresh ----
+  // ---- keep the chart current ----
+  // Refreshes run on the candle clock: on a regular schedule (15 s for 1-minute candles, up to 60 s for longer ones) and
+  // again just after each new candle opens. The server answers from its Redis cache, so this costs the data providers
+  // very little: one call per candle period, shared by everyone looking at the same chart.
   useEffect(() => {
     if (status !== "ready") return;
-    const timer = window.setInterval(() => {
-      if (document.hidden) return;
+    let timer: number | undefined;
+    let stopped = false;
+    let running = false;
+
+    async function refresh() {
+      if (running || document.hidden) return;
+      running = true;
       const { symbol: sym, timeframe: tf, epoch } = currentRef.current;
-      loadCandles({ symbol: sym, timeframe: tf, limit: 3 })
-        .then((result) => {
-          const series = seriesRef.current;
-          if (currentRef.current.epoch !== epoch || !series || result.candles.length === 0) return;
-          candlesRef.current = mergeCandles(candlesRef.current, result.candles);
-          for (const candle of result.candles) series.update(toBar(candle));
-          setSummary(changeFromPrevious(candlesRef.current));
-          setLatest(candlesRef.current.at(-1) ?? null);
-          setStale(result.stale);
-          setUpdatedAt(result.fetchedAt);
-        })
-        .catch(() => {
-          // A missed refresh just leaves the last candles on screen; the next one tries again.
-        });
-    }, REFRESH_MS);
-    return () => window.clearInterval(timer);
+      try {
+        const result = await loadCandles({ symbol: sym, timeframe: tf, limit: 3 });
+        const series = seriesRef.current;
+        if (currentRef.current.epoch !== epoch || !series || result.candles.length === 0) return;
+
+        for (const candle of candlesToApply(candlesRef.current, result.candles)) series.update(toBar(candle));
+        candlesRef.current = mergeCandles(candlesRef.current, result.candles);
+        setSummary(changeFromPrevious(candlesRef.current));
+        setLatest(candlesRef.current.at(-1) ?? null);
+        setStale(result.stale);
+        setUpdatedAt(result.fetchedAt);
+        setRefreshFailing(false);
+      } catch {
+        // The last candles stay on screen and the next refresh tries again; after a failure the footer says so.
+        setRefreshFailing(true);
+      } finally {
+        running = false;
+      }
+    }
+
+    function schedule() {
+      if (stopped) return;
+      timer = window.setTimeout(async () => {
+        await refresh();
+        schedule();
+      }, nextRefreshDelayMs(timeframe, Date.now()));
+    }
+
+    // Coming back to a tab that was in the background: catch up at once instead of waiting.
+    function onVisible() {
+      if (document.hidden || stopped) return;
+      window.clearTimeout(timer);
+      void refresh().then(schedule);
+    }
+
+    document.addEventListener("visibilitychange", onVisible);
+    schedule();
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [status, symbol, timeframe]);
 
   const shown = legend ?? latest;
@@ -281,8 +317,15 @@ export function PriceChart({ symbols }: { symbols: MarketSymbol[] }) {
 
       <p className={styles.footnote}>
         {stale ? <span className={styles.warn}>Showing saved prices: the data provider is not responding. </span> : null}
+        {refreshFailing && !stale ? <span className={styles.warn}>Couldn&apos;t refresh just now; showing the last prices. </span> : null}
         {updatedAt ? `Updated ${new Date(updatedAt * 1000).toISOString().slice(11, 19)} UTC. ` : ""}
         Candles follow each data provider&apos;s own session times.
+      </p>
+      <p className={styles.credit}>
+        <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">
+          TradingView Lightweight Charts™
+        </a>{" "}
+        Copyright © 2025 TradingView, Inc.
       </p>
     </section>
   );

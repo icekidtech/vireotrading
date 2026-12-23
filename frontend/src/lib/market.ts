@@ -62,3 +62,34 @@ export function changeFromPrevious(candles: Candle[]): { price: number; percent:
   if (!last || !previous || previous.close === 0) return null;
   return { price: last.close, percent: ((last.close - previous.close) / previous.close) * 100 };
 }
+
+/** How often to check for a change in the candle being formed, in seconds. Shorter timeframes move faster. */
+export const REFRESH_SECONDS: Record<Timeframe, number> = { "1m": 15, "5m": 30, "15m": 30, "30m": 60, "1h": 60, "4h": 60, "1d": 60, "1w": 60 };
+
+const PERIOD_SECONDS: Record<Timeframe, number> = { "1m": 60, "5m": 300, "15m": 900, "30m": 1800, "1h": 3600, "4h": 14_400, "1d": 86_400, "1w": 604_800 };
+/** A moment after a candle opens, so the provider has had time to publish it. */
+const NEW_CANDLE_GRACE_MS = 1500;
+
+/**
+ * When to refresh next: on the regular schedule, or just after the next candle opens, whichever is sooner. So a
+ * 1-minute chart gets its new candle at the start of every minute, not up to a refresh interval late. (Weekly candles
+ * do not line up with the epoch, so they use the regular schedule only.)
+ */
+export function nextRefreshDelayMs(timeframe: Timeframe, nowMs: number): number {
+  const regular = REFRESH_SECONDS[timeframe] * 1000;
+  if (timeframe === "1w") return regular;
+  const period = PERIOD_SECONDS[timeframe] * 1000;
+  const untilNextCandle = period - (nowMs % period) + NEW_CANDLE_GRACE_MS;
+  return Math.min(regular, untilNextCandle);
+}
+
+/**
+ * Which of the newly fetched candles can be given to the chart. The chart refuses a candle older than its newest, and
+ * stopping at the first refusal is what once froze the live updates, so only the newest candle and anything after it
+ * are passed on.
+ */
+export function candlesToApply(held: Candle[], incoming: Candle[]): Candle[] {
+  const newest = held.at(-1)?.time;
+  if (newest === undefined) return incoming;
+  return incoming.filter((candle) => candle.time >= newest);
+}
