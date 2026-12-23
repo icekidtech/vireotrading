@@ -53,7 +53,11 @@ export function createRequestLogger(logger: AppLogger): RequestHandler {
     };
 
     response.on('finish', () => log(false));
-    response.on('close', () => log(!response.writableFinished));
+    response.on('close', () => {
+      // A price stream is meant to be closed by the person leaving the page; that is not a dropped request.
+      const isStream = String(response.getHeader('content-type') ?? '').includes('text/event-stream');
+      log(!response.writableFinished && !isStream);
+    });
 
     requestContext.run(context, next);
   };

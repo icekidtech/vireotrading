@@ -12,6 +12,8 @@ import { RESEND_CLIENT, type MailClient } from '../src/email/email.service.js';
 import { relations } from '../src/db/relations.js';
 import { CACHE_STORE } from '../src/market-data/cache.store.js';
 import { MARKET_PROVIDERS } from '../src/market-data/market-data.service.js';
+import { LIVE_FEEDS } from '../src/market-data/live/live.types.js';
+import { FakeLiveFeed } from './support/fake-live-feed.js';
 import { FakeProvider } from './support/fake-provider.js';
 import { InMemoryCacheStore } from './support/in-memory-cache.js';
 
@@ -48,6 +50,8 @@ export async function createApp(options: { mailConfigured?: boolean } = {}) {
   const logLines: Record<string, unknown>[] = [];
   const logger = new AppLogger({ level: 'verbose', format: 'json', colors: false, writeLine: (line) => logLines.push(JSON.parse(line)) });
 
+  const alpacaLive = new FakeLiveFeed('alpaca');
+  const twelveLive = new FakeLiveFeed('twelvedata');
   const alpacaFake = new FakeProvider('alpaca');
   const twelveFake = new FakeProvider('twelvedata');
 
@@ -61,6 +65,8 @@ export async function createApp(options: { mailConfigured?: boolean } = {}) {
     .useValue(new InMemoryCacheStore())
     .overrideProvider(MARKET_PROVIDERS)
     .useValue([alpacaFake, twelveFake])
+    .overrideProvider(LIVE_FEEDS)
+    .useValue([alpacaLive, twelveLive])
     .overrideProvider(RESEND_CLIENT)
     .useValue(options.mailConfigured === false ? null : mailClient)
     // The real hash costs ~0.3 s and 128 MiB each; the algorithm is the same, only cheaper.
@@ -71,7 +77,7 @@ export async function createApp(options: { mailConfigured?: boolean } = {}) {
   const app = moduleRef.createNestApplication<NestExpressApplication>();
   configureApp(app); // the same setup as the real server: logger, request log, helmet, CORS, validation
   await app.init();
-  return { app, db, client, sent, logLines, alpacaFake, twelveFake };
+  return { app, db, client, sent, logLines, alpacaFake, twelveFake, alpacaLive, twelveLive };
 }
 
 /** The ?token=... from the first link in an email. */
