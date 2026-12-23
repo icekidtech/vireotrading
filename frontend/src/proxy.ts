@@ -25,8 +25,9 @@ function redirectTo(request: NextRequest, path: string, csp: string) {
 
 export async function proxy(request: NextRequest) {
   const nonce = generateNonce();
-  const csp = buildCsp(nonce, process.env.NODE_ENV === "development");
   const { pathname } = request.nextUrl;
+  // Only the chart page, whose library injects a <style> element, may use style elements without a nonce.
+  const csp = buildCsp(nonce, process.env.NODE_ENV === "development", { allowStyleElements: pathname === "/chart" });
 
   let accessToken = request.cookies.get(ACCESS_COOKIE)?.value;
   const refreshToken = request.cookies.get(REFRESH_COOKIE)?.value;

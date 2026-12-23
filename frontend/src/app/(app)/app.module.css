@@ -184,6 +184,8 @@
 
 .sections {
   display: grid;
+  /* minmax(0, 1fr): the column may shrink below its content, so wide children (the chart toolbar) scroll instead of stretching the page */
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
   margin-top: 24px;
 }

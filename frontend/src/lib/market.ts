@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+// zod normally tries `new Function()` to speed itself up. The page's security policy (rightly) forbids that, so switch it off.
+z.config({ jitless: true });
+
 export const TIMEFRAMES = ["1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w"] as const;
 export type Timeframe = (typeof TIMEFRAMES)[number];
 export const timeframeSchema = z.enum(TIMEFRAMES);
