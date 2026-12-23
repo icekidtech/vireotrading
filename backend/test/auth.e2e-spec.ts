@@ -127,6 +127,53 @@ describe('auth (e2e)', () => {
   });
 });
 
+describe('account preferences (e2e)', () => {
+  let app: INestApplication;
+  let client: PGlite;
+
+  beforeAll(async () => {
+    ({ app, client } = await createApp());
+  });
+  afterAll(async () => {
+    await app.close();
+    await client.close();
+  });
+
+  const http = () => request(app.getHttpServer());
+
+  it('starts on the default theme, saves a new one to the account, and keeps it per user', async () => {
+    const a = await app.get(AuthService).register('theme-a@example.com', PASSWORD);
+    const b = await app.get(AuthService).register('theme-b@example.com', PASSWORD);
+    expect(a.user.theme).toBe('teal');
+
+    const saved = await http().patch('/account/preferences').set('Authorization', `Bearer ${a.accessToken}`).send({ theme: 'light' }).expect(200);
+    expect(saved.body.theme).toBe('light');
+
+    // It is on the account, so signing in again (from another device) brings it back.
+    const login = await http().post('/auth/login').send({ email: 'theme-a@example.com', password: PASSWORD }).expect(200);
+    expect(login.body.user.theme).toBe('light');
+    const me = await http().get('/auth/me').set('Authorization', `Bearer ${a.accessToken}`).expect(200);
+    expect(me.body.theme).toBe('light');
+
+    // Another user is untouched.
+    const other = await http().get('/auth/me').set('Authorization', `Bearer ${b.accessToken}`).expect(200);
+    expect(other.body.theme).toBe('teal');
+  });
+
+  it('offers all four themes and refuses anything else', async () => {
+    const { accessToken } = await app.get(AuthService).register('theme-c@example.com', PASSWORD);
+    for (const theme of ['teal', 'navy', 'light', 'dark']) {
+      await http().patch('/account/preferences').set('Authorization', `Bearer ${accessToken}`).send({ theme }).expect(200);
+    }
+    await http().patch('/account/preferences').set('Authorization', `Bearer ${accessToken}`).send({ theme: 'neon' }).expect(400);
+    await http().patch('/account/preferences').set('Authorization', `Bearer ${accessToken}`).send({}).expect(400);
+  });
+
+  it('requires sign-in', async () => {
+    await http().patch('/account/preferences').send({ theme: 'dark' }).expect(401);
+  });
+});
+
 describe('auth rate limits (e2e)', () => {
   let app: INestApplication;
   let client: PGlite;

@@ -23,6 +23,10 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how entries and commit messages are w
 - Emails (sent with Resend, HTML templates in `backend/src/email/templates/`): confirm your email, welcome, reset your password, and a notice when your password changes. Links lead to the app.
 - Forgot password, reset password and confirm email pages in the app, a "Forgot password?" link on sign-in, and a "Send a new confirmation email" button on the dashboard.
 - Rate limits on email-sending routes, so the forms can't be used to flood an inbox.
+- Backend logging: every request is logged (method, path, status, time, caller IP, request id, signed-in user), coloured green for success, yellow for client errors and red for failures. Security events (sign-ins, failed logins, replayed refresh tokens) are tagged and coloured too. Passwords, tokens, cookies, request bodies and email addresses are never written. JSON format for servers and an optional log file. Every response carries an `X-Request-Id`.
+- Settings page with your account details, theme choice and sign-out. The dashboard overview now holds only the workspace; the email confirmation reminder is a slim bar across the top of the app instead of a card.
+- Four themes: teal, navy, light and dark. The choice is saved to your account and follows you to any device. The theme switcher moved from the top bar to Settings and is gone from the sign-in and sign-up pages.
+- On phones the sidebar becomes a bottom navigation bar.
 - Candles are red and green.
 - Landing page (`landing/`, Vite): a light, animated marketing page with the same two themes and logo, linking to sign-up and sign-in in the app.
 - Vireo Trading logo (transparent background) in the app, and as the browser tab icon.

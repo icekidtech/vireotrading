@@ -1,22 +1,12 @@
-import { Injectable, Module, type OnApplicationShutdown } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { DrizzleModule, InjectDrizzle } from '@nestjs/drizzle';
+import { DrizzleModule } from '@nestjs/drizzle';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import type { Env } from '../config/env.js';
-import type { Database } from './database.js';
 import { relations } from './relations.js';
 
-/** Closes the connection pool when the app shuts down. */
-@Injectable()
-export class DatabaseShutdown implements OnApplicationShutdown {
-  constructor(@InjectDrizzle() private readonly db: Database) {}
-
-  async onApplicationShutdown() {
-    await this.db.$client.end();
-  }
-}
-
+// The connection pool is closed by Nest's Drizzle module when the app shuts down.
 @Module({
   imports: [
     DrizzleModule.forRootAsync({
@@ -31,6 +21,5 @@ export class DatabaseShutdown implements OnApplicationShutdown {
       },
     }),
   ],
-  providers: [DatabaseShutdown],
 })
 export class DatabaseModule {}

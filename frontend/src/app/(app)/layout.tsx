@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Brand } from "@/components/Brand";
-import { ThemeSwitcher } from "@/components/ThemeSwitcher";
+import { NavLinks } from "@/components/NavLinks";
+import { ThemeSync } from "@/components/ThemeProvider";
+import { VerifyEmailBanner } from "@/components/VerifyEmailBanner";
 import { requireUser } from "@/lib/dal";
 import { logoutAction } from "../(auth)/actions";
 import styles from "./app.module.css";
@@ -8,42 +10,50 @@ import styles from "./app.module.css";
 async function Shell({ children }: { children: React.ReactNode }) {
   // Verified with the backend on every render: a revoked or deleted session never sees the app.
   const user = await requireUser();
+  const initial = user.email.charAt(0).toUpperCase();
 
   return (
     <div className={styles.shell}>
+      <ThemeSync theme={user.theme} />
+
       <aside className={styles.sidebar}>
         <Brand />
-        <nav className={styles.nav} aria-label="Main">
-          <Link href="/dashboard" className={styles.navItem} aria-current="page">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-              <rect x="3" y="3" width="7" height="9" rx="1.5" />
-              <rect x="14" y="3" width="7" height="5" rx="1.5" />
-              <rect x="14" y="12" width="7" height="9" rx="1.5" />
-              <rect x="3" y="16" width="7" height="5" rx="1.5" />
-            </svg>
-            Dashboard
-          </Link>
+        <nav className={styles.navMain} aria-label="Main">
+          <NavLinks items={["dashboard"]} variant="sidebar" />
+        </nav>
+        <nav className={styles.navFooter} aria-label="Account">
+          <NavLinks items={["settings"]} variant="sidebar" />
+          <form action={logoutAction}>
+            <button type="submit" className={styles.signOut}>
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <path d="M16 17l5-5-5-5M21 12H9" />
+              </svg>
+              Sign out
+            </button>
+          </form>
         </nav>
       </aside>
+
       <div className={styles.main}>
+        {user.emailVerified ? null : <VerifyEmailBanner email={user.email} />}
         <header className={styles.topbar}>
           <div className={styles.topbarBrand}>
             <Brand />
           </div>
-          <div className={styles.topbarEnd}>
-            <ThemeSwitcher />
-            <span className={styles.email} title={user.email}>
-              {user.email}
+          <Link href="/settings" className={styles.user} aria-label="Account settings">
+            <span className={styles.avatar} aria-hidden="true">
+              {initial}
             </span>
-            <form action={logoutAction}>
-              <button type="submit" className="button buttonQuiet buttonSmall">
-                Sign out
-              </button>
-            </form>
-          </div>
+            <span className={styles.userEmail}>{user.email}</span>
+          </Link>
         </header>
         <div className={styles.content}>{children}</div>
       </div>
+
+      <nav className={styles.bottomNav} aria-label="Main">
+        <NavLinks items={["dashboard", "settings"]} variant="bottom" />
+      </nav>
     </div>
   );
 }

@@ -1,12 +1,13 @@
 /*
- * Two complete themes, never mixed. Each maps one supplied palette onto the same roles, so every
- * component styles itself from the roles and the whole app changes when data-theme changes.
+ * Four complete themes, never mixed. Each maps one palette onto the same roles, so every component
+ * styles itself from the roles and the whole app changes when data-theme changes.
  *
- *   teal: #05161A #072E33 #0C7075 #0F969C #6DA5C0 #294D61
- *   navy: #111522 #1E263B #303D59 #536684 #98A9C4 #DCE3EF
+ *   teal:  #05161A #072E33 #0C7075 #0F969C #6DA5C0 #294D61   (supplied palette)
+ *   navy:  #111522 #1E263B #303D59 #536684 #98A9C4 #DCE3EF   (supplied palette)
+ *   light: a bright theme with the brand teal as its accent
+ *   dark:  a neutral near-black theme with the brand teal as its accent
  *
- * --text and --on-accent are tints/shades of the same palettes where the palette has no
- * high-contrast value for body text.
+ * --text and --on-accent are tints/shades where a palette has no high-contrast value for body text.
  */
 
 :root,
@@ -40,7 +41,39 @@
   --glow-b: rgba(152, 169, 196, 0.18);
 }
 
-/* Meaning colours, the same in both themes. */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f4f7f9;
+  --surface: #ffffff;
+  --surface-raised: #eaf0f3;
+  --border: #d3dde3;
+  --accent: #0c7075;
+  --accent-strong: #0f969c;
+  --on-accent: #ffffff;
+  --text: #0e1c20;
+  --text-muted: #53656d;
+  --glow-a: rgba(15, 150, 156, 0.14);
+  --glow-b: rgba(109, 165, 192, 0.16);
+  --danger: #c62f3e;
+  --success: #1b8a57;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b0d10;
+  --surface: #14181c;
+  --surface-raised: #1c2228;
+  --border: #2a3138;
+  --accent: #0f969c;
+  --accent-strong: #0c7075;
+  --on-accent: #05161a;
+  --text: #e8edf0;
+  --text-muted: #8a98a2;
+  --glow-a: rgba(15, 150, 156, 0.14);
+  --glow-b: rgba(255, 255, 255, 0.04);
+}
+
+/* Meaning colours, the same in every theme unless a theme overrides them above. */
 :root {
   --danger: #ff8a8a;
   --success: #5fd6a0;
@@ -150,7 +183,7 @@ input {
 }
 
 .button:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 88%, white);
+  background: color-mix(in srgb, var(--accent) 86%, var(--text));
 }
 
 .button:disabled {

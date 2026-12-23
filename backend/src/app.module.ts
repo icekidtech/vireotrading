@@ -5,10 +5,12 @@ import { AuthenticationModule } from '@nestjs/authentication';
 import { createObserveModule } from '@nestjs/observe';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import type { Request } from 'express';
+import { AccountModule } from './account/account.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { envSchema, type Env } from './config/env.js';
 import { EmailModule } from './email/email.module.js';
 import { DatabaseModule } from './db/database.module.js';
+import { LoggingModule } from './logging/logging.module.js';
 import { HealthModule } from './health/health.module.js';
 import { UsersModule } from './users/users.module.js';
 
@@ -27,6 +29,7 @@ const requestPath = (context: ExecutionContext) => context.switchToHttp().getReq
       http: { ignore: ['/health', '/ready'] },
     }),
     ConfigModule.forRoot({ isGlobal: true, validationSchema: envSchema }),
+    LoggingModule,
     DatabaseModule,
     // Every route needs a signed-in user unless it is marked @Public().
     AuthenticationModule.forRootAsync({
@@ -75,6 +78,7 @@ const requestPath = (context: ExecutionContext) => context.switchToHttp().getReq
     UsersModule,
     EmailModule,
     AuthModule,
+    AccountModule,
     HealthModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

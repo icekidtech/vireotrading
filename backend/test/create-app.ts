@@ -1,12 +1,13 @@
 import { PGlite } from '@electric-sql/pglite';
-import { StandardSchemaValidationPipe } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { PasswordHasher } from '@nestjs/authentication';
 import { getDrizzleToken } from '@nestjs/drizzle';
 import { Test } from '@nestjs/testing';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import { AppModule } from '../src/app.module.js';
-import { DatabaseShutdown } from '../src/db/database.module.js';
+import { configureApp } from '../src/app.setup.js';
+import { AppLogger } from '../src/logging/app-logger.js';
 import { RESEND_CLIENT, type MailClient } from '../src/email/email.service.js';
 import { relations } from '../src/db/relations.js';
 
@@ -39,11 +40,15 @@ export async function createApp(options: { mailConfigured?: boolean } = {}) {
     },
   } as unknown as MailClient;
 
+  // Log lines are collected, as parsed JSON, so tests can check what the server wrote.
+  const logLines: Record<string, unknown>[] = [];
+  const logger = new AppLogger({ level: 'verbose', format: 'json', colors: false, writeLine: (line) => logLines.push(JSON.parse(line)) });
+
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(getDrizzleToken())
     .useValue(db)
-    .overrideProvider(DatabaseShutdown)
-    .useValue({})
+    .overrideProvider(AppLogger)
+    .useValue(logger)
     .overrideProvider(RESEND_CLIENT)
     .useValue(options.mailConfigured === false ? null : mailClient)
     // The real hash costs ~0.3 s and 128 MiB each; the algorithm is the same, only cheaper.
@@ -51,10 +56,10 @@ export async function createApp(options: { mailConfigured?: boolean } = {}) {
     .useValue(new PasswordHasher({ logN: 10 }))
     .compile();
 
-  const app = moduleRef.createNestApplication();
-  app.useGlobalPipes(new StandardSchemaValidationPipe());
+  const app = moduleRef.createNestApplication<NestExpressApplication>();
+  configureApp(app); // the same setup as the real server: logger, request log, helmet, CORS, validation
   await app.init();
-  return { app, db, client, sent };
+  return { app, db, client, sent, logLines };
 }
 
 /** The ?token=... from the first link in an email. */

@@ -1,23 +1,24 @@
-import { StandardSchemaValidationPipe } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import helmet from 'helmet';
 import { AppModule, ObserveInstrument } from './app.module.js';
-import type { Env } from './config/env.js';
+import { configureApp } from './app.setup.js';
 
 async function bootstrap() {
+  // Startup messages are held until the real logger exists, so they are not lost or formatted differently.
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     instrument: ObserveInstrument,
+    bufferLogs: true,
   });
-  const config = app.get<ConfigService<Env, true>>(ConfigService);
+  const { config, logger } = configureApp(app);
 
-  app.use(helmet());
-  app.enableCors({ origin: config.get('CORS_ORIGINS', { infer: true }) });
-  app.set('trust proxy', config.get('TRUST_PROXY', { infer: true }));
-  app.useGlobalPipes(new StandardSchemaValidationPipe());
-  app.enableShutdownHooks();
+  const port = config.get('PORT', { infer: true });
+  await app.listen(port);
 
-  await app.listen(config.get('PORT', { infer: true }));
+  logger.log(`Listening on port ${port}`, 'Bootstrap', {
+    environment: config.get('NODE_ENV', { infer: true }),
+    logLevel: config.get('LOG_LEVEL', { infer: true }),
+    logFile: config.get('LOG_FILE', { infer: true }) ?? 'none',
+    emailSending: config.get('RESEND_API_KEY', { infer: true }) ? 'on' : 'off',
+  });
 }
 await bootstrap();

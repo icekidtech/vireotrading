@@ -9,12 +9,6 @@
     var(--bg);
 }
 
-.switcher {
-  position: fixed;
-  top: 16px;
-  right: 16px;
-}
-
 .card {
   width: min(920px, 100%);
   display: grid;

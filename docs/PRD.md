@@ -30,7 +30,7 @@ Note: Lightweight Charts only renders candles. It supplies no market data, and n
 | `frontend/` | The product: sign-up, sign-in, dashboard, charts | Next.js |
 | `landing/` | Marketing site, light and animated | Vite |
 
-**Themes.** Two separate colour themes, never mixed: each palette is one complete theme. A theme selector switches the whole frontend to the chosen palette at once, and the choice is saved per user. The supplied screens (sign-in, dashboard, landing page) are inspiration for layout and feel only; the two palettes are the only fixed colour requirement.
+**Themes.** Four separate colour themes, never mixed: teal and navy (the supplied palettes), plus a light and a dark theme. The selector lives in Settings, switches the whole frontend at once, and the choice is saved to the user's account so it follows them to any device. The supplied screens (sign-in, dashboard, landing page) are inspiration for layout and feel only; the two palettes are the only fixed colour requirement.
 
 | Theme A (teal) | Theme B (navy) |
 |---|---|

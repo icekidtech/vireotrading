@@ -14,6 +14,11 @@ const REFRESH_COOKIE_MAX_AGE_SECONDS = 14 * 24 * 60 * 60;
 /** Drop the access cookie a little before the token expires, so an expired token is never sent. */
 const ACCESS_EXPIRY_MARGIN_SECONDS = 30;
 
+/** The theme is remembered in a cookie so the first paint has the right colours. The account is the source of truth. */
+export function themeCookieOptions() {
+  return { httpOnly: true, secure: isProduction, sameSite: "lax" as const, path: "/", maxAge: 365 * 24 * 60 * 60 };
+}
+
 export interface TokenPair {
   accessToken: string;
   refreshToken: string;

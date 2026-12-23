@@ -7,7 +7,7 @@ export interface BackendResponse {
 }
 
 interface BackendRequest {
-  method?: "GET" | "POST";
+  method?: "GET" | "POST" | "PATCH";
   body?: unknown;
   accessToken?: string;
   /** The browser's IP, forwarded so the backend rate-limits the user, not this server. */

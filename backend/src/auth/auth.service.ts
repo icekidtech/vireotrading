@@ -9,6 +9,8 @@ import {
 } from '@nestjs/authentication';
 import type { Env } from '../config/env.js';
 import { EmailService } from '../email/email.service.js';
+import { AppLogger } from '../logging/app-logger.js';
+import { hashEmail } from '../logging/identity.js';
 import { UsersRepository, type User } from '../users/users.repository.js';
 
 export interface AuthResult extends TokenPair {
@@ -25,11 +27,13 @@ export class AuthService {
     private readonly emailVerification: EmailVerificationService,
     private readonly email: EmailService,
     private readonly config: ConfigService<Env, true>,
+    private readonly logger: AppLogger,
   ) {}
 
   async register(email: string, password: string): Promise<AuthResult> {
     // Insert and let the unique index decide (409): a lookup first would race.
     const user = await this.users.create(email, await this.passwordHasher.hash(password));
+    this.logger.security('log', 'account_created', { userId: user.id });
     this.sendVerificationInBackground(user);
     return { user, ...(await this.issue(user)) };
   }
@@ -39,7 +43,14 @@ export class AuthService {
     // With no account, verify() checks a dummy hash: an unknown email costs the same time
     // as a wrong password, so timing doesn't reveal which emails are registered.
     const valid = await this.passwordHasher.verify(password, found?.passwordHash);
-    if (!valid || !found) throw new UnauthorizedException('Invalid email or password');
+    if (!valid || !found) {
+      // The client gets one message for both cases; the log says which, so attacks are visible to us.
+      this.logger.security('warn', 'login_failed', {
+        emailHash: hashEmail(email),
+        reason: found ? 'wrong_password' : 'unknown_account',
+      });
+      throw new UnauthorizedException('Invalid email or password');
+    }
 
     if (this.passwordHasher.needsRehash(found.passwordHash)) {
       await this.users.updatePasswordHash(found.user.id, await this.passwordHasher.hash(password));

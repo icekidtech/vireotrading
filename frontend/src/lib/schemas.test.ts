@@ -32,10 +32,9 @@ describe("loginSchema", () => {
 });
 
 describe("themeSchema", () => {
-  it("accepts only the two themes", () => {
-    expect(themeSchema.safeParse("teal").success).toBe(true);
-    expect(themeSchema.safeParse("navy").success).toBe(true);
-    expect(themeSchema.safeParse("red; Path=/").success).toBe(false);
+  it("accepts the four themes and nothing else", () => {
+    for (const theme of ["teal", "navy", "light", "dark"]) expect(themeSchema.safeParse(theme).success).toBe(true);
+    for (const bad of ["neon", "", "red; Path=/", "TEAL"]) expect(themeSchema.safeParse(bad).success).toBe(false);
   });
 });
 

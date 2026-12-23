@@ -5,6 +5,8 @@ export const users = pgTable('users', {
   /** Stored lower-cased; the unique index is the final guard against duplicates. */
   email: text().notNull().unique(),
   passwordHash: text('password_hash').notNull(),
+  /** The colour theme the user chose; follows them to every device. */
+  theme: text().notNull().default('teal'),
   /** Set when the owner proves control of the address (verification link, or a password reset link). */
   emailVerifiedAt: timestamp('email_verified_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

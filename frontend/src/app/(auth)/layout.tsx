@@ -1,13 +1,9 @@
 import { Brand } from "@/components/Brand";
-import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 import styles from "./auth.module.css";
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
     <main className={styles.page}>
-      <div className={styles.switcher}>
-        <ThemeSwitcher />
-      </div>
       <div className={styles.card}>
         <section className={styles.formSide}>
           <Brand />

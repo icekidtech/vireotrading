@@ -37,7 +37,7 @@ export const resetPasswordSchema = z
 
 export const tokenSchema = z.object({ token: z.string().min(1).max(512) });
 
-export const THEMES = ["teal", "navy"] as const;
+export const THEMES = ["teal", "navy", "light", "dark"] as const;
 export type Theme = (typeof THEMES)[number];
 export const themeSchema = z.enum(THEMES);
 

@@ -4,6 +4,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { backendFetch, firstForwardedIp } from "./backend";
+import { themeSchema } from "./schemas";
 import { ACCESS_COOKIE } from "./session-cookies";
 
 // Data access layer: the only place pages read the signed-in user. It asks the backend, so a
@@ -14,6 +15,7 @@ const userSchema = z.object({
   email: z.string(),
   createdAt: z.coerce.date(),
   emailVerified: z.boolean(),
+  theme: themeSchema.catch("teal"),
 });
 
 export type CurrentUser = z.infer<typeof userSchema>;

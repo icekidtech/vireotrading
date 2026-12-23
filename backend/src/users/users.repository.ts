@@ -3,6 +3,7 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { Database } from '../db/database.js';
 import { users } from '../db/schema.js';
+import { DEFAULT_THEME, isTheme, type Theme } from './themes.js';
 
 /** What the rest of the app sees of a user. The password hash never leaves this repository. */
 export interface User {
@@ -11,6 +12,8 @@ export interface User {
   createdAt: Date;
   /** True once the owner has proved control of the address. */
   emailVerified: boolean;
+  /** The colour theme the user chose. */
+  theme: Theme;
 }
 
 const publicColumns = {
@@ -18,10 +21,18 @@ const publicColumns = {
   email: users.email,
   createdAt: users.createdAt,
   emailVerifiedAt: users.emailVerifiedAt,
+  theme: users.theme,
 };
 
-function toUser(row: { id: string; email: string; createdAt: Date; emailVerifiedAt: Date | null }): User {
-  return { id: row.id, email: row.email, createdAt: row.createdAt, emailVerified: row.emailVerifiedAt !== null };
+function toUser(row: { id: string; email: string; createdAt: Date; emailVerifiedAt: Date | null; theme: string }): User {
+  return {
+    id: row.id,
+    email: row.email,
+    createdAt: row.createdAt,
+    emailVerified: row.emailVerifiedAt !== null,
+    // The column is free text; a value we no longer offer falls back to the default instead of breaking the app.
+    theme: isTheme(row.theme) ? row.theme : DEFAULT_THEME,
+  };
 }
 
 /** Drizzle wraps the driver's error: walk the causes. PostgreSQL's unique violation is 23505. */
@@ -81,6 +92,15 @@ export class UsersRepository {
       .where(and(eq(users.id, id), eq(users.email, email), isNull(users.emailVerifiedAt)))
       .returning({ id: users.id });
     return rows.length === 1;
+  }
+
+  async updateTheme(id: string, theme: Theme): Promise<User | null> {
+    const [row] = await this.db
+      .update(users)
+      .set({ theme, updatedAt: new Date() })
+      .where(eq(users.id, id))
+      .returning(publicColumns);
+    return row ? toUser(row) : null;
   }
 
   async updatePasswordHash(id: string, passwordHash: string): Promise<void> {

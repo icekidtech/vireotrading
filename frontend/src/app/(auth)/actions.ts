@@ -7,6 +7,7 @@ import { getClientIp, getCurrentUser } from "@/lib/dal";
 import {
   forgotPasswordSchema,
   loginSchema,
+  themeSchema,
   registerSchema,
   resetPasswordSchema,
   tokenSchema,
@@ -15,16 +16,22 @@ import {
 import {
   ACCESS_COOKIE,
   REFRESH_COOKIE,
+  THEME_COOKIE,
   parseTokenPair,
   sessionCookies,
+  themeCookieOptions,
   type TokenPair,
 } from "@/lib/session-cookies";
 
 const GENERIC_ERROR = "Something went wrong. Please try again.";
 
-async function startSession(tokens: TokenPair) {
+async function startSession(tokens: TokenPair, backendBody: unknown) {
   const store = await cookies();
   for (const cookie of sessionCookies(tokens)) store.set(cookie.name, cookie.value, cookie.options);
+
+  // The theme lives on the account: signing in on a new device brings it along.
+  const theme = themeSchema.safeParse((backendBody as { user?: { theme?: unknown } } | null)?.user?.theme);
+  if (theme.success) store.set(THEME_COOKIE, theme.data, themeCookieOptions());
 }
 
 async function endSession() {
@@ -58,7 +65,7 @@ export async function loginAction(_previous: FormState, formData: FormData): Pro
   if (response.status === 200) {
     const tokens = parseTokenPair(response.data);
     if (!tokens) return { email, error: GENERIC_ERROR };
-    await startSession(tokens);
+    await startSession(tokens, response.data);
     redirect("/dashboard");
   }
   // One message for a wrong password and an unknown email, so the form never reveals which accounts exist.
@@ -85,7 +92,7 @@ export async function registerAction(_previous: FormState, formData: FormData): 
   if (response.status === 201) {
     const tokens = parseTokenPair(response.data);
     if (!tokens) return { email, error: GENERIC_ERROR };
-    await startSession(tokens);
+    await startSession(tokens, response.data);
     redirect("/dashboard");
   }
   if (response.status === 409) return { email, fieldErrors: { email: "An account with this email already exists." } };
