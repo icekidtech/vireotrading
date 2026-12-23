@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { requireUser } from "@/lib/dal";
 import styles from "../app.module.css";
 
@@ -15,13 +16,15 @@ export default async function DashboardPage() {
       <div className={styles.sections}>
         <section className={`${styles.panel} ${styles.empty}`} aria-labelledby="workspace-title">
           <h2 id="workspace-title" className={styles.emptyTitle}>
-            Charts are on the way
+            Your charts are ready
           </h2>
           <p className={styles.panelText}>
-            We&apos;re releasing Vireo Trading one piece at a time: live charts first, then the drawing tools, then AI that
-            does the manual marking. Each one shows up here as soon as it&apos;s ready. Your account and preferences are in
-            Settings.
+            Gold and Bitcoin, from the 1-minute chart to the weekly. Drawing tools and AI marking are coming next, one at a
+            time, and will show up on the chart as they&apos;re released.
           </p>
+          <Link href="/chart" className="button">
+            Open the chart
+          </Link>
         </section>
       </div>
     </>

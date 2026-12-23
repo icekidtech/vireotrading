@@ -19,7 +19,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
       <aside className={styles.sidebar}>
         <Brand />
         <nav className={styles.navMain} aria-label="Main">
-          <NavLinks items={["dashboard"]} variant="sidebar" />
+          <NavLinks items={["dashboard", "chart"]} variant="sidebar" />
         </nav>
         <nav className={styles.navFooter} aria-label="Account">
           <NavLinks items={["settings"]} variant="sidebar" />
@@ -52,7 +52,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
       </div>
 
       <nav className={styles.bottomNav} aria-label="Main">
-        <NavLinks items={["dashboard", "settings"]} variant="bottom" />
+        <NavLinks items={["dashboard", "chart", "settings"]} variant="bottom" />
       </nav>
     </div>
   );

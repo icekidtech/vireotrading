@@ -11,7 +11,7 @@ import { ACCESS_COOKIE, REFRESH_COOKIE, sessionCookies } from "@/lib/session-coo
 //  3. a quick redirect for signed-out visitors. This is only a convenience check: every page and
 //     action still verifies the session with the backend before showing or changing anything.
 
-const PROTECTED_PREFIXES = ["/dashboard", "/settings"];
+const PROTECTED_PREFIXES = ["/dashboard", "/chart", "/settings", "/api/market"];
 const GUEST_ONLY_PATHS = ["/login", "/register"];
 
 const isProtected = (path: string) => PROTECTED_PREFIXES.some((p) => path === p || path.startsWith(`${p}/`));
@@ -50,6 +50,12 @@ export async function proxy(request: NextRequest) {
   const signedIn = Boolean(accessToken);
 
   if (isProtected(pathname) && !signedIn) {
+    // Data requests from the chart get a plain 401 the page can act on, not a redirect to an HTML page.
+    if (pathname.startsWith("/api/")) {
+      const unauthorized = NextResponse.json({ message: "Unauthorized" }, { status: 401, headers: { "Cache-Control": "private, no-store" } });
+      if (sessionEnded) unauthorized.cookies.delete(REFRESH_COOKIE);
+      return unauthorized;
+    }
     const response = redirectTo(request, "/login", csp);
     if (sessionEnded) response.cookies.delete(REFRESH_COOKIE);
     return response;
@@ -75,7 +81,7 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     {
-      source: "/((?!api|brand|_next/static|_next/image|favicon.ico).*)",
+      source: "/((?!brand|_next/static|_next/image|favicon.ico).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },

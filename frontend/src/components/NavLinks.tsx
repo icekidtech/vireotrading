@@ -17,6 +17,18 @@ const ITEMS = {
       </>
     ),
   },
+  chart: {
+    href: "/chart",
+    label: "Chart",
+    icon: (
+      <>
+        <path d="M6 4v3M6 17v3M12 8v2M12 20v-2M18 3v4M18 15v5" />
+        <rect x="4" y="7" width="4" height="10" rx="1" />
+        <rect x="10" y="10" width="4" height="8" rx="1" />
+        <rect x="16" y="7" width="4" height="8" rx="1" />
+      </>
+    ),
+  },
   settings: {
     href: "/settings",
     label: "Settings",
