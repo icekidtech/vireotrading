@@ -5,6 +5,10 @@ import { WEB_SOCKET_OPEN, type LiveFeed, type SocketFactory, type SocketLike, ty
 
 const FIRST_RETRY_MS = 1000;
 const MAX_RETRY_MS = 30_000;
+/** A connection that stayed up this long counts as healthy: the next drop starts the reconnect pause over. */
+const STABLE_MS = 30_000;
+/** This many short-lived connections in a row suggests the account's connection limit is being hit. */
+const QUICK_DROPS_BEFORE_HINT = 3;
 
 /**
  * What every live feed shares: open a connection only while something is watched, reconnect with a growing
@@ -25,6 +29,8 @@ export abstract class BaseFeed implements LiveFeed {
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private closed = false;
   private reportedOutage = false;
+  private readyAt = 0;
+  private quickDrops = 0;
 
   constructor(
     name: string,
@@ -66,7 +72,7 @@ export abstract class BaseFeed implements LiveFeed {
   /** The provider has accepted us: subscribe to everything watched. */
   protected markReady(): void {
     this.ready = true;
-    this.retryMs = FIRST_RETRY_MS;
+    this.readyAt = Date.now(); // the reconnect pause is reset only once the connection has proved stable (see onclose)
     if (this.reportedOutage) this.logger.log('Live prices are back');
     this.reportedOutage = false;
     for (const symbol of this.wanted) this.sendSubscribe(symbol);
@@ -106,12 +112,28 @@ export abstract class BaseFeed implements LiveFeed {
       this.socket = null;
       this.ready = false;
       this.onDisconnected();
+      this.noteLifetime();
       if (!this.closed && this.wanted.size > 0) {
         if (!this.reportedOutage) this.logger.warn('Live prices disconnected; reconnecting');
         this.reportedOutage = true;
         this.scheduleRetry();
       }
     };
+  }
+
+  /** A healthy connection starts the reconnect pause over; repeated short ones are reported, with a likely cause. */
+  private noteLifetime(): void {
+    if (this.readyAt === 0) return; // it never got as far as being ready
+    const lived = Date.now() - this.readyAt;
+    this.readyAt = 0;
+    if (lived >= STABLE_MS) {
+      this.retryMs = FIRST_RETRY_MS;
+      this.quickDrops = 0;
+    } else if (++this.quickDrops === QUICK_DROPS_BEFORE_HINT) {
+      this.logger.warn(
+        'Live prices keep disconnecting soon after connecting. Many plans allow only one connection per account: check that no other copy of the app (or another machine) is using the same keys.',
+      );
+    }
   }
 
   private disconnect(): void {

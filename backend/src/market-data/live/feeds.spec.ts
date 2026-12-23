@@ -111,6 +111,44 @@ describe('AlpacaFeed', () => {
     expect(warn).toHaveBeenCalledTimes(1); // one warning per outage, not one per retry
   });
 
+  it('backs off further when connections keep dropping soon after they open, and says why after a few', () => {
+    const { feed, sockets } = setup();
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    feed.watch('BTC/USD');
+    const waits: number[] = [];
+    for (let i = 0; i < 4; i++) {
+      handshake(sockets.last());
+      sockets.last().drop(); // dropped right after it became ready: another copy of the app may be kicking it off
+      const before = sockets.sockets.length;
+      let waited = 0;
+      while (sockets.sockets.length === before && waited < 60_000) {
+        vi.advanceTimersByTime(500);
+        waited += 500;
+      }
+      waits.push(waited);
+    }
+    expect(waits).toEqual([1000, 2000, 4000, 8000]); // the pause keeps growing, not back to 1 s each time
+    const hint = warn.mock.calls.map((c) => String(c[0])).find((m) => m.includes('one connection per account'));
+    expect(hint).toBeDefined();
+    expect(warn.mock.calls.filter((c) => String(c[0]).includes('one connection per account'))).toHaveLength(1); // said once
+  });
+
+  it('starts the pause over once a connection has stayed up for a while', () => {
+    const { feed, sockets } = setup();
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    feed.watch('BTC/USD');
+    handshake(sockets.last());
+    sockets.last().drop();
+    vi.advanceTimersByTime(1000); // reconnect #2 after 1 s
+    handshake(sockets.last());
+    vi.advanceTimersByTime(40_000); // stays up for 40 s: healthy
+    sockets.last().drop();
+    vi.advanceTimersByTime(999);
+    expect(sockets.sockets).toHaveLength(2);
+    vi.advanceTimersByTime(1); // 1 s again, not 2 s
+    expect(sockets.sockets).toHaveLength(3);
+  });
+
   it('does not reconnect once closed, or when nothing is watched any more', () => {
     const { feed, sockets } = setup();
     feed.watch('BTC/USD');
