@@ -1,0 +1,21 @@
+import { z } from 'zod';
+
+const email = z.string().trim().toLowerCase().max(254).pipe(z.email());
+
+/** Strength rules apply at sign-up only, so passwords set under older rules still sign in. */
+export const registerSchema = z.object({
+  email,
+  password: z.string().min(10, 'Password must be at least 10 characters').max(128),
+});
+export type RegisterBody = z.infer<typeof registerSchema>;
+
+export const loginSchema = z.object({
+  email,
+  password: z.string().min(1).max(128),
+});
+export type LoginBody = z.infer<typeof loginSchema>;
+
+export const refreshSchema = z.object({
+  refreshToken: z.string().min(1).max(512),
+});
+export type RefreshBody = z.infer<typeof refreshSchema>;
