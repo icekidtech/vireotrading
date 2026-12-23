@@ -1,0 +1,26 @@
+/**
+ * Content Security Policy with a per-request nonce. Only scripts and styles carrying the nonce run,
+ * so script an attacker manages to inject into a page is blocked by the browser.
+ */
+export function buildCsp(nonce: string, isDevelopment: boolean): string {
+  const directives = [
+    `default-src 'self'`,
+    // 'strict-dynamic' lets nonce-approved scripts load their own chunks; dev needs eval for React's stack traces.
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDevelopment ? " 'unsafe-eval'" : ""}`,
+    `style-src 'self' 'nonce-${nonce}'`,
+    `img-src 'self' blob: data:`,
+    `font-src 'self'`,
+    // Dev server hot reload uses a websocket.
+    `connect-src 'self'${isDevelopment ? " ws://localhost:* ws://127.0.0.1:*" : ""}`,
+    `object-src 'none'`,
+    `base-uri 'self'`,
+    `form-action 'self'`,
+    `frame-ancestors 'none'`,
+  ];
+  if (!isDevelopment) directives.push("upgrade-insecure-requests");
+  return directives.join("; ");
+}
+
+export function generateNonce(): string {
+  return Buffer.from(crypto.randomUUID()).toString("base64");
+}

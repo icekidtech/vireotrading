@@ -20,6 +20,38 @@ Status: DRAFT v2. Derived from the kickoff brief and follow-up decisions. Items 
 Note: Lightweight Charts only renders candles. It supplies no market data, and no open-source tool supplies licensed live prices.
 
 
+## 0.1 Apps and design decisions (from the design review)
+
+**Three apps in one repo**
+
+| Folder | What | Stack |
+|---|---|---|
+| `backend/` | API: accounts, sessions, data, drawings | NestJS, PostgreSQL, Redis |
+| `frontend/` | The product: sign-up, sign-in, dashboard, charts | Next.js |
+| `landing/` | Marketing site, light and animated | Vite |
+
+**Themes.** Two separate colour themes, never mixed: each palette is one complete theme. A theme selector switches the whole frontend to the chosen palette at once, and the choice is saved per user. The supplied screens (sign-in, dashboard, landing page) are inspiration for layout and feel only; the two palettes are the only fixed colour requirement.
+
+| Theme A (teal) | Theme B (navy) |
+|---|---|
+| `#05161A` `#072E33` `#0C7075` `#0F969C` `#6DA5C0` `#294D61` | `#111522` `#1E263B` `#303D59` `#536684` `#98A9C4` `#DCE3EF` |
+
+Candle up/down colours (green/red), warnings and errors are separate semantic colours that stay readable in both themes.
+
+**Screens**
+- Sign-up, sign-in and forgot-password: glass card on a full-screen background, based on the supplied references. Fields are email and password (the backend signs in by email, not username).
+- Dashboard: sidebar navigation, top bar with search, theme switch and user menu, and a main content area, based on the supplied dashboard references.
+- **No fabricated data anywhere.** The references show balances, P&L, leaderboards and staking tables. We have no such data, so those cards are not built. The dashboard shows only real data; the main area becomes the live chart once market data is connected (releases 2 onward).
+- The landing page makes no claims we can't back (no invented user counts, volumes or speeds) and doesn't reuse the reference brand's name or logo.
+
+**Security rules for the frontend**
+- Both tokens live only in `httpOnly` cookies set by Next.js server code. Page scripts can never read them. The browser calls Next.js, and Next.js calls the backend with the token.
+- Cookies: `Secure` in production, `SameSite=Strict`, `__Host-` prefix in production; state-changing routes check the request origin.
+- Strict Content-Security-Policy with per-request nonces, and no `dangerouslySetInnerHTML`.
+- Refresh tokens are single-use, so concurrent refreshes from one browser must be serialised or a legitimate user is signed out.
+
+**Forgot password.** Emails are sent with Resend. Building it needs a Resend API key and a verified sending domain or address, supplied through the environment (`RESEND_API_KEY`, `EMAIL_FROM`). Without them the reset endpoint fails closed and the screen is not shown; it never pretends to send.
+
 ## 1. Vision
 
 A web charting and trading-analysis platform in the category of TradingView, but simpler to use, cheaper, and with AI that automates the manual chart work users currently do by hand.
