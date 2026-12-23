@@ -1,0 +1,153 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { InMemoryCacheStore } from '../../test/support/in-memory-cache.js';
+import { FakeProvider } from '../../test/support/fake-provider.js';
+import { MarketDataService, normalise, PROVIDER_CALLS_PER_MINUTE } from './market-data.service.js';
+import { ProviderUnavailableError } from './market-data.types.js';
+
+function setup() {
+  const cache = new InMemoryCacheStore();
+  const alpaca = new FakeProvider('alpaca');
+  const twelve = new FakeProvider('twelvedata');
+  const service = new MarketDataService(cache, [alpaca, twelve]);
+  return { cache, alpaca, twelve, service };
+}
+
+describe('MarketDataService', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-23T12:00:00Z'));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('asks the right provider for the right instrument', async () => {
+    const { service, alpaca, twelve } = setup();
+    await service.getCandles('BTCUSD', '15m', 3);
+    await service.getCandles('XAUUSD', '1d', 3);
+    expect(alpaca.calls[0]).toMatchObject({ providerSymbol: 'BTC/USD', timeframe: '15m', limit: 3 });
+    expect(twelve.calls[0]).toMatchObject({ providerSymbol: 'XAU/USD', timeframe: '1d', limit: 3 });
+  });
+
+  it('returns candles oldest first', async () => {
+    const { service } = setup();
+    const { candles, stale } = await service.getCandles('BTCUSD', '15m', 5);
+    const times = candles.map((c) => c.time);
+    expect(times).toEqual(times.toSorted((a, b) => a - b));
+    expect(stale).toBe(false);
+  });
+
+  it('answers a repeat request from the cache, without calling the provider again', async () => {
+    const { service, alpaca } = setup();
+    await service.getCandles('BTCUSD', '15m', 5);
+    await service.getCandles('BTCUSD', '15m', 5);
+    expect(alpaca.calls).toHaveLength(1);
+  });
+
+  it('fetches again once the newest candle could have changed', async () => {
+    const { service, alpaca } = setup();
+    await service.getCandles('BTCUSD', '15m', 5);
+    vi.advanceTimersByTime(31_000); // 15m candles are kept 30 s
+    await service.getCandles('BTCUSD', '15m', 5);
+    expect(alpaca.calls).toHaveLength(2);
+  });
+
+  it('keeps older history for a day, since it never changes', async () => {
+    const { service, alpaca } = setup();
+    await service.getCandles('BTCUSD', '15m', 5, 1_700_000_000);
+    vi.advanceTimersByTime(60 * 60 * 1000);
+    await service.getCandles('BTCUSD', '15m', 5, 1_700_000_000);
+    expect(alpaca.calls).toHaveLength(1);
+    expect(alpaca.calls[0]!.before).toBe(1_700_000_000);
+  });
+
+  it('keeps each symbol, timeframe, size and page separate', async () => {
+    const { service, alpaca } = setup();
+    await service.getCandles('BTCUSD', '15m', 5);
+    await service.getCandles('BTCUSD', '30m', 5);
+    await service.getCandles('BTCUSD', '15m', 6);
+    await service.getCandles('BTCUSD', '15m', 5, 1_700_000_000);
+    expect(alpaca.calls).toHaveLength(4);
+  });
+
+  it('makes one provider call for many simultaneous requests', async () => {
+    const { service, alpaca } = setup();
+    alpaca.delayMs = 20;
+    const pending = Promise.all(Array.from({ length: 10 }, () => service.getCandles('BTCUSD', '15m', 5)));
+    await vi.advanceTimersByTimeAsync(50);
+    await pending;
+    expect(alpaca.calls).toHaveLength(1);
+  });
+
+  it('serves the last saved copy, marked stale, when the provider cannot be reached', async () => {
+    const { service, alpaca } = setup();
+    const first = await service.getCandles('BTCUSD', '15m', 5);
+    vi.advanceTimersByTime(60_000);
+    alpaca.failWith = new ProviderUnavailableError('alpaca', 'down');
+    const second = await service.getCandles('BTCUSD', '15m', 5);
+    expect(second.stale).toBe(true);
+    expect(second.candles).toEqual(first.candles);
+    expect(second.fetchedAt).toBe(first.fetchedAt);
+  });
+
+  it('answers 503 when the provider fails and nothing is saved', async () => {
+    const { service, alpaca } = setup();
+    alpaca.failWith = new ProviderUnavailableError('alpaca', 'down');
+    await expect(service.getCandles('BTCUSD', '15m', 5)).rejects.toMatchObject({ status: 503 });
+  });
+
+  it('never tells the user what the provider said', async () => {
+    const { service, alpaca } = setup();
+    alpaca.failWith = new Error('key ABC123 is invalid');
+    const error = await service.getCandles('BTCUSD', '15m', 5).catch((e) => e);
+    expect(JSON.stringify(error.getResponse())).not.toContain('ABC123');
+  });
+
+  it('stops calling a provider once its budget for the minute is used, and serves saved copies', async () => {
+    const { service, twelve } = setup();
+    const budget = PROVIDER_CALLS_PER_MINUTE.twelvedata;
+    for (let i = 0; i < budget; i++) await service.getCandles('XAUUSD', '1d', 10 + i);
+    expect(twelve.calls).toHaveLength(budget);
+
+    // One more different request: over budget, nothing saved for it.
+    await expect(service.getCandles('XAUUSD', '1d', 400)).rejects.toMatchObject({ status: 503 });
+    expect(twelve.calls).toHaveLength(budget);
+
+    // Already-saved data still answers, and a new minute resets the budget.
+    expect((await service.getCandles('XAUUSD', '1d', 10)).candles.length).toBe(10);
+    vi.advanceTimersByTime(61_000);
+    await service.getCandles('XAUUSD', '1d', 400);
+    expect(twelve.calls).toHaveLength(budget + 1);
+  });
+
+  it('charges a load that needs many provider requests against the budget accordingly', async () => {
+    const { service, alpaca } = setup();
+    alpaca.cost = 100;
+    await service.getCandles('BTCUSD', '4h', 500); // uses 100 of 150 for this minute
+    await expect(service.getCandles('BTCUSD', '4h', 400)).rejects.toMatchObject({ status: 503 }); // would need 100 more
+    expect(alpaca.calls).toHaveLength(1);
+  });
+
+  it('refuses an unknown symbol before calling anyone', async () => {
+    const { service, alpaca, twelve } = setup();
+    await expect(service.getCandles('FAKE', '15m', 5)).rejects.toMatchObject({ status: 404 });
+    expect(alpaca.calls.length + twelve.calls.length).toBe(0);
+  });
+
+  it('says so when a provider is not configured', async () => {
+    const service = new MarketDataService(new InMemoryCacheStore(), []);
+    await expect(service.getCandles('BTCUSD', '15m', 5)).rejects.toMatchObject({ status: 503 });
+  });
+
+  it('treats a damaged cache entry as a miss', async () => {
+    const { service, alpaca, cache } = setup();
+    await cache.set('md:v1:BTCUSD:15m:5:latest', 'not json', 60);
+    await service.getCandles('BTCUSD', '15m', 5);
+    expect(alpaca.calls).toHaveLength(1);
+  });
+});
+
+describe('normalise', () => {
+  it('sorts, removes repeated times and keeps only the newest candles', () => {
+    const c = (time: number) => ({ time, open: 1, high: 2, low: 0, close: 1 });
+    expect(normalise([c(3), c(1), c(2), c(2)], 2).map((x) => x.time)).toEqual([2, 3]);
+  });
+});

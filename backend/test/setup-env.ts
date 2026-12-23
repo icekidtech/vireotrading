@@ -7,3 +7,4 @@ process.env.APP_URL = 'http://localhost:3000';
 // Email is "configured" in tests, but the Resend client is replaced by a recording double (see create-app.ts).
 process.env.RESEND_API_KEY = 're_test_not_a_real_key';
 process.env.EMAIL_FROM = 'Vireo Trading <no-reply@test.example>';
+process.env.REDIS_URL = 'redis://localhost:6379'; // never contacted in tests: the cache is replaced (see create-app.ts)

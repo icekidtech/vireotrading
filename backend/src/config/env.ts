@@ -41,6 +41,14 @@ export const envSchema = z
     /** Proxies in front of the app, so the client IP (rate limits) is right. 0 = none. */
     TRUST_PROXY: z.coerce.number().int().min(0).default(0),
 
+    /** Redis, where market data is cached. Local: redis://localhost:6379. Redis Cloud: rediss://... */
+    REDIS_URL: z.string().regex(/^rediss?:\/\//, 'REDIS_URL must start with redis:// or rediss://'),
+
+    /** Market data providers. A provider without its key is skipped, and its symbols answer "not available". */
+    TWELVE_DATA_API_KEY: optional(z.string().min(1)),
+    ALPACA_API_KEY_ID: optional(z.string().min(1)),
+    ALPACA_API_SECRET_KEY: optional(z.string().min(1)),
+
     /** Messages below this level are not logged: verbose, debug, log, warn, error, fatal. */
     LOG_LEVEL: z.enum(['verbose', 'debug', 'log', 'warn', 'error', 'fatal']).default('log'),
     /** Also append every log line, as JSON, to this file. Not rotated: use logrotate or your host's log tools. */
@@ -52,6 +60,10 @@ export const envSchema = z
     /** Resend API key and the sender address (on a domain verified in Resend). Set both, or neither. */
     RESEND_API_KEY: optional(z.string().min(1)),
     EMAIL_FROM: optional(z.string().min(3)),
+  })
+  .refine((env) => Boolean(env.ALPACA_API_KEY_ID) === Boolean(env.ALPACA_API_SECRET_KEY), {
+    path: ['ALPACA_API_SECRET_KEY'],
+    message: 'Set both ALPACA_API_KEY_ID and ALPACA_API_SECRET_KEY, or neither',
   })
   .refine((env) => Boolean(env.RESEND_API_KEY) === Boolean(env.EMAIL_FROM), {
     path: ['EMAIL_FROM'],

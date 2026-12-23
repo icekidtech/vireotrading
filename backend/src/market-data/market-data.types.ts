@@ -1,0 +1,59 @@
+/** One candle. `time` is when it opened, in seconds since 1970, UTC, as the provider reports it. */
+export interface Candle {
+  time: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  /** Not every market reports volume (spot gold does not), so it is optional. */
+  volume?: number;
+}
+
+export const TIMEFRAMES = ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w'] as const;
+export type Timeframe = (typeof TIMEFRAMES)[number];
+
+/** Seconds in one candle of each timeframe. Used to size cache lifetimes. */
+export const TIMEFRAME_SECONDS: Record<Timeframe, number> = {
+  '1m': 60,
+  '5m': 300,
+  '15m': 900,
+  '30m': 1800,
+  '1h': 3600,
+  '4h': 14_400,
+  '1d': 86_400,
+  '1w': 604_800,
+};
+
+export interface CandleQuery {
+  /** The provider's own name for the instrument, for example `BTC/USD`. */
+  providerSymbol: string;
+  timeframe: Timeframe;
+  /** How many candles at most. */
+  limit: number;
+  /** Only candles that opened before this time (seconds, UTC): how older history is paged in. */
+  before?: number;
+}
+
+/** A source of candles. Each provider turns the same question into its own API call and back. */
+export interface MarketDataProvider {
+  readonly id: ProviderId;
+  /** Candles in ascending time order, as the provider reports them. */
+  fetchCandles(query: CandleQuery): Promise<Candle[]>;
+  /** How many of the provider's requests (against its rate limit) this query is expected to use. Default 1. */
+  estimateCost?(query: CandleQuery): number;
+}
+
+export type ProviderId = 'alpaca' | 'twelvedata';
+
+/** The provider answered, but not with candles we can use (bad key, unknown symbol, bad reply). */
+export class ProviderError extends Error {
+  constructor(
+    readonly provider: ProviderId,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/** The provider is asking us to slow down, or is not reachable right now. Worth retrying later. */
+export class ProviderUnavailableError extends ProviderError {}

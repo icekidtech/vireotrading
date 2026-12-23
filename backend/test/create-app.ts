@@ -10,6 +10,10 @@ import { configureApp } from '../src/app.setup.js';
 import { AppLogger } from '../src/logging/app-logger.js';
 import { RESEND_CLIENT, type MailClient } from '../src/email/email.service.js';
 import { relations } from '../src/db/relations.js';
+import { CACHE_STORE } from '../src/market-data/cache.store.js';
+import { MARKET_PROVIDERS } from '../src/market-data/market-data.service.js';
+import { FakeProvider } from './support/fake-provider.js';
+import { InMemoryCacheStore } from './support/in-memory-cache.js';
 
 export interface SentEmail {
   from: string;
@@ -44,11 +48,19 @@ export async function createApp(options: { mailConfigured?: boolean } = {}) {
   const logLines: Record<string, unknown>[] = [];
   const logger = new AppLogger({ level: 'verbose', format: 'json', colors: false, writeLine: (line) => logLines.push(JSON.parse(line)) });
 
+  const alpacaFake = new FakeProvider('alpaca');
+  const twelveFake = new FakeProvider('twelvedata');
+
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(getDrizzleToken())
     .useValue(db)
     .overrideProvider(AppLogger)
     .useValue(logger)
+    // No Redis and no live prices in tests: a memory cache and providers that answer from memory.
+    .overrideProvider(CACHE_STORE)
+    .useValue(new InMemoryCacheStore())
+    .overrideProvider(MARKET_PROVIDERS)
+    .useValue([alpacaFake, twelveFake])
     .overrideProvider(RESEND_CLIENT)
     .useValue(options.mailConfigured === false ? null : mailClient)
     // The real hash costs ~0.3 s and 128 MiB each; the algorithm is the same, only cheaper.
@@ -59,7 +71,7 @@ export async function createApp(options: { mailConfigured?: boolean } = {}) {
   const app = moduleRef.createNestApplication<NestExpressApplication>();
   configureApp(app); // the same setup as the real server: logger, request log, helmet, CORS, validation
   await app.init();
-  return { app, db, client, sent, logLines };
+  return { app, db, client, sent, logLines, alpacaFake, twelveFake };
 }
 
 /** The ?token=... from the first link in an email. */

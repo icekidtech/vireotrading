@@ -1,0 +1,133 @@
+import { Inject, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { CACHE_STORE, type CacheStore } from './cache.store.js';
+import {
+  ProviderUnavailableError,
+  TIMEFRAME_SECONDS,
+  type Candle,
+  type MarketDataProvider,
+  type ProviderId,
+  type Timeframe,
+} from './market-data.types.js';
+import { findSymbol } from './symbols.js';
+
+export const MARKET_PROVIDERS = Symbol('MARKET_PROVIDERS');
+
+/** The most calls we make to each provider per minute, kept under their plans' limits. Raise when the plan is upgraded. Providers count each request they receive, so a load that needs several pages costs several. */
+export const PROVIDER_CALLS_PER_MINUTE: Record<ProviderId, number> = { twelvedata: 7, alpaca: 150 };
+
+export const MAX_CANDLES = 1000;
+export const DEFAULT_CANDLES = 500;
+
+/** How long a stored copy is kept for use when the provider cannot be reached. */
+const STALE_KEEP_SECONDS = 7 * 24 * 60 * 60;
+/** History older than the newest candle never changes, so it stays fresh for a day. */
+const HISTORY_FRESH_SECONDS = 24 * 60 * 60;
+
+export interface CandleResult {
+  symbol: string;
+  timeframe: Timeframe;
+  candles: Candle[];
+  /** True when the provider could not be reached and this is the last copy we have. */
+  stale: boolean;
+  /** When this copy was fetched from the provider, in seconds since 1970. */
+  fetchedAt: number;
+}
+
+interface Stored {
+  fetchedAt: number;
+  candles: Candle[];
+}
+
+@Injectable()
+export class MarketDataService {
+  private readonly logger = new Logger(MarketDataService.name);
+  private readonly inFlight = new Map<string, Promise<Stored>>();
+
+  constructor(
+    @Inject(CACHE_STORE) private readonly cache: CacheStore,
+    @Inject(MARKET_PROVIDERS) private readonly providers: MarketDataProvider[],
+  ) {}
+
+  async getCandles(symbolId: string, timeframe: Timeframe, limit: number, before?: number): Promise<CandleResult> {
+    const symbol = findSymbol(symbolId);
+    if (!symbol) throw new NotFoundException('Unknown symbol');
+
+    const key = `md:v1:${symbol.id}:${timeframe}:${limit}:${before ?? 'latest'}`;
+    const freshFor = before === undefined ? this.latestFreshSeconds(timeframe) : HISTORY_FRESH_SECONDS;
+    const stored = await this.read(key);
+    const now = Math.floor(Date.now() / 1000);
+
+    if (stored && now - stored.fetchedAt < freshFor) return this.result(symbol.id, timeframe, stored, false);
+
+    try {
+      const fresh = await this.refresh(key, () => this.fetchFromProvider(symbol.provider, symbol.providerSymbol, timeframe, limit, before));
+      return this.result(symbol.id, timeframe, fresh, false);
+    } catch (error) {
+      // A copy we already have, even an old one, beats an error page when the provider has a hiccup.
+      if (stored) {
+        this.logger.warn(`Serving a saved copy of ${symbol.id} ${timeframe}: ${error instanceof Error ? error.message : 'provider error'}`);
+        return this.result(symbol.id, timeframe, stored, true);
+      }
+      this.logger.warn(`Could not get ${symbol.id} ${timeframe}: ${error instanceof Error ? error.message : 'provider error'}`);
+      throw new ServiceUnavailableException('Market data is not available right now. Please try again shortly.');
+    }
+  }
+
+  /** The newest candle changes constantly, so it is kept only briefly: a quarter of a candle, between 5 and 30 seconds. */
+  private latestFreshSeconds(timeframe: Timeframe): number {
+    return Math.min(30, Math.max(5, Math.floor(TIMEFRAME_SECONDS[timeframe] / 4)));
+  }
+
+  /** Many requests for the same data at once make one call to the provider. */
+  private refresh(key: string, load: () => Promise<Candle[]>): Promise<Stored> {
+    const existing = this.inFlight.get(key);
+    if (existing) return existing;
+
+    const promise = (async () => {
+      const candles = await load();
+      const stored: Stored = { fetchedAt: Math.floor(Date.now() / 1000), candles };
+      await this.cache.set(key, JSON.stringify(stored), STALE_KEEP_SECONDS);
+      return stored;
+    })().finally(() => this.inFlight.delete(key));
+
+    this.inFlight.set(key, promise);
+    return promise;
+  }
+
+  private async fetchFromProvider(providerId: ProviderId, providerSymbol: string, timeframe: Timeframe, limit: number, before?: number): Promise<Candle[]> {
+    const provider = this.providers.find((candidate) => candidate.id === providerId);
+    if (!provider) throw new ProviderUnavailableError(providerId, `${providerId} is not configured`);
+
+    // Stay inside the provider's plan: past the budget for this minute, do not call at all.
+    const minute = Math.floor(Date.now() / 60_000);
+    const query = { providerSymbol, timeframe, limit, before };
+    const cost = Math.min(provider.estimateCost?.(query) ?? 1, PROVIDER_CALLS_PER_MINUTE[providerId]);
+    const used = await this.cache.increment(`md:budget:${providerId}:${minute}`, 90, cost);
+    if (used > PROVIDER_CALLS_PER_MINUTE[providerId]) throw new ProviderUnavailableError(providerId, `${providerId} call budget for this minute is used`);
+
+    const candles = await provider.fetchCandles(query);
+    return normalise(candles, limit);
+  }
+
+  private async read(key: string): Promise<Stored | null> {
+    const raw = await this.cache.get(key);
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw) as Stored;
+      return Array.isArray(parsed.candles) && typeof parsed.fetchedAt === 'number' ? parsed : null;
+    } catch {
+      return null; // a damaged entry is just a miss
+    }
+  }
+
+  private result(symbol: string, timeframe: Timeframe, stored: Stored, stale: boolean): CandleResult {
+    return { symbol, timeframe, candles: stored.candles, stale, fetchedAt: stored.fetchedAt };
+  }
+}
+
+/** Oldest first, one candle per time, and never more than asked for. */
+export function normalise(candles: Candle[], limit: number): Candle[] {
+  const byTime = new Map<number, Candle>();
+  for (const candle of candles) byTime.set(candle.time, candle);
+  return [...byTime.values()].sort((a, b) => a.time - b.time).slice(-limit);
+}

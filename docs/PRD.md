@@ -15,6 +15,7 @@ Status: DRAFT v2. Derived from the kickoff brief and follow-up decisions. Items 
 | Release model | One drawing tool or indicator per release, shipped to existing testers as each is finished |
 | Market data (proposed, unconfirmed) | Alpaca for US stocks and crypto, Twelve Data for forex, both behind one provider interface in the backend |
 | Launch markets | XAUUSD (gold) and BTC only, from the first tester. Alpaca has no gold or forex, so XAUUSD comes from Twelve Data; BTC/USD can come from Alpaca (streaming) or Twelve Data. Only two symbols keeps credit use tiny. |
+| Candle times | Follow the providers' own candles and session open/close times. We do not rebuild candles on a custom day boundary. |
 | Not decided | Monthly data budget, and the display-licence confirmation (see section 9) |
 
 Note: Lightweight Charts only renders candles. It supplies no market data, and no open-source tool supplies licensed live prices.

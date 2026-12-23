@@ -34,6 +34,7 @@
     "@nestjs/throttler": "^6.8.0",
     "drizzle-orm": "1.0.0-rc.6",
     "helmet": "^9.0.0",
+    "ioredis": "^6.2.0",
     "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
     "resend": "^6.51.0",

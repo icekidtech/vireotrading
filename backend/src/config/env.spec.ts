@@ -5,6 +5,7 @@ const valid = {
   JWT_SECRET: 'x'.repeat(32),
   CORS_ORIGINS: 'http://localhost:3000, https://app.example.com',
   APP_URL: 'https://app.example.com/',
+  REDIS_URL: 'redis://localhost:6379',
 };
 
 describe('envSchema', () => {
@@ -20,7 +21,7 @@ describe('envSchema', () => {
     expect(() => envSchema.parse({ ...valid, JWT_SECRET: 'too-short' })).toThrow(/JWT_SECRET/);
   });
 
-  it.each(['DATABASE_URL', 'JWT_SECRET', 'CORS_ORIGINS', 'APP_URL'] as const)('refuses a missing %s', (key) => {
+  it.each(['DATABASE_URL', 'JWT_SECRET', 'CORS_ORIGINS', 'APP_URL', 'REDIS_URL'] as const)('refuses a missing %s', (key) => {
     const { [key]: _removed, ...rest } = valid;
     expect(() => envSchema.parse(rest)).toThrow(new RegExp(key));
   });
@@ -43,5 +44,17 @@ describe('envSchema', () => {
     expect(() => envSchema.parse({ ...valid, RESEND_API_KEY: 're_x' })).toThrow(/EMAIL_FROM/);
     expect(() => envSchema.parse({ ...valid, EMAIL_FROM: 'Vireo <a@b.co>' })).toThrow(/EMAIL_FROM/);
     expect(envSchema.parse({ ...valid, RESEND_API_KEY: 're_x', EMAIL_FROM: 'Vireo <a@b.co>' }).EMAIL_FROM).toBe('Vireo <a@b.co>');
+  });
+
+  it('accepts redis:// and rediss:// (Redis Cloud) and refuses anything else', () => {
+    expect(envSchema.parse({ ...valid, REDIS_URL: 'rediss://default:pw@host:6380' }).REDIS_URL).toContain('rediss://');
+    expect(() => envSchema.parse({ ...valid, REDIS_URL: 'http://localhost:6379' })).toThrow(/REDIS_URL/);
+  });
+
+  it('treats market data keys as optional, and needs both Alpaca keys or neither', () => {
+    const env = envSchema.parse({ ...valid, TWELVE_DATA_API_KEY: '', ALPACA_API_KEY_ID: '', ALPACA_API_SECRET_KEY: '' });
+    expect(env.TWELVE_DATA_API_KEY).toBeUndefined();
+    expect(() => envSchema.parse({ ...valid, ALPACA_API_KEY_ID: 'id' })).toThrow(/ALPACA_API_SECRET_KEY/);
+    expect(envSchema.parse({ ...valid, ALPACA_API_KEY_ID: 'id', ALPACA_API_SECRET_KEY: 'secret' }).ALPACA_API_KEY_ID).toBe('id');
   });
 });
