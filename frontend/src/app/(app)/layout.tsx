@@ -36,7 +36,6 @@ async function Shell({ children }: { children: React.ReactNode }) {
       </aside>
 
       <div className={styles.main}>
-        {user.emailVerified ? null : <VerifyEmailBanner email={user.email} />}
         <header className={styles.topbar}>
           <div className={styles.topbarBrand}>
             <Brand />
@@ -48,6 +47,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
             <span className={styles.userEmail}>{user.email}</span>
           </Link>
         </header>
+        {user.emailVerified || user.verifyBannerDismissed ? null : <VerifyEmailBanner />}
         <div className={styles.content}>{children}</div>
       </div>
 

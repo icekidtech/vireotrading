@@ -7,6 +7,7 @@ import { AuthService } from './auth.service.js';
 import { JwtAuth } from './jwt-auth.provider.js';
 import { DrizzleEmailTokenStore } from './email-token.store.js';
 import { DrizzleRefreshTokenStore } from './refresh-token.store.js';
+import { DrizzleSessionStore } from './session.store.js';
 
 @Module({
   imports: [UsersModule, EmailModule],
@@ -16,6 +17,7 @@ import { DrizzleRefreshTokenStore } from './refresh-token.store.js';
     JwtAuth,
     DrizzleRefreshTokenStore,
     DrizzleEmailTokenStore,
+    DrizzleSessionStore,
     AccountPasswordReset,
     AccountEmailVerification,
   ],

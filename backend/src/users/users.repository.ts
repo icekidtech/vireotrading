@@ -14,6 +14,8 @@ export interface User {
   emailVerified: boolean;
   /** The colour theme the user chose. */
   theme: Theme;
+  /** The user closed the "confirm your email" bar for good. */
+  verifyBannerDismissed: boolean;
 }
 
 const publicColumns = {
@@ -22,9 +24,17 @@ const publicColumns = {
   createdAt: users.createdAt,
   emailVerifiedAt: users.emailVerifiedAt,
   theme: users.theme,
+  verifyBannerDismissedAt: users.verifyBannerDismissedAt,
 };
 
-function toUser(row: { id: string; email: string; createdAt: Date; emailVerifiedAt: Date | null; theme: string }): User {
+function toUser(row: {
+  id: string;
+  email: string;
+  createdAt: Date;
+  emailVerifiedAt: Date | null;
+  theme: string;
+  verifyBannerDismissedAt: Date | null;
+}): User {
   return {
     id: row.id,
     email: row.email,
@@ -32,6 +42,7 @@ function toUser(row: { id: string; email: string; createdAt: Date; emailVerified
     emailVerified: row.emailVerifiedAt !== null,
     // The column is free text; a value we no longer offer falls back to the default instead of breaking the app.
     theme: isTheme(row.theme) ? row.theme : DEFAULT_THEME,
+    verifyBannerDismissed: row.verifyBannerDismissedAt !== null,
   };
 }
 
@@ -94,12 +105,12 @@ export class UsersRepository {
     return rows.length === 1;
   }
 
-  async updateTheme(id: string, theme: Theme): Promise<User | null> {
-    const [row] = await this.db
-      .update(users)
-      .set({ theme, updatedAt: new Date() })
-      .where(eq(users.id, id))
-      .returning(publicColumns);
+  /** Saves the user's own settings. Only what is given changes. */
+  async updatePreferences(id: string, changes: { theme?: Theme; verifyBannerDismissed?: true }): Promise<User | null> {
+    const set: Partial<typeof users.$inferInsert> = { updatedAt: new Date() };
+    if (changes.theme) set.theme = changes.theme;
+    if (changes.verifyBannerDismissed) set.verifyBannerDismissedAt = new Date();
+    const [row] = await this.db.update(users).set(set).where(eq(users.id, id)).returning(publicColumns);
     return row ? toUser(row) : null;
   }
 

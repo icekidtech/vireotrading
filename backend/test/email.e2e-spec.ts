@@ -7,7 +7,8 @@ import type { INestApplication } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { AuthService } from '../src/auth/auth.service.js';
-import { emailTokens, users } from '../src/db/schema.js';
+import { EmailRateLimiter } from '../src/email/email-rate-limiter.js';
+import { emailRequests, emailTokens, users } from '../src/db/schema.js';
 import { createApp, tokenFromEmail, type SentEmail } from './create-app.js';
 
 const PASSWORD = 'correct horse battery';
@@ -151,6 +152,77 @@ describe('email flows (e2e)', () => {
   it('refuses an invalid reset link and a weak new password', async () => {
     await http().post('/auth/reset-password').send({ token: 'nope', password: NEW_PASSWORD }).expect(400);
     await http().post('/auth/reset-password').send({ token: 'nope', password: 'short' }).expect(400);
+  });
+});
+
+describe('confirmation email limits (e2e)', () => {
+  let app: INestApplication;
+  let db: Awaited<ReturnType<typeof createApp>>['db'];
+  let client: PGlite;
+  let sent: SentEmail[];
+
+  beforeAll(async () => {
+    ({ app, db, client, sent } = await createApp());
+  });
+  afterAll(async () => {
+    await app.close();
+    await client.close();
+  });
+
+  const limiter = () => app.get(EmailRateLimiter);
+
+  it('allows 3 an hour, then says how long to wait', async () => {
+    const { user } = await app.get(AuthService).register('limit-a@example.com', PASSWORD);
+    for (let i = 0; i < 3; i++) expect(await limiter().consume(user.id, 'verify-email')).toEqual({ allowed: true });
+
+    const blocked = await limiter().consume(user.id, 'verify-email');
+    expect(blocked.allowed).toBe(false);
+    if (!blocked.allowed) {
+      expect(blocked.retryAfterSeconds).toBeGreaterThan(3500);
+      expect(blocked.retryAfterSeconds).toBeLessThanOrEqual(3600);
+    }
+  });
+
+  it('counts each user separately', async () => {
+    const one = await app.get(AuthService).register('limit-b1@example.com', PASSWORD);
+    const two = await app.get(AuthService).register('limit-b2@example.com', PASSWORD);
+    for (let i = 0; i < 3; i++) await limiter().consume(one.user.id, 'verify-email');
+    expect((await limiter().consume(one.user.id, 'verify-email')).allowed).toBe(false);
+    expect((await limiter().consume(two.user.id, 'verify-email')).allowed).toBe(true);
+  });
+
+  it('lets requests through again once the hour has passed, and caps the day at 10', async () => {
+    const { user } = await app.get(AuthService).register('limit-c@example.com', PASSWORD);
+    const old = (hoursAgo: number) => ({ userId: user.id, kind: 'verify-email', createdAt: new Date(Date.now() - hoursAgo * 3_600_000) });
+
+    // Three requests 2 hours ago: the hourly limit is clear again.
+    await db.insert(emailRequests).values([old(2), old(2), old(2)]);
+    expect((await limiter().consume(user.id, 'verify-email')).allowed).toBe(true);
+
+    // Ten requests spread across the day (none in the last hour): the daily limit blocks the next one.
+    const { user: busy } = await app.get(AuthService).register('limit-d@example.com', PASSWORD);
+    await db.insert(emailRequests).values(Array.from({ length: 10 }, (_, i) => ({ userId: busy.id, kind: 'verify-email', createdAt: new Date(Date.now() - (2 + i * 2) * 3_600_000) })));
+    const blocked = await limiter().consume(busy.id, 'verify-email');
+    expect(blocked.allowed).toBe(false);
+    if (!blocked.allowed) expect(blocked.retryAfterSeconds).toBeGreaterThan(0);
+  });
+
+  it('does not let simultaneous requests slip past the limit', async () => {
+    const { user } = await app.get(AuthService).register('limit-e@example.com', PASSWORD);
+    const results = await Promise.all(Array.from({ length: 8 }, () => limiter().consume(user.id, 'verify-email')));
+    expect(results.filter((r) => r.allowed)).toHaveLength(3);
+  });
+
+  it('answers the resend button with 429 and a plain message when the limit is reached', async () => {
+    const { user, accessToken } = await app.get(AuthService).register('limit-f@example.com', PASSWORD);
+    sent.length = 0;
+    for (let i = 0; i < 3; i++) await limiter().consume(user.id, 'verify-email');
+
+    const res = await request(app.getHttpServer()).post('/auth/resend-verification').set('Authorization', `Bearer ${accessToken}`).expect(429);
+    expect(res.body.message).toMatch(/too many confirmation emails.*Try again in/i);
+    expect(res.body.retryAfterSeconds).toBeGreaterThan(0);
+    await settle();
+    expect(sent.filter((m) => m.subject.startsWith('Confirm'))).toHaveLength(0); // nothing was sent
   });
 });
 

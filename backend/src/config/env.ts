@@ -43,10 +43,6 @@ export const envSchema = z
 
     /** Messages below this level are not logged: verbose, debug, log, warn, error, fatal. */
     LOG_LEVEL: z.enum(['verbose', 'debug', 'log', 'warn', 'error', 'fatal']).default('log'),
-    /** `pretty` (coloured, for a terminal) or `json` (one object per line, for servers). Default: pretty, except json in production. */
-    LOG_FORMAT: optional(z.enum(['pretty', 'json'])),
-    /** Colours on or off. Default: on when writing to a terminal and NO_COLOR is not set. */
-    LOG_COLORS: optional(z.stringbool()),
     /** Also append every log line, as JSON, to this file. Not rotated: use logrotate or your host's log tools. */
     LOG_FILE: optional(z.string().min(1)),
 

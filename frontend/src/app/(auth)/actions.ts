@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { backendFetch } from "@/lib/backend";
@@ -203,6 +204,30 @@ export async function resendVerificationAction(): Promise<FormState> {
   if (response.status === 409) return { done: true, message: "Your email is already confirmed." };
   if (response.status === 401) redirect("/session/expired");
   if (response.status === 503) return { error: EMAIL_UNAVAILABLE };
-  if (response.status === 429) return { error: TOO_MANY };
+  // The backend says how long to wait ("Try again in 20 minutes"), so show its message.
+  if (response.status === 429) return { error: backendMessage(response.data) ?? TOO_MANY };
   return { error: GENERIC_ERROR };
+}
+
+/** The plain-language message the backend sent with an error, if any. */
+function backendMessage(data: unknown): string | undefined {
+  const message = (data as { message?: unknown } | null)?.message;
+  return typeof message === "string" && message.length > 0 && message.length < 300 ? message : undefined;
+}
+
+/** Closes the "confirm your email" bar for good. It is saved on the account. */
+export async function dismissVerifyBannerAction(): Promise<boolean> {
+  const accessToken = (await cookies()).get(ACCESS_COOKIE)?.value;
+  if (!accessToken) return false;
+
+  const response = await backendFetch("/account/preferences", {
+    method: "PATCH",
+    body: { verifyBannerDismissed: true },
+    accessToken,
+    clientIp: await getClientIp(),
+  });
+  if (response.status !== 200) return false;
+
+  revalidatePath("/", "layout");
+  return true;
 }

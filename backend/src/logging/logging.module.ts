@@ -13,8 +13,11 @@ import { SecurityEventsListener } from './security-events.listener.js';
       provide: AppLogger,
       inject: [ConfigService],
       useFactory: (config: ConfigService<Env, true>) => {
-        const format = config.get('LOG_FORMAT', { infer: true }) ?? (config.get('NODE_ENV', { infer: true }) === 'production' ? 'json' : 'pretty');
-        const colors = config.get('LOG_COLORS', { infer: true }) ?? (Boolean(process.stdout.isTTY) && !process.env.NO_COLOR);
+        // Colours are built in: development and test are always coloured and readable. Production writes plain
+        // JSON lines, which log tools can read (colour codes would only get in their way).
+        const production = config.get('NODE_ENV', { infer: true }) === 'production';
+        const format = production ? 'json' : 'pretty';
+        const colors = !production && !process.env.NO_COLOR; // NO_COLOR is the standard way for a person to turn colours off
         return new AppLogger({
           level: config.get('LOG_LEVEL', { infer: true }),
           format,

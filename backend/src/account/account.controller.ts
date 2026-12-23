@@ -10,7 +10,7 @@ export class AccountController {
 
   @Patch('preferences')
   async updatePreferences(@CurrentUser() user: User, @Body({ schema: preferencesSchema }) body: PreferencesBody) {
-    const updated = await this.users.updateTheme(user.id, body.theme);
+    const updated = await this.users.updatePreferences(user.id, body);
     if (!updated) throw new NotFoundException();
     return updated;
   }

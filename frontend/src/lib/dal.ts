@@ -16,6 +16,7 @@ const userSchema = z.object({
   createdAt: z.coerce.date(),
   emailVerified: z.boolean(),
   theme: themeSchema.catch("teal"),
+  verifyBannerDismissed: z.boolean().catch(false),
 });
 
 export type CurrentUser = z.infer<typeof userSchema>;

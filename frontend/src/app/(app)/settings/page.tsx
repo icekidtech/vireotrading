@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SendConfirmation } from "@/components/SendConfirmation";
 import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 import { requireUser } from "@/lib/dal";
 import { logoutAction, logoutEverywhereAction } from "../../(auth)/actions";
@@ -30,6 +31,7 @@ export default async function SettingsPage() {
               <dd className={user.emailVerified ? styles.verified : styles.unverified}>
                 {user.emailVerified ? "Confirmed" : "Not confirmed yet"}
               </dd>
+              {user.emailVerified ? null : <SendConfirmation />}
             </div>
             <div className={styles.fact}>
               <dt>Member since</dt>

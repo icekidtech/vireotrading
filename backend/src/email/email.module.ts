@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Resend } from 'resend';
 import type { Env } from '../config/env.js';
+import { EmailRateLimiter } from './email-rate-limiter.js';
 import { EmailService, RESEND_CLIENT } from './email.service.js';
 
 @Module({
@@ -15,7 +16,8 @@ import { EmailService, RESEND_CLIENT } from './email.service.js';
       },
     },
     EmailService,
+    EmailRateLimiter,
   ],
-  exports: [EmailService],
+  exports: [EmailService, EmailRateLimiter],
 })
 export class EmailModule {}

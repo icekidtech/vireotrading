@@ -1,4 +1,12 @@
-import { BadRequestException, ConflictException, Injectable, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  HttpException,
+  HttpStatus,
+  Injectable,
+  ServiceUnavailableException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
   EmailVerificationService,
@@ -8,6 +16,7 @@ import {
   type TokenPair,
 } from '@nestjs/authentication';
 import type { Env } from '../config/env.js';
+import { describeWait, EmailRateLimiter } from '../email/email-rate-limiter.js';
 import { EmailService } from '../email/email.service.js';
 import { AppLogger } from '../logging/app-logger.js';
 import { hashEmail } from '../logging/identity.js';
@@ -26,6 +35,7 @@ export class AuthService {
     private readonly passwordReset: PasswordResetService,
     private readonly emailVerification: EmailVerificationService,
     private readonly email: EmailService,
+    private readonly rateLimiter: EmailRateLimiter,
     private readonly config: ConfigService<Env, true>,
     private readonly logger: AppLogger,
   ) {}
@@ -107,6 +117,17 @@ export class AuthService {
   async resendVerification(user: User): Promise<void> {
     this.requireEmail();
     if (user.emailVerified) throw new ConflictException('Your email is already confirmed.');
+
+    // A per-user limit per hour and per day, so the button can't be used to flood an inbox.
+    const limit = await this.rateLimiter.consume(user.id, 'verify-email');
+    if (!limit.allowed) {
+      this.logger.security('warn', 'verification_email_limit_reached', { userId: user.id, retryAfterSeconds: limit.retryAfterSeconds });
+      throw new HttpException(
+        { message: `You've asked for too many confirmation emails. Try again in ${describeWait(limit.retryAfterSeconds)}.`, retryAfterSeconds: limit.retryAfterSeconds },
+        HttpStatus.TOO_MANY_REQUESTS,
+        { description: 'Too Many Requests' },
+      );
+    }
     await this.emailVerification.send({ id: user.id, email: user.email });
   }
 

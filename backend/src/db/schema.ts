@@ -5,6 +5,8 @@ export const users = pgTable('users', {
   /** Stored lower-cased; the unique index is the final guard against duplicates. */
   email: text().notNull().unique(),
   passwordHash: text('password_hash').notNull(),
+  /** Set when the user closed the "confirm your email" bar. They can still confirm from Settings. */
+  verifyBannerDismissedAt: timestamp('verify_banner_dismissed_at', { withTimezone: true }),
   /** The colour theme the user chose; follows them to every device. */
   theme: text().notNull().default('teal'),
   /** Set when the owner proves control of the address (verification link, or a password reset link). */
@@ -33,6 +35,28 @@ export const refreshTokens = pgTable(
     index('refresh_tokens_family_id_idx').on(t.familyId),
     index('refresh_tokens_family_expires_at_idx').on(t.familyExpiresAt),
   ],
+);
+
+/**
+ * Browser sessions for the auth package. The product signs in with tokens and does not create sessions
+ * today; the store exists so the package runs in production without an in-memory fallback, and so
+ * "sign out everywhere" covers sessions too if they are ever used.
+ */
+export const authSessions = pgTable(
+  'auth_sessions',
+  {
+    id: text().primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    lastActiveAt: timestamp('last_active_at', { withTimezone: true }).notNull(),
+    mfa: jsonb().$type<unknown>(),
+    metadata: jsonb().$type<Record<string, unknown>>(),
+    extra: jsonb().$type<unknown>(),
+  },
+  (t) => [index('auth_sessions_user_id_idx').on(t.userId)],
 );
 
 /**
@@ -67,6 +91,23 @@ export const emailTokens = pgTable(
     index('email_tokens_user_purpose_idx').on(t.userId, t.purpose),
     index('email_tokens_expires_at_idx').on(t.expiresAt),
   ],
+);
+
+/**
+ * One row per email a user asked us to send (for example a confirmation link). Counting recent rows is
+ * how we limit requests per hour and per day. It lives in the database, so a restart cannot reset it.
+ */
+export const emailRequests = pgTable(
+  'email_requests',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kind: text().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('email_requests_user_kind_created_idx').on(t.userId, t.kind, t.createdAt)],
 );
 
 export type UserRow = typeof users.$inferSelect;

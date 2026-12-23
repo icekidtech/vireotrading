@@ -6,6 +6,7 @@ import type { PGlite } from '@electric-sql/pglite';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { AuthService } from '../src/auth/auth.service.js';
+import { DrizzleSessionStore } from '../src/auth/session.store.js';
 import { refreshTokens, users } from '../src/db/schema.js';
 import { eq } from 'drizzle-orm';
 import { createApp } from './create-app.js';
@@ -127,6 +128,42 @@ describe('auth (e2e)', () => {
   });
 });
 
+describe('session store (e2e)', () => {
+  let app: INestApplication;
+  let client: PGlite;
+
+  beforeAll(async () => {
+    ({ app, client } = await createApp());
+  });
+  afterAll(async () => {
+    await app.close();
+    await client.close();
+  });
+
+  it('keeps sessions in the database: create, read, touch, list, delete', async () => {
+    const { user } = await app.get(AuthService).register('sessions@example.com', PASSWORD);
+    const store = app.get(DrizzleSessionStore);
+    const now = new Date();
+    const record = { id: 'sess-1', userId: user.id, createdAt: now, expiresAt: new Date(now.getTime() + 3_600_000), lastActiveAt: now, metadata: { method: 'password' } };
+
+    await store.createSession(record);
+    expect(await store.getSession('sess-1')).toMatchObject({ id: 'sess-1', userId: user.id, metadata: { method: 'password' } });
+    expect(await store.getSession('nope')).toBeUndefined();
+
+    const later = new Date(now.getTime() + 60_000);
+    await store.touchSession('sess-1', later);
+    expect((await store.getSession('sess-1'))!.lastActiveAt.getTime()).toBe(later.getTime());
+
+    await store.createSession({ ...record, id: 'sess-2' });
+    expect((await store.listUserSessions(user.id)).map((s) => s.id).sort()).toEqual(['sess-1', 'sess-2']);
+
+    expect(await store.deleteSession('sess-1')).toBe(true);
+    expect(await store.deleteSession('sess-1')).toBe(false);
+    await store.deleteUserSessions(user.id);
+    expect(await store.listUserSessions(user.id)).toEqual([]);
+  });
+});
+
 describe('account preferences (e2e)', () => {
   let app: INestApplication;
   let client: PGlite;
@@ -171,6 +208,31 @@ describe('account preferences (e2e)', () => {
 
   it('requires sign-in', async () => {
     await http().patch('/account/preferences').send({ theme: 'dark' }).expect(401);
+  });
+
+  it('remembers that the user closed the email bar, for that user only, and it stays closed', async () => {
+    const a = await app.get(AuthService).register('bar-a@example.com', PASSWORD);
+    const b = await app.get(AuthService).register('bar-b@example.com', PASSWORD);
+    expect(a.user.verifyBannerDismissed).toBe(false);
+
+    const res = await http().patch('/account/preferences').set('Authorization', `Bearer ${a.accessToken}`).send({ verifyBannerDismissed: true }).expect(200);
+    expect(res.body.verifyBannerDismissed).toBe(true);
+    expect(res.body.theme).toBe('teal'); // other settings untouched
+
+    // It is on the account: signing in again still shows it closed. Another user is unaffected.
+    const login = await http().post('/auth/login').send({ email: 'bar-a@example.com', password: PASSWORD }).expect(200);
+    expect(login.body.user.verifyBannerDismissed).toBe(true);
+    const other = await http().get('/auth/me').set('Authorization', `Bearer ${b.accessToken}`).expect(200);
+    expect(other.body.verifyBannerDismissed).toBe(false);
+  });
+
+  it('only allows closing the bar, never re-opening it by this route, and needs something to change', async () => {
+    const { accessToken } = await app.get(AuthService).register('bar-c@example.com', PASSWORD);
+    const patch = (body: object) => http().patch('/account/preferences').set('Authorization', `Bearer ${accessToken}`).send(body);
+    await patch({ verifyBannerDismissed: false }).expect(400);
+    await patch({ verifyBannerDismissed: 'yes' }).expect(400);
+    await patch({}).expect(400);
+    await patch({ theme: 'dark', verifyBannerDismissed: true }).expect(200);
   });
 });
 
