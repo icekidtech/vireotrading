@@ -17,6 +17,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how entries and commit messages are w
 - Backend: environment validation at startup; the app refuses to start with missing or weak settings.
 - Market data check script (`backend/scripts/data-source-check.mjs`) and `backend/.env.example`.
 - Product requirements draft in `docs/PRD.md`.
+- Product app (`frontend/`, Next.js): sign-up and sign-in screens, and a dashboard showing your account, a theme choice, and sign-out (this device or all devices).
+- Two colour themes, teal and navy, switchable from the top bar and the dashboard. The choice is remembered on the device.
+- Sign-in security: tokens are only ever in `httpOnly` cookies, so scripts on the page cannot read them. A strict content security policy blocks injected scripts. Sessions renew quietly, and a replayed refresh token ends the session.
+- Vireo Trading logo (transparent background) in the app, and as the browser tab icon.
+- `LICENSE` (proprietary, Vireo Finance).
 
 ### Removed
 - Backend: the generated sample controller and service.

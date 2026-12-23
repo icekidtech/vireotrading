@@ -34,6 +34,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
 
 export async function requireUser(): Promise<CurrentUser> {
   const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  // Not "/login": the browser may still hold a stale cookie, and /login would bounce it straight back here.
+  if (!user) redirect("/session/expired");
   return user;
 }

@@ -1,0 +1,138 @@
+.page {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background:
+    radial-gradient(900px 500px at 15% 10%, var(--glow-a), transparent 60%),
+    radial-gradient(800px 500px at 90% 90%, var(--glow-b), transparent 60%),
+    var(--bg);
+}
+
+.switcher {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+}
+
+.card {
+  width: min(920px, 100%);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  backdrop-filter: blur(22px);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.4);
+}
+
+.formSide {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding: 44px 48px;
+}
+
+.artSide {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  padding: 28px;
+  min-height: 420px;
+  border-left: 1px solid var(--border);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--accent-strong) 35%, var(--bg)), var(--bg));
+}
+
+.art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.grid line {
+  stroke: var(--border);
+  stroke-width: 1;
+  opacity: 0.5;
+}
+
+.up line {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.up rect {
+  fill: var(--accent);
+}
+
+.down line {
+  stroke: var(--text-muted);
+  stroke-width: 2;
+}
+
+.down rect {
+  fill: var(--border);
+  stroke: var(--text-muted);
+  stroke-width: 2;
+}
+
+.tagline {
+  position: relative;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+@media (max-width: 760px) {
+  .card {
+    grid-template-columns: 1fr;
+  }
+
+  .artSide {
+    display: none;
+  }
+
+  .formSide {
+    padding: 32px 24px;
+  }
+}
+
+/* ---- forms ---- */
+
+.heading {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.title {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.subtitle {
+  color: var(--text-muted);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.formError {
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--danger) 55%, transparent);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  color: var(--danger);
+  font-size: 14px;
+}
+
+.alt {
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 14px;
+}

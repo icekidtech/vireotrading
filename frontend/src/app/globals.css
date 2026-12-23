@@ -1,49 +1,179 @@
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+ * Two complete themes, never mixed. Each maps one supplied palette onto the same roles, so every
+ * component styles itself from the roles and the whole app changes when data-theme changes.
+ *
+ *   teal: #05161A #072E33 #0C7075 #0F969C #6DA5C0 #294D61
+ *   navy: #111522 #1E263B #303D59 #536684 #98A9C4 #DCE3EF
+ *
+ * --text and --on-accent are tints/shades of the same palettes where the palette has no
+ * high-contrast value for body text.
+ */
+
+:root,
+[data-theme="teal"] {
+  color-scheme: dark;
+  --bg: #05161a;
+  --surface: #072e33;
+  --surface-raised: #0a3b41;
+  --border: #294d61;
+  --accent: #0f969c;
+  --accent-strong: #0c7075;
+  --on-accent: #05161a;
+  --text: #e8f4f6;
+  --text-muted: #6da5c0;
+  --glow-a: rgba(15, 150, 156, 0.35);
+  --glow-b: rgba(12, 112, 117, 0.3);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+[data-theme="navy"] {
+  color-scheme: dark;
+  --bg: #111522;
+  --surface: #1e263b;
+  --surface-raised: #26304a;
+  --border: #303d59;
+  --accent: #98a9c4;
+  --accent-strong: #536684;
+  --on-accent: #111522;
+  --text: #dce3ef;
+  --text-muted: #98a9c4;
+  --glow-a: rgba(83, 102, 132, 0.45);
+  --glow-b: rgba(152, 169, 196, 0.18);
+}
+
+/* Meaning colours, the same in both themes. */
+:root {
+  --danger: #ff8a8a;
+  --success: #5fd6a0;
+  --radius: 14px;
+  --radius-pill: 999px;
+  --font: var(--font-geist-sans), system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
 }
 
 html {
   height: 100%;
 }
 
-html,
 body {
-  max-width: 100vw;
-  overflow-x: hidden;
-}
-
-body {
+  margin: 0;
   min-height: 100%;
-  display: flex;
-  flex-direction: column;
-  color: var(--foreground);
-  background: var(--background);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
 }
 
-* {
-  box-sizing: border-box;
-  padding: 0;
+h1,
+h2,
+h3,
+p {
   margin: 0;
 }
 
 a {
-  color: inherit;
-  text-decoration: none;
+  color: var(--accent);
+  text-underline-offset: 3px;
 }
 
-@media (prefers-color-scheme: dark) {
-  html {
-    color-scheme: dark;
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---- shared controls ---- */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.input {
+  width: 100%;
+  height: 46px;
+  padding: 0 16px;
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  color: var(--text);
+}
+
+.input::placeholder {
+  color: color-mix(in srgb, var(--text-muted) 65%, transparent);
+}
+
+.input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.fieldError {
+  font-size: 13px;
+  color: var(--danger);
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 46px;
+  padding: 0 22px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 88%, white);
+}
+
+.button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.buttonQuiet {
+  background: transparent;
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.buttonQuiet:hover:not(:disabled) {
+  background: var(--surface-raised);
+}
+
+.buttonSmall {
+  height: 36px;
+  padding: 0 16px;
+  font-size: 14px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
   }
 }

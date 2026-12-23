@@ -46,7 +46,7 @@ Candle up/down colours (green/red), warnings and errors are separate semantic co
 
 **Security rules for the frontend**
 - Both tokens live only in `httpOnly` cookies set by Next.js server code. Page scripts can never read them. The browser calls Next.js, and Next.js calls the backend with the token.
-- Cookies: `Secure` in production, `SameSite=Strict`, `__Host-` prefix in production; state-changing routes check the request origin.
+- Cookies: `httpOnly`, `Secure` and `__Host-` prefixed in production, `SameSite=Lax` (not Strict, so a link from the landing page arrives signed in). Server Actions check the request origin, which blocks cross-site form posts.
 - Strict Content-Security-Policy with per-request nonces, and no `dangerouslySetInnerHTML`.
 - Refresh tokens are single-use, so concurrent refreshes from one browser must be serialised or a legitimate user is signed out.
 
