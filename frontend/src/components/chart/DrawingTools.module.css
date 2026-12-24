@@ -309,3 +309,100 @@
     background: var(--surface-raised);
   }
 }
+
+/* ---- inside the side panel ---- */
+
+.manager {
+  overflow-y: auto;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.switchRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.switchRow input {
+  width: 34px;
+  height: 20px;
+  margin: 0;
+  appearance: none;
+  border-radius: 999px;
+  background: var(--border);
+  position: relative;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.switchRow input::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--text);
+  transition: transform 0.15s;
+}
+
+.switchRow input:checked {
+  background: var(--accent);
+}
+
+.switchRow input:checked::after {
+  transform: translateX(14px);
+}
+
+.switchRow input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.manager .group {
+  flex-wrap: wrap;
+}
+
+.manager .colorField {
+  flex-wrap: wrap;
+}
+
+.manager .list {
+  min-height: 80px;
+  max-height: 220px;
+  flex: none;
+}
+
+.linkButton {
+  align-self: center;
+  margin-left: 4px;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.linkButton:hover {
+  color: var(--text);
+}

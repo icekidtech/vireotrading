@@ -4,7 +4,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { backendFetch, firstForwardedIp } from "./backend";
-import { drawingStyleSchema } from "./drawings";
+import { drawingStyleSchema, savedColorsSchema } from "./drawings";
 import { themeSchema } from "./schemas";
 import { ACCESS_COOKIE } from "./session-cookies";
 
@@ -19,6 +19,7 @@ const userSchema = z.object({
   theme: themeSchema.catch("teal"),
   verifyBannerDismissed: z.boolean().catch(false),
   drawingDefaults: drawingStyleSchema.nullable().catch(null),
+  drawingColors: savedColorsSchema.catch([]),
 });
 
 export type CurrentUser = z.infer<typeof userSchema>;

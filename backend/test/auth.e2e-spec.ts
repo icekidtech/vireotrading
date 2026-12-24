@@ -248,6 +248,23 @@ describe('account preferences (e2e)', () => {
     expect((await http().get('/auth/me').set('Authorization', `Bearer ${a.accessToken}`)).body.drawingDefaults).toEqual(newer);
   });
 
+  it('saves the colours a user picked themselves, tidied, on their account only', async () => {
+    const a = await app.get(AuthService).register('colour-a@example.com', PASSWORD);
+    const b = await app.get(AuthService).register('colour-b@example.com', PASSWORD);
+    expect(a.user.drawingColors).toEqual([]);
+
+    const patch = (token: string, drawingColors: unknown) => http().patch('/account/preferences').set('Authorization', `Bearer ${token}`).send({ drawingColors });
+    const saved = await patch(a.accessToken, ['#FF3377', '#ff3377', '#12AB34']).expect(200);
+    expect(saved.body.drawingColors).toEqual(['#ff3377', '#12ab34']); // lower-case, no repeats, order kept
+    expect((await http().get('/auth/me').set('Authorization', `Bearer ${a.accessToken}`).expect(200)).body.drawingColors).toEqual(['#ff3377', '#12ab34']);
+    expect((await http().get('/auth/me').set('Authorization', `Bearer ${b.accessToken}`).expect(200)).body.drawingColors).toEqual([]);
+
+    expect((await patch(a.accessToken, []).expect(200)).body.drawingColors).toEqual([]); // can be cleared
+    for (const bad of [['red'], ['#fff'], Array.from({ length: 13 }, (_, i) => `#0000${String(i).padStart(2, '0')}`), 'text', [5]]) {
+      await patch(a.accessToken, bad).expect(400);
+    }
+  });
+
   it('refuses a look that is not valid', async () => {
     const { accessToken } = await app.get(AuthService).register('style-c@example.com', PASSWORD);
     const patch = (drawingDefaults: unknown) => http().patch('/account/preferences').set('Authorization', `Bearer ${accessToken}`).send({ drawingDefaults });

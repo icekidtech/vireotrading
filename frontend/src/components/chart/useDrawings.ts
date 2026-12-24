@@ -2,10 +2,12 @@
 
 import type { IChartApi, IPriceLine, ISeriesApi, LineStyle } from "lightweight-charts";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
-import { saveDrawingDefaultsAction } from "@/app/(app)/chart/actions";
+import { saveDrawingColorsAction, saveDrawingDefaultsAction } from "@/app/(app)/chart/actions";
 import { createDrawing, deleteDrawing, deleteDrawings, listDrawings, updateDrawing, DrawingsError } from "@/lib/drawings-client";
 import {
+  DRAWING_COLORS,
   LINE_STYLE_CODE,
+  MAX_SAVED_COLORS,
   MAX_DRAWINGS_PER_SYMBOL,
   nearestLine,
   readableTextOn,
@@ -48,6 +50,8 @@ interface Options {
   containerRef: RefObject<HTMLDivElement | null>;
   /** The look new lines start with: the user's own choice, or the built-in one. */
   defaultStyle: DrawingStyle;
+  /** Colours the user picked themselves earlier, newest first. */
+  savedColors: string[];
 }
 
 function lineOptions(drawing: Drawing, selected: boolean) {
@@ -74,14 +78,13 @@ const isTyping = (target: EventTarget | null) =>
  * fails, the change is undone and a message says so. Lines are anchored to a price, so they stay put when the chart is
  * scrolled, zoomed or switched to another timeframe.
  */
-export function useDrawings({ symbol, chartRef, seriesRef, containerRef, defaultStyle: initialDefault }: Options) {
+export function useDrawings({ symbol, chartRef, seriesRef, containerRef, defaultStyle: initialDefault, savedColors: initialColors }: Options) {
   const [tool, setToolState] = useState<Tool>("cursor");
   const [selected, setSelected] = useState<Drawing | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** Keep the line tool on after placing a line, so the next click places another. */
   const [stay, setStay] = useState(false);
   const [defaultStyle, setDefaultStyleState] = useState<DrawingStyle>(initialDefault);
-  const [defaultsOpen, setDefaultsOpen] = useState(false);
 
   const entries = useRef(new Map<string, Entry>());
   /** The drawings on this market, for the list beside the chart. Refreshed whenever one is added, changed or removed. */
@@ -287,6 +290,35 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, default
     defaultTimer.current = setTimeout(() => saveDefault(next), SAVE_AFTER_MS);
   }, [saveDefault]);
 
+  // ---- the user's own colours, kept as extra presets ----
+  const [savedColors, setSavedColors] = useState<string[]>(initialColors);
+  const savedColorsRef = useRef(initialColors);
+  const storeColors = useCallback((next: string[]) => {
+    const before = savedColorsRef.current;
+    savedColorsRef.current = next;
+    setSavedColors(next);
+    saveDrawingColorsAction(next)
+      .then((saved) => {
+        if (!saved) throw new Error("not saved");
+      })
+      .catch(() => {
+        savedColorsRef.current = before;
+        setSavedColors(before);
+        setError("Couldn't save that colour. Try again.");
+      });
+  }, []);
+  /** A colour the user chose is kept as a preset (newest first), unless it already is one of the built-in ones. */
+  const rememberColor = useCallback(
+    (color: string) => {
+      const hex = color.toLowerCase();
+      if ((DRAWING_COLORS as readonly string[]).includes(hex) || savedColorsRef.current[0] === hex) return;
+      storeColors([hex, ...savedColorsRef.current.filter((saved) => saved !== hex)].slice(0, MAX_SAVED_COLORS));
+    },
+    [storeColors],
+  );
+  const forgetColors = useCallback(() => storeColors([]), [storeColors]);
+  const palette = { saved: savedColors, remember: rememberColor, clear: forgetColors };
+
   const toggleStay = useCallback(() => {
     stayRef.current = !stayRef.current;
     setStay(stayRef.current);
@@ -463,10 +495,7 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, default
 
   return {
     tool,
-    setTool: (next: Tool) => {
-      setDefaultsOpen(false);
-      setTool(next);
-    },
+    setTool,
     selected,
     restyle,
     items,
@@ -478,8 +507,7 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, default
     stay,
     toggleStay,
     defaultStyle,
+    palette,
     changeDefault,
-    defaultsOpen,
-    toggleDefaults: () => setDefaultsOpen((open) => !open),
   };
 }

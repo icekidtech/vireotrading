@@ -3,6 +3,14 @@ import { z } from "zod";
 // What a drawing is, shared by the chart, the app's server routes and (mirrored) the backend, which re-checks everything.
 
 export const DRAWING_COLORS = ["#f5c542", "#4a90ff", "#a56bff", "#ff9f43", "#0f969c", "#8a98a2"] as const;
+/** Most custom colours kept as presets. */
+export const MAX_SAVED_COLORS = 12;
+/** The user's own colours: valid hex codes, lower-case, no repeats, newest first. */
+export const savedColorsSchema = z
+  .array(z.string().regex(/^#[0-9a-fA-F]{6}$/))
+  .max(MAX_SAVED_COLORS)
+  .transform((colors) => [...new Set(colors.map((color) => color.toLowerCase()))]);
+
 export const LINE_WIDTHS = [1, 2, 3, 4] as const;
 export const LINE_STYLES = ["solid", "dashed", "dotted"] as const;
 

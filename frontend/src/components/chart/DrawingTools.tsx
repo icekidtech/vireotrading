@@ -1,7 +1,7 @@
 "use client";
 
 import { DRAWING_COLORS, LINE_STYLES, LINE_WIDTHS, type Drawing, type DrawingStyle } from "@/lib/drawings";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Tool } from "./useDrawings";
 import styles from "./DrawingTools.module.css";
 
@@ -29,19 +29,11 @@ const TOOLS: { id: Tool; label: string; icon: React.ReactNode }[] = [
 export function ToolRail({
   tool,
   onTool,
-  stay,
-  onToggleStay,
-  defaultsOpen,
-  onToggleDefaults,
   managerOpen,
   onToggleManager,
 }: {
   tool: Tool;
   onTool: (tool: Tool) => void;
-  stay: boolean;
-  onToggleStay: () => void;
-  defaultsOpen: boolean;
-  onToggleDefaults: () => void;
   managerOpen: boolean;
   onToggleManager: () => void;
 }) {
@@ -58,39 +50,7 @@ export function ToolRail({
         </button>
       ))}
       <span className={styles.divider} aria-hidden="true" />
-      <button
-        type="button"
-        className={styles.tool}
-        aria-pressed={stay}
-        aria-label="Stay in drawing mode"
-        title={stay ? "Stay in drawing mode: on. The tool stays active after each line." : "Stay in drawing mode: off. The tool switches back to the cursor after each line."}
-        onClick={onToggleStay}
-      >
-        {icon(
-          stay ? (
-            <>
-              <rect x="5" y="11" width="14" height="9" rx="2" />
-              <path d="M8 11V8a4 4 0 0 1 8 0v3" />
-            </>
-          ) : (
-            <>
-              <rect x="5" y="11" width="14" height="9" rx="2" />
-              <path d="M8 11V8a4 4 0 0 1 7.5-2" />
-            </>
-          ),
-        )}
-      </button>
-      <button type="button" className={styles.tool} aria-pressed={defaultsOpen} aria-label="Style for new lines" title="Style for new lines" onClick={onToggleDefaults}>
-        {icon(
-          <>
-            <path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.5-.8 1.2-1.6-.4-1 .2-2.1 1.4-2.1H17a4 4 0 0 0 4-4C21 6.9 17 3 12 3z" />
-            <circle cx="7.5" cy="11" r="1" />
-            <circle cx="11" cy="7.5" r="1" />
-            <circle cx="15.5" cy="8" r="1" />
-          </>,
-        )}
-      </button>
-      <button type="button" className={styles.tool} aria-pressed={managerOpen} aria-label="Your lines" title="Your lines: see them all, delete several at once" onClick={onToggleManager}>
+      <button type="button" className={styles.tool} aria-pressed={managerOpen} aria-label="Side panel" title="Side panel: line settings, and all your lines" onClick={onToggleManager}>
         {icon(
           <>
             <path d="M8 6h13M8 12h13M8 18h13" />
@@ -102,13 +62,30 @@ export function ToolRail({
   );
 }
 
+/** The colours the user picked themselves: shown as presets, and added to when they choose a new one. */
+export interface Palette {
+  saved: string[];
+  remember: (color: string) => void;
+  clear: () => void;
+}
+
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** Quick swatches, a full colour picker (the system's, with eyedropper), and a box to type or paste a hex code. */
-function ColorField({ color, onChange }: { color: string; onChange: (color: string) => void }) {
+function ColorField({ color, onChange, palette }: { color: string; onChange: (color: string) => void; palette: Palette }) {
   const [draft, setDraft] = useState<string | null>(null);
+  // The browser says a colour is final (the picker was closed) with a plain "change" event, which React does not expose.
+  const picker = useRef<HTMLInputElement>(null);
+  const { remember } = palette;
+  useEffect(() => {
+    const input = picker.current;
+    if (!input) return;
+    const done = () => remember(input.value);
+    input.addEventListener("change", done);
+    return () => input.removeEventListener("change", done);
+  }, [remember]);
   const current = color.toLowerCase();
-  const custom = !(DRAWING_COLORS as readonly string[]).includes(current);
+  const custom = !(DRAWING_COLORS as readonly string[]).includes(current) && !palette.saved.includes(current);
   return (
     <div className={styles.colorField}>
       <div className={styles.group} role="radiogroup" aria-label="Colour">
@@ -120,8 +97,22 @@ function ColorField({ color, onChange }: { color: string; onChange: (color: stri
           </button>
         ))}
       </div>
+      {palette.saved.length > 0 ? (
+        <div className={styles.group} role="radiogroup" aria-label="Your saved colours">
+          {palette.saved.map((swatch) => (
+            <button key={swatch} type="button" role="radio" aria-checked={current === swatch} aria-label={`Saved colour ${swatch}`} title={swatch} className={styles.swatch} onClick={() => onChange(swatch)}>
+              <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+                <circle cx="9" cy="9" r="8" fill={swatch} />
+              </svg>
+            </button>
+          ))}
+          <button type="button" className={styles.linkButton} onClick={palette.clear} title="Remove your saved colours">
+            Clear
+          </button>
+        </div>
+      ) : null}
       <label className={styles.picker} title="Pick any colour" data-custom={custom}>
-        <input type="color" value={HEX.test(color) ? color.toLowerCase() : "#f5c542"} aria-label="Pick any colour" onChange={(event) => onChange(event.target.value)} />
+        <input ref={picker} type="color" value={HEX.test(color) ? color.toLowerCase() : "#f5c542"} aria-label="Pick any colour" onChange={(event) => onChange(event.target.value)} onBlur={(event) => palette.remember(event.target.value)} />
         <span style={custom ? { background: color } : undefined} aria-hidden="true" />
       </label>
       <input
@@ -137,18 +128,22 @@ function ColorField({ color, onChange }: { color: string; onChange: (color: stri
           if (HEX.test(value)) onChange(value.toLowerCase());
         }}
         onFocus={(event) => event.target.select()}
-        onBlur={() => setDraft(null)}
+        onBlur={() => {
+          if (HEX.test(draft ?? "")) palette.remember(draft!);
+          setDraft(null);
+        }}
+        onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
       />
     </div>
   );
 }
 
 /** Colour, thickness and line style: the same controls for a selected line and for the default look of new ones. */
-function StyleControls({ style, onChange }: { style: DrawingStyle; onChange: (changes: Partial<DrawingStyle>) => void }) {
+function StyleControls({ style, onChange, palette }: { style: DrawingStyle; onChange: (changes: Partial<DrawingStyle>) => void; palette: Palette }) {
   const { color, width, line } = style;
   return (
     <>
-      <ColorField color={color} onChange={(next) => onChange({ color: next })} />
+      <ColorField color={color} onChange={(next) => onChange({ color: next })} palette={palette} />
 
       <div className={styles.group} role="radiogroup" aria-label="Thickness">
         {LINE_WIDTHS.map((value) => (
@@ -173,56 +168,92 @@ function StyleControls({ style, onChange }: { style: DrawingStyle; onChange: (ch
   );
 }
 
-/** Shown while no line is selected and the style button is on: the look new lines start with. */
-export function DefaultsPanel({ style, onChange }: { style: DrawingStyle; onChange: (changes: Partial<DrawingStyle>) => void }) {
+/** Keeps the drawing tool on after each line, so the next click places another (off by default, as in TradingView). */
+function StayToggle({ stay, onToggle }: { stay: boolean; onToggle: () => void }) {
   return (
-    <div className={styles.panel} role="group" aria-label="Style for new lines">
-      <span className={styles.title}>Style for new lines</span>
-      <StyleControls style={style} onChange={onChange} />
-      <span className={styles.note}>Saved to your account</span>
-    </div>
+    <label className={styles.switchRow} title="When on, the tool stays active after each line. When off, it goes back to the cursor.">
+      <span>Stay in drawing mode</span>
+      <input type="checkbox" role="switch" checked={stay} onChange={onToggle} aria-label="Stay in drawing mode" />
+    </label>
   );
 }
 
-/** Shown over the chart while a line is selected: its price, colour, thickness, style, and delete. */
-export function SelectionPanel({
-  drawing,
+/** The settings of whatever you are working on: the selected line, or else the look new lines will start with. */
+function Properties({
+  selected,
+  defaultStyle,
+  tool,
+  palette,
   onRestyle,
+  onChangeDefault,
   onDelete,
 }: {
-  drawing: Drawing;
+  selected: Drawing | null;
+  defaultStyle: DrawingStyle;
+  tool: Tool;
+  palette: Palette;
   onRestyle: (changes: Partial<DrawingStyle>) => void;
+  onChangeDefault: (changes: Partial<DrawingStyle>) => void;
   onDelete: () => void;
 }) {
+  if (selected) {
+    return (
+      <section className={styles.section} aria-label="Selected line">
+        <div className={styles.sectionHead}>
+          <span className={styles.title}>
+            Horizontal line <span className={styles.value}>{price.format(selected.data.price)}</span>
+          </span>
+          <button type="button" className={styles.delete} onClick={onDelete} aria-label="Delete line" title="Delete (Del)">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12h10l1-12M9 7V4h6v3" />
+            </svg>
+          </button>
+        </div>
+        <StyleControls style={selected.style} onChange={onRestyle} palette={palette} />
+        <p className={styles.note}>New lines start with this look.</p>
+      </section>
+    );
+  }
   return (
-    <div className={styles.panel} role="group" aria-label="Selected line">
-      <span className={styles.title}>
-        Horizontal line <span className={styles.value}>{price.format(drawing.data.price)}</span>
-      </span>
-
-      <StyleControls style={drawing.style} onChange={onRestyle} />
-
-      <button type="button" className={styles.delete} onClick={onDelete} aria-label="Delete line" title="Delete (Del)">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12h10l1-12M9 7V4h6v3" />
-        </svg>
-      </button>
-    </div>
+    <section className={styles.section} aria-label="Style for new lines">
+      <div className={styles.sectionHead}>
+        <span className={styles.title}>{tool === "horizontal-line" ? "New line" : "Style for new lines"}</span>
+      </div>
+      <StyleControls style={defaultStyle} onChange={onChangeDefault} palette={palette} />
+      <p className={styles.note}>Saved to your account. Select a line to change just that one.</p>
+    </section>
   );
 }
 
 /** Every line on this market, to pick any of them and delete the picked ones, or all, with one click. */
-export function LineManager({
+export function SidePanel({
   items,
-  selectedId,
+  selected,
+  tool,
+  stay,
+  onToggleStay,
+  defaultStyle,
+  palette,
+  onRestyle,
+  onChangeDefault,
+  onDeleteSelected,
   onSelect,
   onDelete,
 }: {
   items: Drawing[];
-  selectedId: string | null;
+  selected: Drawing | null;
+  tool: Tool;
+  stay: boolean;
+  onToggleStay: () => void;
+  defaultStyle: DrawingStyle;
+  palette: Palette;
+  onRestyle: (changes: Partial<DrawingStyle>) => void;
+  onChangeDefault: (changes: Partial<DrawingStyle>) => void;
+  onDeleteSelected: () => void;
   onSelect: (id: string) => void;
   onDelete: (ids: string[]) => void;
 }) {
+  const selectedId = selected?.id ?? null;
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set());
   const [confirmAll, setConfirmAll] = useState(false);
   const ids = items.map((item) => item.id);
@@ -237,7 +268,10 @@ export function LineManager({
     });
 
   return (
-    <aside className={styles.manager} aria-label="Your lines">
+    <aside className={styles.manager} aria-label="Side panel">
+      <StayToggle stay={stay} onToggle={onToggleStay} />
+      <Properties selected={selected} defaultStyle={defaultStyle} tool={tool} palette={palette} onRestyle={onRestyle} onChangeDefault={onChangeDefault} onDelete={onDeleteSelected} />
+
       <div className={styles.managerHead}>
         <label className={styles.checkRow}>
           <input type="checkbox" checked={allPicked} disabled={ids.length === 0} onChange={() => setChecked(allPicked ? new Set() : new Set(ids))} />

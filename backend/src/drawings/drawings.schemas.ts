@@ -8,6 +8,14 @@ export const styleSchema = z.object({
 });
 export type DrawingStyle = z.infer<typeof styleSchema>;
 
+/** Most custom colours a person keeps as presets. */
+export const MAX_SAVED_COLORS = 12;
+/** The user's own colours, newest first: valid, lower-case, no repeats, at most MAX_SAVED_COLORS. */
+export const savedColorsSchema = z
+  .array(z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a colour like #f5c542'))
+  .max(MAX_SAVED_COLORS)
+  .transform((colors) => [...new Set(colors.map((color) => color.toLowerCase()))]);
+
 /** The shape of each kind of drawing. Adding a tool means adding its entry here, and nowhere else in the API. */
 export const DATA_SCHEMAS = {
   'horizontal-line': z.object({ price: z.number().positive().max(1e9) }),

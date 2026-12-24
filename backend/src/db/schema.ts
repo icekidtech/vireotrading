@@ -9,6 +9,8 @@ export const users = pgTable('users', {
   verifyBannerDismissedAt: timestamp('verify_banner_dismissed_at', { withTimezone: true }),
   /** How new drawings look (colour, thickness, line style), if the user has chosen their own. Null: the built-in look. */
   drawingDefaults: jsonb('drawing_defaults').$type<Record<string, unknown>>(),
+  /** Colours the user picked themselves for drawings, newest first, kept as extra presets. Null: none yet. */
+  drawingColors: jsonb('drawing_colors').$type<string[]>(),
   /** The colour theme the user chose; follows them to every device. */
   theme: text().notNull().default('teal'),
   /** Set when the owner proves control of the address (verification link, or a password reset link). */
