@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { backendFetch, firstForwardedIp } from "./backend";
 import { drawingStyleSchema, savedColorsSchema } from "./drawings";
+import { cleanToolPrefs } from "./tool-groups";
 import { themeSchema } from "./schemas";
 import { ACCESS_COOKIE } from "./session-cookies";
 
@@ -20,6 +21,7 @@ const userSchema = z.object({
   verifyBannerDismissed: z.boolean().catch(false),
   drawingDefaults: drawingStyleSchema.nullable().catch(null),
   drawingColors: savedColorsSchema.catch([]),
+  toolPrefs: z.unknown().transform(cleanToolPrefs),
 });
 
 export type CurrentUser = z.infer<typeof userSchema>;

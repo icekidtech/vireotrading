@@ -11,6 +11,8 @@ export const users = pgTable('users', {
   drawingDefaults: jsonb('drawing_defaults').$type<Record<string, unknown>>(),
   /** Colours the user picked themselves for drawings, newest first, kept as extra presets. Null: none yet. */
   drawingColors: jsonb('drawing_colors').$type<string[]>(),
+  /** The tools pinned to the top of the chart's tool rail, and the tool each group last showed. Null: none yet. */
+  toolPrefs: jsonb('tool_prefs').$type<Record<string, unknown>>(),
   /** The colour theme the user chose; follows them to every device. */
   theme: text().notNull().default('teal'),
   /** Set when the owner proves control of the address (verification link, or a password reset link). */

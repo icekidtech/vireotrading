@@ -273,6 +273,24 @@ describe('account preferences (e2e)', () => {
     }
   });
 
+  it('saves the tools a user pinned to their rail, tidied, on their account only', async () => {
+    const a = await app.get(AuthService).register('tools-a@example.com', PASSWORD);
+    const b = await app.get(AuthService).register('tools-b@example.com', PASSWORD);
+    expect(a.user.toolPrefs).toEqual({ pinned: [], last: {} });
+
+    const patch = (token: string, toolPrefs: unknown) => http().patch('/account/preferences').set('Authorization', `Bearer ${token}`).send({ toolPrefs });
+    const saved = await patch(a.accessToken, { pinned: ['trend-line', 'fib-spiral', 'trend-line'], last: { lines: 'ray', fibonacci: 'fib-spiral' } }).expect(200);
+    expect(saved.body.toolPrefs).toEqual({ pinned: ['trend-line', 'fib-spiral'], last: { lines: 'ray', fibonacci: 'fib-spiral' } }); // no repeats
+    expect((await http().get('/auth/me').set('Authorization', `Bearer ${a.accessToken}`).expect(200)).body.toolPrefs.pinned).toEqual(['trend-line', 'fib-spiral']);
+    expect((await http().get('/auth/me').set('Authorization', `Bearer ${b.accessToken}`).expect(200)).body.toolPrefs).toEqual({ pinned: [], last: {} });
+    expect((await patch(a.accessToken, { pinned: [], last: {} }).expect(200)).body.toolPrefs).toEqual({ pinned: [], last: {} }); // can be cleared
+
+    const tooMany = Array.from({ length: 9 }, (_, i) => (['trend-line', 'ray', 'curve', 'rectangle', 'fvg', 'zoom', 'eraser', 'fib-fan', 'fib-circles'] as const)[i]);
+    for (const bad of [{ pinned: ['nope'], last: {} }, { pinned: tooMany, last: {} }, { pinned: [], last: { lines: 'nope' } }, { pinned: [], last: { sideways: 'ray' } }, { pinned: 'ray', last: {} }, { last: {} }, 'text']) {
+      await patch(a.accessToken, bad).expect(400);
+    }
+  });
+
   it('refuses a look that is not valid', async () => {
     const { accessToken } = await app.get(AuthService).register('style-c@example.com', PASSWORD);
     const patch = (drawingDefaults: unknown) => http().patch('/account/preferences').set('Authorization', `Bearer ${accessToken}`).send({ drawingDefaults });

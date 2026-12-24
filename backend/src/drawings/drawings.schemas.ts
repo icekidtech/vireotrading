@@ -19,6 +19,21 @@ export const savedColorsSchema = z
   .max(MAX_SAVED_COLORS)
   .transform((colors) => [...new Set(colors.map((color) => color.toLowerCase()))]);
 
+/** The tools that can be pinned to the chart's tool rail: every kind of drawing, the eraser and zoom. */
+const TOOL_IDS = ['horizontal-line', 'trend-line', 'extended-line', 'ray', 'vertical-line', 'fib-retracement', 'fib-extension', 'fib-channel', 'fib-fan', 'fib-time-zones', 'fib-circles', 'fib-spiral', 'rectangle', 'fvg', 'breaker-block', 'long-position', 'short-position', 'curve', 'eraser', 'zoom'] as const;
+export const MAX_PINNED_TOOLS = 8;
+/** The groups the rail puts its tools in, so a stored "last used" tool can be checked to be for a group that exists. */
+const TOOL_GROUP_IDS = ['lines', 'fibonacci', 'zones', 'positions', 'tools'] as const;
+/** What a person keeps about their tool rail: the tools pinned to it, and the one each group shows. */
+export const toolPrefsSchema = z.object({
+  pinned: z
+    .array(z.enum(TOOL_IDS))
+    .max(MAX_PINNED_TOOLS)
+    .transform((tools) => [...new Set(tools)]),
+  last: z.partialRecord(z.enum(TOOL_GROUP_IDS), z.enum(TOOL_IDS)),
+});
+export type ToolPrefs = z.infer<typeof toolPrefsSchema>;
+
 /** The shape of each kind of drawing. Adding a tool means adding its entry here, and nowhere else in the API. */
 /** A place on the chart: a moment (UTC seconds, so it means the same on every timeframe) and a price. */
 const pointSchema = z.object({ time: z.number().int().min(0).max(4_102_444_800), price: z.number().positive().max(1e9) });

@@ -27,31 +27,35 @@ export const groupOf = (tool: string): ToolGroup | undefined => TOOL_GROUPS.find
 /** How many tools can be pinned to the top of the rail. */
 export const MAX_PINNED = 8;
 
-/** The tools pinned to the rail, from what was stored: only real tools, once each, up to the limit. Anything else is ignored. */
-export function readPinned(raw: string | null): ToolId[] {
-  try {
-    const value: unknown = raw ? JSON.parse(raw) : [];
-    if (!Array.isArray(value)) return [];
-    return [...new Set(value.filter(isToolId))].slice(0, MAX_PINNED);
-  } catch {
-    return [];
-  }
+/** The tools pinned to the rail, from what was saved: only real tools, once each, up to the limit. Anything else is ignored. */
+export function readPinned(value: unknown): ToolId[] {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.filter(isToolId))].slice(0, MAX_PINNED);
 }
 
-/** The tool last used in each group, from what was stored: only a tool that really is in that group counts. */
-export function readLastUsed(raw: string | null): Record<string, ToolId> {
-  try {
-    const value: unknown = raw ? JSON.parse(raw) : {};
-    if (typeof value !== "object" || value === null || Array.isArray(value)) return {};
-    const out: Record<string, ToolId> = {};
-    for (const group of TOOL_GROUPS) {
-      const picked = (value as Record<string, unknown>)[group.id];
-      if (isToolId(picked) && group.tools.includes(picked)) out[group.id] = picked;
-    }
-    return out;
-  } catch {
-    return {};
+/** The tool last used in each group, from what was saved: only a tool that really is in that group counts. */
+export function readLastUsed(value: unknown): Record<string, ToolId> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return {};
+  const out: Record<string, ToolId> = {};
+  for (const group of TOOL_GROUPS) {
+    const picked = (value as Record<string, unknown>)[group.id];
+    if (isToolId(picked) && group.tools.includes(picked)) out[group.id] = picked;
   }
+  return out;
+}
+
+/** What a person keeps about their tool rail: the tools pinned to it, and the tool each group last showed. Saved to the account. */
+export interface ToolPrefs {
+  pinned: ToolId[];
+  last: Record<string, ToolId>;
+}
+export const NO_TOOL_PREFS: ToolPrefs = { pinned: [], last: {} };
+
+/** Whatever was saved, made safe to use: only real tools, in groups that exist. */
+export function cleanToolPrefs(value: unknown): ToolPrefs {
+  if (typeof value !== "object" || value === null) return NO_TOOL_PREFS;
+  const { pinned, last } = value as { pinned?: unknown; last?: unknown };
+  return { pinned: readPinned(pinned), last: readLastUsed(last) };
 }
 
 /** The tool a group's button shows: the one in use, else the one used last, else the first. */

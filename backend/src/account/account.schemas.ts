@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { savedColorsSchema, styleSchema } from '../drawings/drawings.schemas.js';
+import { savedColorsSchema, styleSchema, toolPrefsSchema } from '../drawings/drawings.schemas.js';
 import { THEMES } from '../users/themes.js';
 
 export const preferencesSchema = z
@@ -11,8 +11,10 @@ export const preferencesSchema = z
     drawingDefaults: styleSchema.optional(),
     /** The colours the user picked themselves, kept as presets. May be empty (to clear them). */
     drawingColors: savedColorsSchema.optional(),
+    /** The tools pinned to the chart's tool rail, and the tool each group last showed. */
+    toolPrefs: toolPrefsSchema.optional(),
   })
-  .refine((value) => value.theme !== undefined || value.verifyBannerDismissed !== undefined || value.drawingDefaults !== undefined || value.drawingColors !== undefined, {
+  .refine((value) => value.theme !== undefined || value.verifyBannerDismissed !== undefined || value.drawingDefaults !== undefined || value.drawingColors !== undefined || value.toolPrefs !== undefined, {
     message: 'Send at least one setting to change',
   });
 export type PreferencesBody = z.infer<typeof preferencesSchema>;

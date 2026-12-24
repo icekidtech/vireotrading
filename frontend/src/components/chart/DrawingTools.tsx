@@ -1,11 +1,10 @@
 "use client";
 
 import { isThreePoint, type Bias, BOX_NAMES, DEFAULT_FILL_OPACITY, isBoxDrawing, DRAWING_COLORS, FIB_CHANNEL_LEVELS, FIB_CIRCLE_LEVELS, FIB_EXTENSION_LEVELS, FIB_FAN_LEVELS, FIB_LEVELS, FIB_TIME_ZONE_NUMBERS, LINE_STYLES, LINE_WIDTHS, type Drawing, type DrawingStyle } from "@/lib/drawings";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { FIB_COLORS } from "./fib";
 import type { IndicatorsApi } from "./useIndicators";
-import { useStoredValue } from "./useStoredValue";
-import { groupOf, MAX_PINNED, readLastUsed, readPinned, shownTool, TOOL_GROUPS, togglePinned, type ToolId } from "@/lib/tool-groups";
+import { groupOf, MAX_PINNED, shownTool, TOOL_GROUPS, togglePinned, type ToolId, type ToolPrefs } from "@/lib/tool-groups";
 import { MA_SOURCES, MA_SOURCE_NAMES, MA_TYPES, MA_TYPE_NAMES, MAX_INDICATORS, MAX_MA_PERIOD, maLabel, type Indicator } from "@/lib/indicators";
 import { isPositionDrawing, positionStats, type PositionData } from "@/lib/position";
 import { formatMoment } from "./trend-line";
@@ -244,6 +243,8 @@ interface OpenMenu {
 }
 
 function ToolRailView({
+  prefs,
+  onPrefs,
   tool,
   onTool,
   managerOpen,
@@ -255,6 +256,9 @@ function ToolRailView({
   zoomed,
   onResetZoom,
 }: {
+  /** The tools pinned to the rail, and the tool each group shows: kept on the account. */
+  prefs: ToolPrefs;
+  onPrefs: (prefs: ToolPrefs) => void;
   tool: Tool;
   onTool: (tool: Tool) => void;
   managerOpen: boolean;
@@ -266,10 +270,7 @@ function ToolRailView({
   zoomed: boolean;
   onResetZoom: () => void;
 }) {
-  const [pinnedRaw, storePinned] = useStoredValue("vt_pinned_tools");
-  const [lastRaw, storeLast] = useStoredValue("vt_last_tools");
-  const pinned = useMemo(() => readPinned(pinnedRaw), [pinnedRaw]);
-  const lastUsed = useMemo(() => readLastUsed(lastRaw), [lastRaw]);
+  const { pinned, last: lastUsed } = prefs;
   const [menu, setMenu] = useState<OpenMenu | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -295,11 +296,11 @@ function ToolRailView({
   /** Picks a tool, and remembers it as the one its group shows. */
   const pick = (id: ToolId) => {
     const group = groupOf(id);
-    if (group) storeLast(JSON.stringify({ ...lastUsed, [group.id]: id }));
+    if (group && lastUsed[group.id] !== id) onPrefs({ pinned, last: { ...lastUsed, [group.id]: id } });
     setMenu(null);
     onTool(id);
   };
-  const pin = (id: ToolId) => storePinned(JSON.stringify(togglePinned(pinned, id)));
+  const pin = (id: ToolId) => onPrefs({ pinned: togglePinned(pinned, id), last: lastUsed });
   const openGroup = (event: React.MouseEvent<HTMLButtonElement>, group: string) => {
     if (menu?.group === group) return setMenu(null);
     const box = event.currentTarget.getBoundingClientRect();

@@ -31,6 +31,8 @@ import { SidePanel, ToolRail } from "./DrawingTools";
 import type { DrawingStyle } from "@/lib/drawings";
 import { useDrawings, type Tool } from "./useDrawings";
 import { useIndicators } from "./useIndicators";
+import { useToolPrefs } from "./useToolPrefs";
+import type { ToolPrefs } from "@/lib/tool-groups";
 import styles from "./PriceChart.module.css";
 
 const LOAD_OLDER_WHEN_WITHIN = 30; // candles from the left edge
@@ -119,7 +121,7 @@ function toolHint(tool: Tool, stay: boolean): string | null {
   }
 }
 
-export function PriceChart({ symbols, defaultStyle, savedColors }: { symbols: MarketSymbol[]; defaultStyle: DrawingStyle; savedColors: string[] }) {
+export function PriceChart({ symbols, defaultStyle, savedColors, toolPrefs }: { symbols: MarketSymbol[]; defaultStyle: DrawingStyle; savedColors: string[]; toolPrefs: ToolPrefs }) {
   const [symbol, setSymbol] = useState(symbols[0]?.id ?? "");
   const [managerOpen, setManagerOpen] = useState(true);
   /** The chart fills the whole window: the most room for drawing. */
@@ -227,6 +229,7 @@ export function PriceChart({ symbols, defaultStyle, savedColors }: { symbols: Ma
   // What a moment in time is turned into a position with: the candles on the chart, and how long one lasts.
   const getAxis = useCallback(() => ({ candles: candlesRef.current, barSeconds: PERIOD_SECONDS[currentRef.current.timeframe] }), []);
   const drawing = useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis, defaultStyle, savedColors });
+  const rail = useToolPrefs(toolPrefs);
   const hint = toolHint(drawing.tool, drawing.stay);
   // Steady functions, so the tool rail and the side panel are not drawn again on every pointer move.
   const { setTool } = drawing;
@@ -495,6 +498,8 @@ export function PriceChart({ symbols, defaultStyle, savedColors }: { symbols: Ma
       <div className={styles.stage}>
         <ToolRail
           tool={drawing.tool}
+          prefs={rail.prefs}
+          onPrefs={rail.change}
           onTool={chooseTool}
           managerOpen={managerOpen}
           onToggleManager={toggleManager}
@@ -544,6 +549,14 @@ export function PriceChart({ symbols, defaultStyle, savedColors }: { symbols: Ma
 
       <p className={styles.footnote}>
         {stale ? <span className={styles.warn}>Showing saved prices: the data provider is not responding. </span> : null}
+        {rail.error ? (
+          <span className={styles.warn} role="alert">
+            {rail.error}{" "}
+            <button type="button" className={styles.dismiss} onClick={rail.clearError}>
+              Dismiss
+            </button>{" "}
+          </span>
+        ) : null}
         {indicators.error ? (
           <span className={styles.warn} role="alert">
             {indicators.error}{" "}

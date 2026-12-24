@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { drawingSchema } from "./drawings";
-import { MAX_PINNED, TOOL_GROUPS, groupOf, readLastUsed, readPinned, shownTool, togglePinned } from "./tool-groups";
+import { MAX_PINNED, TOOL_GROUPS, cleanToolPrefs, groupOf, readLastUsed, readPinned, shownTool, togglePinned } from "./tool-groups";
 
 describe("TOOL_GROUPS", () => {
   const all = TOOL_GROUPS.flatMap((group) => group.tools);
@@ -24,23 +24,29 @@ describe("TOOL_GROUPS", () => {
 });
 
 describe("readPinned", () => {
-  it("reads what was stored, ignoring anything that is not a real tool, repeats, and anything over the limit", () => {
-    expect(readPinned('["trend-line","ray"]')).toEqual(["trend-line", "ray"]);
-    expect(readPinned('["trend-line","nope",5,null,"trend-line","ray"]')).toEqual(["trend-line", "ray"]);
-    const many = JSON.stringify(TOOL_GROUPS.flatMap((g) => g.tools));
-    expect(readPinned(many)).toHaveLength(MAX_PINNED);
+  it("keeps real tools, once each, up to the limit, and ignores anything else", () => {
+    expect(readPinned(["trend-line", "ray"])).toEqual(["trend-line", "ray"]);
+    expect(readPinned(["trend-line", "nope", 5, null, "trend-line", "ray"])).toEqual(["trend-line", "ray"]);
+    expect(readPinned(TOOL_GROUPS.flatMap((g) => g.tools))).toHaveLength(MAX_PINNED);
   });
 
-  it("copes with nothing stored and with damaged storage", () => {
-    for (const raw of [null, "", "not json", "{}", "5", "null", '"trend-line"']) expect(readPinned(raw)).toEqual([]);
+  it("copes with nothing saved and with damaged data", () => {
+    for (const value of [null, undefined, "", "trend-line", {}, 5]) expect(readPinned(value)).toEqual([]);
   });
 });
 
 describe("readLastUsed", () => {
   it("keeps a tool only if it belongs to that group", () => {
-    expect(readLastUsed('{"lines":"ray","fibonacci":"fib-spiral"}')).toEqual({ lines: "ray", fibonacci: "fib-spiral" });
-    expect(readLastUsed('{"lines":"fib-spiral","fibonacci":"nope","zones":"rectangle"}')).toEqual({ zones: "rectangle" });
-    for (const raw of [null, "", "garbage", "[]", "7"]) expect(readLastUsed(raw)).toEqual({});
+    expect(readLastUsed({ lines: "ray", fibonacci: "fib-spiral" })).toEqual({ lines: "ray", fibonacci: "fib-spiral" });
+    expect(readLastUsed({ lines: "fib-spiral", fibonacci: "nope", zones: "rectangle" })).toEqual({ zones: "rectangle" });
+    for (const value of [null, undefined, "garbage", [], 7]) expect(readLastUsed(value)).toEqual({});
+  });
+});
+
+describe("cleanToolPrefs", () => {
+  it("makes whatever was saved safe to use", () => {
+    expect(cleanToolPrefs({ pinned: ["ray", "nope"], last: { lines: "curve", tools: "ray" } })).toEqual({ pinned: ["ray"], last: { lines: "curve" } });
+    for (const value of [null, undefined, "x", 3, {}, { pinned: 5, last: [] }]) expect(cleanToolPrefs(value)).toEqual({ pinned: [], last: {} });
   });
 });
 
