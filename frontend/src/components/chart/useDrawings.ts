@@ -4,12 +4,14 @@ import type { IChartApi, IPriceLine, ISeriesApi, LineStyle } from "lightweight-c
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { saveDrawingColorsAction, saveDrawingDefaultsAction } from "@/app/(app)/chart/actions";
 import { FibView } from "./fib";
+import { RectangleView, isRectPart, type RectPart } from "./rectangle";
 import { TrendLineView, VerticalLineView, HANDLE_GRAB_PX, pointToScreen, screenToPoint, timeToX, xToTime, type Screen } from "./trend-line";
 import type { TimeAxis } from "@/lib/chart-time";
 import { History, type Action } from "@/lib/history";
 import { createDrawing, deleteDrawing, deleteDrawings, listDrawings, restoreDrawings, updateDrawing, DrawingsError } from "@/lib/drawings-client";
 import {
   DEFAULT_FIB_LEVELS,
+  DEFAULT_FILL_OPACITY,
   DRAWING_COLORS,
   LINE_STYLE_CODE,
   MAX_SAVED_COLORS,
@@ -39,6 +41,8 @@ interface View {
   apply(drawing: Drawing, selected: boolean, hovered?: boolean): void;
   /** Distance, in pixels, from a spot to this drawing, when it has a shape of its own to measure. */
   distance?(x: number, y: number): number | null;
+  /** For a rectangle: which part (corner, side, inside) is under a spot, with how far away it is. */
+  hit?(x: number, y: number, reach: number, selected: boolean, paneWidth: number): { part: RectPart; distance: number; bonus: number } | null;
   destroy(): void;
 }
 
@@ -57,7 +61,7 @@ interface Entry {
 /** Style changes are sent once the person pauses, so dragging through colours sends one save, not hundreds. */
 const SAVE_AFTER_MS = 350;
 
-type Grab = "line" | "vline" | "start" | "end" | "body";
+type Grab = "line" | "vline" | "start" | "end" | RectPart;
 
 interface Drag {
   id: string;
@@ -131,6 +135,17 @@ function makeView(series: ISeriesApi<"Candlestick">, drawing: Drawing, getAxis: 
       destroy: () => series.detachPrimitive(fib),
     };
   }
+  if (drawing.kind === "rectangle") {
+    const rectangle = new RectangleView(getAxis);
+    series.attachPrimitive(rectangle);
+    return {
+      apply: (next, selected, hovered) => {
+        if (next.kind === "rectangle") rectangle.set(next.data.start, next.data.end, next.style, selected, hovered, next.data.extendRight ?? false);
+      },
+      hit: (x, y, reach, selected, paneWidth) => rectangle.hit(x, y, reach, selected, paneWidth),
+      destroy: () => series.detachPrimitive(rectangle),
+    };
+  }
   const trend = new TrendLineView(getAxis, TWO_POINT_EXTENSION[drawing.kind]);
   series.attachPrimitive(trend);
   return {
@@ -141,8 +156,11 @@ function makeView(series: ISeriesApi<"Candlestick">, drawing: Drawing, getAxis: 
   };
 }
 
+/** Boxes you type into. A tick box, switch, slider or colour swatch is not one: the keyboard shortcuts still work after using them. */
+const TEXT_INPUT_TYPES = new Set(["text", "search", "number", "email", "url", "password", "tel"]);
 const isTyping = (target: EventTarget | null) =>
-  target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
+  target instanceof HTMLElement &&
+  (target.isContentEditable || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || (target instanceof HTMLInputElement && TEXT_INPUT_TYPES.has(target.type)));
 
 /**
  * The drawing layer of the chart: loads the user's drawings for the market, lets them place a horizontal line with a
@@ -210,7 +228,7 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
 
   // The trend line tool takes two clicks. After the first, the line follows the pointer as a preview.
   const pendingRef = useRef<Point | null>(null);
-  const previewRef = useRef<{ primitive: TrendLineView | FibView; show: (start: Point, end: Point, style: DrawingStyle) => void } | null>(null);
+  const previewRef = useRef<{ primitive: TrendLineView | FibView | RectangleView; show: (start: Point, end: Point, style: DrawingStyle) => void } | null>(null);
   const cancelPending = useCallback(() => {
     pendingRef.current = null;
     if (previewRef.current) {
@@ -224,10 +242,15 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
       if (!series) return;
       cancelPending();
       pendingRef.current = point;
-      const primitive = kind === "fib-retracement" ? new FibView(getAxis) : new TrendLineView(getAxis, TWO_POINT_EXTENSION[kind]);
+      const primitive =
+        kind === "fib-retracement" ? new FibView(getAxis) : kind === "rectangle" ? new RectangleView(getAxis) : new TrendLineView(getAxis, TWO_POINT_EXTENSION[kind]);
       series.attachPrimitive(primitive);
       const show = (start: Point, end: Point, style: DrawingStyle) =>
-        primitive instanceof FibView ? primitive.set(start, end, style, false, false, DEFAULT_FIB_LEVELS) : primitive.set(start, end, style, false);
+        primitive instanceof FibView
+          ? primitive.set(start, end, style, false, false, DEFAULT_FIB_LEVELS)
+          : primitive instanceof RectangleView
+            ? primitive.set(start, end, style, false)
+            : primitive.set(start, end, style, false);
       show(point, point, defaultStyleRef.current);
       previewRef.current = { primitive, show };
     },
@@ -366,14 +389,15 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
     [addEntry, dropEntry, record, history, syncHistory],
   );
 
-  /** Switches the Fibonacci levels of the selected retracement. One step in the undo history, saved at once. */
-  const setSelectedLevels = useCallback(
-    (levels: number[]) => {
+  /** Changes the selected drawing's data (its levels, its "extend right" switch). One step in the undo history, saved at once. */
+  const changeSelectedData = useCallback(
+    (change: (data: Drawing["data"], kind: DrawingKind) => Drawing["data"] | null) => {
       const entry = selectedIdRef.current ? entries.current.get(selectedIdRef.current) : undefined;
-      if (!entry || entry.drawing.kind !== "fib-retracement" || levels.length === 0) return;
+      if (!entry) return;
       const id = entry.drawing.id;
       const before = entry.drawing.data;
-      const after = { ...before, levels };
+      const after = change(before, entry.drawing.kind);
+      if (!after) return;
       setData(id, after);
       record({ type: "data", id, before, after });
       updateDrawing(id, { data: after }).catch(() => {
@@ -384,6 +408,18 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
       });
     },
     [setData, record, history, syncHistory],
+  );
+
+  /** Switches the Fibonacci levels of the selected retracement. */
+  const setSelectedLevels = useCallback(
+    (levels: number[]) => changeSelectedData((data, kind) => (kind === "fib-retracement" && levels.length > 0 ? { ...(data as object), levels } as Drawing["data"] : null)),
+    [changeSelectedData],
+  );
+
+  /** Makes the selected rectangle carry on to the right edge of the chart, or stop at its corner. */
+  const setSelectedExtendRight = useCallback(
+    (extendRight: boolean) => changeSelectedData((data, kind) => (kind === "rectangle" ? { ...(data as object), extendRight } as Drawing["data"] : null)),
+    [changeSelectedData],
   );
 
   const removeSelected = useCallback(() => {
@@ -460,7 +496,9 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
       clearTimeout(entry.timer);
       entry.timer = setTimeout(() => flushStyle(id), SAVE_AFTER_MS);
 
-      const next = { ...defaultStyleRef.current, ...changes };
+      // Only the border's look carries over to new drawings; a rectangle's fill stays its own.
+      const { color, width, line } = changes;
+      const next = { ...defaultStyleRef.current, ...(color !== undefined ? { color } : {}), ...(width !== undefined ? { width } : {}), ...(line !== undefined ? { line } : {}) };
       defaultStyleRef.current = next;
       setDefaultStyleState(next);
       clearTimeout(defaultTimer.current);
@@ -564,7 +602,7 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
     const inPane = (x: number, y: number) =>
       x >= 0 && y >= 0 && x <= container.clientWidth - chart.priceScale("right").width() && y <= container.clientHeight - chart.timeScale().height();
     const paneBottom = () => container.clientHeight - chart.timeScale().height();
-    const setCursor = (cursor: "crosshair" | "ns-resize" | "ew-resize" | "move" | "pointer" | null) => {
+    const setCursor = (cursor: "crosshair" | "ns-resize" | "ew-resize" | "nwse-resize" | "nesw-resize" | "move" | "pointer" | null) => {
       if (cursor) container.dataset.cursor = cursor;
       else delete container.dataset.cursor;
     };
@@ -594,6 +632,11 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
           if (lineX !== null) consider(drawing.id, "vline", Math.abs(lineX - x), reach);
           continue;
         }
+        if (drawing.kind === "rectangle") {
+          const found = view.hit?.(x, y, reach, drawing.id === selectedIdRef.current, container.clientWidth - chart.priceScale("right").width());
+          if (found) consider(drawing.id, found.part, found.distance, reach + 1e4, found.bonus);
+          continue;
+        }
         const ends = endsOf(drawing);
         if (!ends) continue;
         // Its two points can be grabbed straight away, selected or not: that is how a line is redirected.
@@ -605,7 +648,28 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
       }
       return best ? { id: (best as { id: string }).id, part: (best as { part: Grab }).part } : null;
     };
-    const cursorFor = (part: Grab) => (part === "line" ? "ns-resize" : part === "vline" ? "ew-resize" : part === "body" ? "move" : "pointer");
+    const cursorFor = (part: Grab) => {
+      switch (part) {
+        case "line":
+        case "n":
+        case "s":
+          return "ns-resize";
+        case "vline":
+        case "e":
+        case "w":
+          return "ew-resize";
+        case "nw":
+        case "se":
+          return "nwse-resize";
+        case "ne":
+        case "sw":
+          return "nesw-resize";
+        case "body":
+          return "move";
+        default:
+          return "pointer";
+      }
+    };
     const toolCursor = () => (toolRef.current === "cursor" ? null : "crosshair");
 
     const onDown = (event: PointerEvent) => {
@@ -651,7 +715,9 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
         place(
           twoPointTool === "fib-retracement"
             ? { ...base, kind: twoPointTool, data: { start: first, end: point, levels: [...DEFAULT_FIB_LEVELS] } }
-            : { ...base, kind: twoPointTool, data: { start: first, end: point } },
+            : twoPointTool === "rectangle"
+              ? { ...base, kind: twoPointTool, style: { ...base.style, fill: base.style.color, fillOpacity: DEFAULT_FILL_OPACITY }, data: { start: first, end: point } }
+              : { ...base, kind: twoPointTool, data: { start: first, end: point } },
         );
         if (!stayRef.current) setTool("cursor");
         return;
@@ -711,6 +777,20 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
       } else if (drag.part === "vline") {
         const time = xToTime(chart, getAxis(), drag.startLineX + (x - drag.startX));
         if (time !== null) data = { time };
+      } else if (drag.startEnds && entry.drawing.kind === "rectangle" && isRectPart(drag.part) && drag.part !== "body") {
+        // Resizing: the sides being dragged follow the pointer, the others stay where they were.
+        const first = drag.startEnds;
+        let left = Math.min(first.start.x, first.end.x);
+        let right = Math.max(first.start.x, first.end.x);
+        let top = Math.min(first.start.y, first.end.y);
+        let bottom = Math.max(first.start.y, first.end.y);
+        if (drag.part.includes("w")) left = x;
+        if (drag.part.includes("e")) right = x;
+        if (drag.part.includes("n")) top = clampedY;
+        if (drag.part.includes("s")) bottom = clampedY;
+        const a = screenToPoint(chart, series, getAxis(), Math.min(left, right), Math.min(top, bottom));
+        const b = screenToPoint(chart, series, getAxis(), Math.max(left, right), Math.max(top, bottom));
+        if (a && b) data = { ...entry.drawing.data, start: a, end: b };
       } else if (drag.startEnds && isTwoPoint(entry.drawing)) {
         const current = entry.drawing.data;
         if (drag.part === "start" || drag.part === "end") {
@@ -894,6 +974,7 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
     select,
     removeSelected,
     setSelectedLevels,
+    setSelectedExtendRight,
     undo,
     redo,
     canUndo,

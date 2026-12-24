@@ -5,6 +5,9 @@ export const styleSchema = z.object({
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a colour like #f5c542'),
   width: z.number().int().min(1).max(4),
   line: z.enum(['solid', 'dashed', 'dotted']),
+  /** For shapes with an inside (rectangles): the fill colour and how opaque it is. Lines ignore both. */
+  fill: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a colour like #f5c542').optional(),
+  fillOpacity: z.number().min(0).max(1).optional(),
 });
 export type DrawingStyle = z.infer<typeof styleSchema>;
 
@@ -42,6 +45,8 @@ export const DATA_SCHEMAS = {
       .max(FIB_LEVELS.length)
       .refine((levels) => new Set(levels).size === levels.length, { message: 'Levels must not repeat' }),
   }),
+  /** A box between two opposite corners. */
+  rectangle: z.object({ start: pointSchema, end: pointSchema, /** Carry on to the right edge of the chart. */ extendRight: z.boolean().optional() }),
   /** A vertical line at one moment. */
   'vertical-line': z.object({ time: pointSchema.shape.time }),
 } as const;

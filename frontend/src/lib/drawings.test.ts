@@ -134,3 +134,29 @@ describe("fibonacci retracement", () => {
     expect(parsed.success && "levels" in (parsed.data.data ?? {})).toBe(true);
   });
 });
+
+describe("rectangles", () => {
+  const start = { time: 1_700_000_000, price: 2000 };
+  const end = { time: 1_700_864_000, price: 2100 };
+  const make = (data: unknown, style: object = DEFAULT_STYLE) => ({ id, symbol: "XAUUSD", kind: "rectangle", data, style });
+
+  it("take two corners, and may carry on to the right", () => {
+    expect(createDrawingSchema.safeParse(make({ start, end })).success).toBe(true);
+    expect(createDrawingSchema.safeParse(make({ start, end, extendRight: true })).success).toBe(true);
+    expect(createDrawingSchema.safeParse(make({ start })).success).toBe(false);
+    expect(createDrawingSchema.safeParse(make({ start, end, extendRight: "yes" })).success).toBe(false);
+  });
+
+  it("have a fill colour and an opacity between 0 and 1", () => {
+    expect(createDrawingSchema.safeParse(make({ start, end }, { ...DEFAULT_STYLE, fill: "#4a90ff", fillOpacity: 0.25 })).success).toBe(true);
+    for (const bad of [{ fill: "blue" }, { fill: "#fff" }, { fillOpacity: 1.5 }, { fillOpacity: -0.1 }, { fillOpacity: "0.5" }]) {
+      expect(createDrawingSchema.safeParse(make({ start, end }, { ...DEFAULT_STYLE, ...bad })).success).toBe(false);
+    }
+  });
+
+  it("can have their fill changed on its own, and keep extendRight when moved", () => {
+    expect(updateDrawingSchema.safeParse({ style: { fillOpacity: 0.4 } }).success).toBe(true);
+    const parsed = updateDrawingSchema.safeParse({ data: { start, end, extendRight: true } });
+    expect(parsed.success && (parsed.data.data as { extendRight?: boolean }).extendRight).toBe(true);
+  });
+});

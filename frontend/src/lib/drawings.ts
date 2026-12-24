@@ -18,6 +18,9 @@ export const drawingStyleSchema = z.object({
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   width: z.number().int().min(1).max(4),
   line: z.enum(LINE_STYLES),
+  /** For shapes with an inside (rectangles): the fill colour and how opaque it is. Lines ignore both. */
+  fill: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+  fillOpacity: z.number().min(0).max(1).optional(),
 });
 export type DrawingStyle = z.infer<typeof drawingStyleSchema>;
 
@@ -46,6 +49,11 @@ export const fibDataSchema = z.object({
 /** The price of a level: 0 is at the end point and 1 at the start point (the move you are measuring retraces from 0 towards 1). */
 export const fibPrice = (start: Point, end: Point, level: number) => end.price + (start.price - end.price) * level;
 
+/** A box between two opposite corners; `extendRight` carries it on to the right edge of the chart. */
+export const rectangleDataSchema = z.object({ start: pointSchema, end: pointSchema, extendRight: z.boolean().optional() });
+/** How opaque a new rectangle's fill is. */
+export const DEFAULT_FILL_OPACITY = 0.15;
+
 export const verticalLineDataSchema = z.object({ time: pointSchema.shape.time });
 
 const SYMBOL = /^[A-Za-z0-9]{3,20}$/;
@@ -62,6 +70,7 @@ const variants = (symbol: z.ZodString) =>
     variant("extended-line", trendLineDataSchema, symbol),
     variant("ray", trendLineDataSchema, symbol),
     variant("fib-retracement", fibDataSchema, symbol),
+    variant("rectangle", rectangleDataSchema, symbol),
     variant("vertical-line", verticalLineDataSchema, symbol),
   ] as const;
 
@@ -72,7 +81,7 @@ export type HorizontalLine = Extract<Drawing, { kind: "horizontal-line" }>;
 export type VerticalLine = Extract<Drawing, { kind: "vertical-line" }>;
 
 /** The drawings made of two points, and how far each continues past them. */
-export const TWO_POINT_EXTENSION = { "trend-line": "none", "extended-line": "both", ray: "end", "fib-retracement": "none" } as const;
+export const TWO_POINT_EXTENSION = { "trend-line": "none", "extended-line": "both", ray: "end", "fib-retracement": "none", rectangle: "none" } as const;
 export type TwoPointKind = keyof typeof TWO_POINT_EXTENSION;
 export type Extension = (typeof TWO_POINT_EXTENSION)[TwoPointKind];
 export type TwoPointDrawing = Extract<Drawing, { kind: TwoPointKind }>;
@@ -84,7 +93,7 @@ export const drawingListSchema = z.object({ drawings: z.array(drawingSchema) });
 /** What the page may ask the app's server to create or change. The backend validates it again. */
 export const createDrawingSchema = z.discriminatedUnion("kind", variants(z.string().regex(SYMBOL)));
 export const updateDrawingSchema = z
-  .object({ data: z.union([fibDataSchema, trendLineDataSchema, horizontalLineDataSchema, verticalLineDataSchema]).optional(), style: drawingStyleSchema.partial().optional() })
+  .object({ data: z.union([fibDataSchema, rectangleDataSchema, trendLineDataSchema, horizontalLineDataSchema, verticalLineDataSchema]).optional(), style: drawingStyleSchema.partial().optional() })
   .refine((value) => value.data !== undefined || (value.style !== undefined && Object.keys(value.style).length > 0));
 
 /** Bring back deleted drawings (undo): the same ids and looks, one market at a time. */

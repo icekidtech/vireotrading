@@ -1,6 +1,6 @@
 "use client";
 
-import { DRAWING_COLORS, FIB_LEVELS, LINE_STYLES, LINE_WIDTHS, type Drawing, type DrawingStyle } from "@/lib/drawings";
+import { DEFAULT_FILL_OPACITY, DRAWING_COLORS, FIB_LEVELS, LINE_STYLES, LINE_WIDTHS, type Drawing, type DrawingStyle } from "@/lib/drawings";
 import { useEffect, useRef, useState } from "react";
 import { FIB_COLORS } from "./fib";
 import { formatMoment } from "./trend-line";
@@ -66,6 +66,15 @@ const TOOLS: { id: Tool; label: string; icon: React.ReactNode }[] = [
       <>
         <path d="M3 5h18M3 10h18M3 15h18M3 20h18" />
         <path d="M5 19L19 6" />
+      </>
+    ),
+  },
+  {
+    id: "rectangle",
+    label: "Rectangle",
+    icon: (
+      <>
+        <rect x="4" y="6" width="16" height="12" rx="1" />
       </>
     ),
   },
@@ -157,6 +166,7 @@ const KIND_NAMES: Record<Drawing["kind"], string> = {
   ray: "Ray",
   "vertical-line": "Vertical line",
   "fib-retracement": "Fib retracement",
+  rectangle: "Rectangle",
 };
 const kindName = (drawing: Drawing) => KIND_NAMES[drawing.kind];
 /** A short description of where a drawing is: its price, or from which price to which. */
@@ -170,7 +180,7 @@ const summary = (drawing: Drawing) =>
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** Quick swatches, a full colour picker (the system's, with eyedropper), and a box to type or paste a hex code. */
-function ColorField({ color, onChange, palette }: { color: string; onChange: (color: string) => void; palette: Palette }) {
+function ColorField({ color, onChange, palette, label = "Colour" }: { color: string; onChange: (color: string) => void; palette: Palette; label?: string }) {
   const [draft, setDraft] = useState<string | null>(null);
   // The browser says a colour is final (the picker was closed) with a plain "change" event, which React does not expose.
   const picker = useRef<HTMLInputElement>(null);
@@ -186,9 +196,9 @@ function ColorField({ color, onChange, palette }: { color: string; onChange: (co
   const custom = !(DRAWING_COLORS as readonly string[]).includes(current) && !palette.saved.includes(current);
   return (
     <div className={styles.colorField}>
-      <div className={styles.group} role="radiogroup" aria-label="Colour">
+      <div className={styles.group} role="radiogroup" aria-label={label}>
         {DRAWING_COLORS.map((swatch) => (
-          <button key={swatch} type="button" role="radio" aria-checked={current === swatch} aria-label={`Colour ${swatch}`} className={styles.swatch} onClick={() => onChange(swatch)}>
+          <button key={swatch} type="button" role="radio" aria-checked={current === swatch} aria-label={`${label} ${swatch}`} className={styles.swatch} onClick={() => onChange(swatch)}>
             <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
               <circle cx="9" cy="9" r="8" fill={swatch} />
             </svg>
@@ -196,9 +206,9 @@ function ColorField({ color, onChange, palette }: { color: string; onChange: (co
         ))}
       </div>
       {palette.saved.length > 0 ? (
-        <div className={styles.group} role="radiogroup" aria-label="Your saved colours">
+        <div className={styles.group} role="radiogroup" aria-label={`Your saved ${label.toLowerCase()}s`}>
           {palette.saved.map((swatch) => (
-            <button key={swatch} type="button" role="radio" aria-checked={current === swatch} aria-label={`Saved colour ${swatch}`} title={swatch} className={styles.swatch} onClick={() => onChange(swatch)}>
+            <button key={swatch} type="button" role="radio" aria-checked={current === swatch} aria-label={`Saved ${label.toLowerCase()} ${swatch}`} title={swatch} className={styles.swatch} onClick={() => onChange(swatch)}>
               <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
                 <circle cx="9" cy="9" r="8" fill={swatch} />
               </svg>
@@ -209,8 +219,8 @@ function ColorField({ color, onChange, palette }: { color: string; onChange: (co
           </button>
         </div>
       ) : null}
-      <label className={styles.picker} title="Pick any colour" data-custom={custom}>
-        <input ref={picker} type="color" value={HEX.test(color) ? color.toLowerCase() : "#f5c542"} aria-label="Pick any colour" onChange={(event) => onChange(event.target.value)} onBlur={(event) => palette.remember(event.target.value)} />
+      <label className={styles.picker} title={`Pick any ${label.toLowerCase()}`} data-custom={custom}>
+        <input ref={picker} type="color" value={HEX.test(color) ? color.toLowerCase() : "#f5c542"} aria-label={`Pick any ${label.toLowerCase()}`} onChange={(event) => onChange(event.target.value)} onBlur={(event) => palette.remember(event.target.value)} />
         <span style={custom ? { background: color } : undefined} aria-hidden="true" />
       </label>
       <input
@@ -219,7 +229,7 @@ function ColorField({ color, onChange, palette }: { color: string; onChange: (co
         value={draft ?? color}
         spellCheck={false}
         maxLength={7}
-        aria-label="Colour code"
+        aria-label={`${label} code`}
         onChange={(event) => {
           const value = event.target.value.trim();
           setDraft(value);
@@ -263,6 +273,38 @@ function StyleControls({ style, onChange, palette }: { style: DrawingStyle; onCh
         ))}
       </div>
     </>
+  );
+}
+
+/** A rectangle's inside: its colour and how opaque it is, and whether it carries on to the right edge of the chart. */
+function RectangleControls({
+  style,
+  extendRight,
+  palette,
+  onRestyle,
+  onExtendRight,
+}: {
+  style: DrawingStyle;
+  extendRight: boolean;
+  palette: Palette;
+  onRestyle: (changes: Partial<DrawingStyle>) => void;
+  onExtendRight: (extend: boolean) => void;
+}) {
+  const opacity = Math.round((style.fillOpacity ?? DEFAULT_FILL_OPACITY) * 100);
+  return (
+    <div className={styles.fillBox}>
+      <span className={styles.title}>Fill</span>
+      <ColorField color={style.fill ?? style.color} onChange={(next) => onRestyle({ fill: next })} palette={palette} label="Fill" />
+      <label className={styles.sliderRow}>
+        <span>Opacity</span>
+        <input type="range" min={0} max={100} step={5} value={opacity} aria-label="Fill opacity" onChange={(event) => onRestyle({ fillOpacity: Number(event.target.value) / 100 })} />
+        <span className={styles.value}>{opacity}%</span>
+      </label>
+      <label className={styles.switchRow}>
+        <span>Extend to the right</span>
+        <input type="checkbox" role="switch" checked={extendRight} onChange={() => onExtendRight(!extendRight)} aria-label="Extend to the right" />
+      </label>
+    </div>
   );
 }
 
@@ -311,6 +353,7 @@ function Properties({
   onRestyle,
   onChangeDefault,
   onChangeLevels,
+  onChangeExtendRight,
   onDelete,
 }: {
   selected: Drawing | null;
@@ -320,6 +363,7 @@ function Properties({
   onRestyle: (changes: Partial<DrawingStyle>) => void;
   onChangeDefault: (changes: Partial<DrawingStyle>) => void;
   onChangeLevels: (levels: number[]) => void;
+  onChangeExtendRight: (extend: boolean) => void;
   onDelete: () => void;
 }) {
   if (selected) {
@@ -337,6 +381,9 @@ function Properties({
         </div>
         <StyleControls style={selected.style} onChange={onRestyle} palette={palette} />
         {selected.kind === "fib-retracement" ? <FibLevels levels={selected.data.levels} onChange={onChangeLevels} /> : null}
+        {selected.kind === "rectangle" ? (
+          <RectangleControls style={selected.style} extendRight={selected.data.extendRight ?? false} palette={palette} onRestyle={onRestyle} onExtendRight={onChangeExtendRight} />
+        ) : null}
         <p className={styles.note}>New lines start with this look.</p>
       </section>
     );
@@ -364,6 +411,7 @@ export function SidePanel({
   onRestyle,
   onChangeDefault,
   onChangeLevels,
+  onChangeExtendRight,
   onDeleteSelected,
   onSelect,
   onDelete,
@@ -378,6 +426,7 @@ export function SidePanel({
   onRestyle: (changes: Partial<DrawingStyle>) => void;
   onChangeDefault: (changes: Partial<DrawingStyle>) => void;
   onChangeLevels: (levels: number[]) => void;
+  onChangeExtendRight: (extend: boolean) => void;
   onDeleteSelected: () => void;
   onSelect: (id: string) => void;
   onDelete: (ids: string[]) => void;
@@ -399,7 +448,7 @@ export function SidePanel({
   return (
     <aside className={styles.manager} aria-label="Side panel">
       <StayToggle stay={stay} onToggle={onToggleStay} />
-      <Properties selected={selected} defaultStyle={defaultStyle} tool={tool} palette={palette} onRestyle={onRestyle} onChangeDefault={onChangeDefault} onChangeLevels={onChangeLevels} onDelete={onDeleteSelected} />
+      <Properties selected={selected} defaultStyle={defaultStyle} tool={tool} palette={palette} onRestyle={onRestyle} onChangeDefault={onChangeDefault} onChangeLevels={onChangeLevels} onChangeExtendRight={onChangeExtendRight} onDelete={onDeleteSelected} />
 
       <div className={styles.managerHead}>
         <label className={styles.checkRow}>

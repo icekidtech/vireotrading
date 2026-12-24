@@ -169,6 +169,16 @@
   cursor: ew-resize !important;
 }
 
+.canvas[data-cursor="nwse-resize"],
+.canvas[data-cursor="nwse-resize"] * {
+  cursor: nwse-resize !important;
+}
+
+.canvas[data-cursor="nesw-resize"],
+.canvas[data-cursor="nesw-resize"] * {
+  cursor: nesw-resize !important;
+}
+
 .canvas[data-cursor="move"],
 .canvas[data-cursor="move"] * {
   cursor: move !important;

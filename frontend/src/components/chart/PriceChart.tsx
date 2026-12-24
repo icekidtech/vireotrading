@@ -83,6 +83,8 @@ function toolHint(tool: Tool, stay: boolean): string | null {
       return "Click where the ray starts, then click a point it passes through." + end;
     case "extended-line":
       return "Click two points; the line continues past both." + end;
+    case "rectangle":
+      return "Click one corner, then the opposite corner." + end;
     case "fib-retracement":
       return "Click the start of the move, then its end: the levels are drawn between." + end;
     case "trend-line":
@@ -448,6 +450,7 @@ export function PriceChart({ symbols, defaultStyle, savedColors }: { symbols: Ma
             onRestyle={drawing.restyle}
             onChangeDefault={drawing.changeDefault}
             onChangeLevels={drawing.setSelectedLevels}
+            onChangeExtendRight={drawing.setSelectedExtendRight}
             onDeleteSelected={drawing.removeSelected}
             onSelect={drawing.select}
             onDelete={drawing.removeMany}

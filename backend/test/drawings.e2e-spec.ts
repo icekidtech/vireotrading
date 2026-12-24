@@ -349,4 +349,33 @@ describe('drawings (e2e)', () => {
       await send({ symbol: 'XAUUSD', kind: 'fib-retracement', data: two, style }).expect(400); // no levels
     });
   });
+
+  describe('rectangles', () => {
+    const two = { start: { time: 1_700_000_000, price: 2000 }, end: { time: 1_700_864_000, price: 2100 } };
+    const box = (extra: object = {}, look: object = {}) => ({ symbol: 'XAUUSD', kind: 'rectangle', data: { ...two, ...extra }, style: { ...style, ...look } });
+
+    it('saves corners, fill and extend-right, and changes the fill on its own', async () => {
+      const tia = await app.get(AuthService).register('tia@example.com', PASSWORD);
+      const token = { token: tia.accessToken };
+      const made = (await as(token).post('/drawings', box({ extendRight: true }, { fill: '#4a90ff', fillOpacity: 0.3 })).expect(201)).body;
+      expect(made.data.extendRight).toBe(true);
+      expect(made.style).toMatchObject({ fill: '#4a90ff', fillOpacity: 0.3, color: '#f5c542' });
+
+      const faded = await as(token).patch(`/drawings/${made.id}`, { style: { fillOpacity: 0.05 } }).expect(200);
+      expect(faded.body.style).toMatchObject({ fill: '#4a90ff', fillOpacity: 0.05, width: 2 }); // the rest of the look is kept
+      const resized = await as(token).patch(`/drawings/${made.id}`, { data: { ...two, end: { time: 1_701_000_000, price: 2200 } } }).expect(200);
+      expect(resized.body.data.end.price).toBe(2200);
+      expect(resized.body.data.extendRight).toBeUndefined(); // data is replaced as sent, so the switch has to be sent too
+    });
+
+    it('refuses a fill that is not a colour or an opacity outside 0 to 1, and a missing corner', async () => {
+      const una = await app.get(AuthService).register('una@example.com', PASSWORD);
+      const send = (body: object) => as({ token: una.accessToken }).post('/drawings', body);
+      await send(box({}, { fill: 'blue' })).expect(400);
+      await send(box({}, { fillOpacity: 2 })).expect(400);
+      await send(box({}, { fillOpacity: -1 })).expect(400);
+      await send({ symbol: 'XAUUSD', kind: 'rectangle', data: { start: two.start }, style }).expect(400);
+      await send(box({ extendRight: 'yes' })).expect(400);
+    });
+  });
 });
