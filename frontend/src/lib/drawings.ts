@@ -31,28 +31,44 @@ export const horizontalLineDataSchema = z.object({ price: z.number().positive().
 export const pointSchema = z.object({ time: z.number().int().min(0).max(4_102_444_800), price: z.number().positive().max(1e9) });
 export type Point = z.infer<typeof pointSchema>;
 export const trendLineDataSchema = z.object({ start: pointSchema, end: pointSchema });
+export const verticalLineDataSchema = z.object({ time: pointSchema.shape.time });
 
 const SYMBOL = /^[A-Za-z0-9]{3,20}$/;
 const common = { id: z.uuid(), style: drawingStyleSchema };
 
-export const drawingSchema = z.discriminatedUnion("kind", [
-  z.object({ ...common, symbol: z.string(), kind: z.literal("horizontal-line"), data: horizontalLineDataSchema }),
-  z.object({ ...common, symbol: z.string(), kind: z.literal("trend-line"), data: trendLineDataSchema }),
-]);
+/** One kind of drawing: what it is called, and the shape of its data. */
+function variant<K extends string, D extends z.ZodType>(kind: K, data: D, symbol: z.ZodString) {
+  return z.object({ ...common, symbol, kind: z.literal(kind), data });
+}
+const variants = (symbol: z.ZodString) =>
+  [
+    variant("horizontal-line", horizontalLineDataSchema, symbol),
+    variant("trend-line", trendLineDataSchema, symbol),
+    variant("extended-line", trendLineDataSchema, symbol),
+    variant("ray", trendLineDataSchema, symbol),
+    variant("vertical-line", verticalLineDataSchema, symbol),
+  ] as const;
+
+export const drawingSchema = z.discriminatedUnion("kind", variants(z.string()));
 export type Drawing = z.infer<typeof drawingSchema>;
-export type HorizontalLine = Extract<Drawing, { kind: "horizontal-line" }>;
-export type TrendLine = Extract<Drawing, { kind: "trend-line" }>;
 export type DrawingKind = Drawing["kind"];
+export type HorizontalLine = Extract<Drawing, { kind: "horizontal-line" }>;
+export type VerticalLine = Extract<Drawing, { kind: "vertical-line" }>;
+
+/** The drawings made of two points, and how far each continues past them. */
+export const TWO_POINT_EXTENSION = { "trend-line": "none", "extended-line": "both", ray: "end" } as const;
+export type TwoPointKind = keyof typeof TWO_POINT_EXTENSION;
+export type Extension = (typeof TWO_POINT_EXTENSION)[TwoPointKind];
+export type TwoPointDrawing = Extract<Drawing, { kind: TwoPointKind }>;
+export const isTwoPoint = (drawing: Drawing): drawing is TwoPointDrawing => drawing.kind in TWO_POINT_EXTENSION;
+export const isTwoPointKind = (kind: string): kind is TwoPointKind => kind in TWO_POINT_EXTENSION;
 
 export const drawingListSchema = z.object({ drawings: z.array(drawingSchema) });
 
 /** What the page may ask the app's server to create or change. The backend validates it again. */
-export const createDrawingSchema = z.discriminatedUnion("kind", [
-  z.object({ ...common, symbol: z.string().regex(SYMBOL), kind: z.literal("horizontal-line"), data: horizontalLineDataSchema }),
-  z.object({ ...common, symbol: z.string().regex(SYMBOL), kind: z.literal("trend-line"), data: trendLineDataSchema }),
-]);
+export const createDrawingSchema = z.discriminatedUnion("kind", variants(z.string().regex(SYMBOL)));
 export const updateDrawingSchema = z
-  .object({ data: z.union([horizontalLineDataSchema, trendLineDataSchema]).optional(), style: drawingStyleSchema.partial().optional() })
+  .object({ data: z.union([horizontalLineDataSchema, trendLineDataSchema, verticalLineDataSchema]).optional(), style: drawingStyleSchema.partial().optional() })
   .refine((value) => value.data !== undefined || (value.style !== undefined && Object.keys(value.style).length > 0));
 
 /** Bring back deleted drawings (undo): the same ids and looks, one market at a time. */
@@ -76,11 +92,16 @@ export function readableTextOn(hex: string): "#0b1114" | "#ffffff" {
   return 0.2126 * r! + 0.7152 * g! + 0.0722 * b! > 0.4 ? "#0b1114" : "#ffffff";
 }
 
-/** Shortest distance, in pixels, from a point to the segment between two others. */
-export function distanceToSegment(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+/**
+ * Shortest distance, in pixels, from a point to a line through two others: just the segment between them, or the line
+ * continuing past the second point (a ray), or past both.
+ */
+export function distanceToLine(px: number, py: number, ax: number, ay: number, bx: number, by: number, extension: Extension = "none"): number {
   const dx = bx - ax;
   const dy = by - ay;
   const lengthSquared = dx * dx + dy * dy;
-  const t = lengthSquared === 0 ? 0 : Math.min(1, Math.max(0, ((px - ax) * dx + (py - ay) * dy) / lengthSquared));
+  let t = lengthSquared === 0 ? 0 : ((px - ax) * dx + (py - ay) * dy) / lengthSquared;
+  if (extension === "none") t = Math.min(1, Math.max(0, t));
+  else if (extension === "end") t = Math.max(0, t);
   return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 }

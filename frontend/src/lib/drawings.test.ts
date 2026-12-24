@@ -81,3 +81,24 @@ describe("trend lines", () => {
     expect(updateDrawingSchema.safeParse({ data: trend.data }).success).toBe(true);
   });
 });
+
+describe("the other lines", () => {
+  const point = (time: number, price: number) => ({ time, price });
+  const two = { start: point(1_700_000_000, 2000), end: point(1_700_864_000, 2100) };
+  const make = (kind: string, data: unknown) => ({ id, symbol: "XAUUSD", kind, data, style: DEFAULT_STYLE });
+
+  it("rays and extended lines take two points, like trend lines", () => {
+    for (const kind of ["ray", "extended-line", "trend-line"]) {
+      expect(createDrawingSchema.safeParse(make(kind, two)).success).toBe(true);
+      expect(createDrawingSchema.safeParse(make(kind, { start: two.start })).success).toBe(false);
+    }
+  });
+
+  it("vertical lines take one moment", () => {
+    expect(createDrawingSchema.safeParse(make("vertical-line", { time: 1_700_000_000 })).success).toBe(true);
+    for (const bad of [{ time: -1 }, { time: 1.5 }, { price: 5 }, two, {}]) {
+      expect(createDrawingSchema.safeParse(make("vertical-line", bad)).success).toBe(false);
+    }
+    expect(updateDrawingSchema.safeParse({ data: { time: 1_700_000_000 } }).success).toBe(true);
+  });
+});

@@ -164,6 +164,11 @@
   cursor: crosshair !important;
 }
 
+.canvas[data-cursor="ew-resize"],
+.canvas[data-cursor="ew-resize"] * {
+  cursor: ew-resize !important;
+}
+
 .canvas[data-cursor="move"],
 .canvas[data-cursor="move"] * {
   cursor: move !important;

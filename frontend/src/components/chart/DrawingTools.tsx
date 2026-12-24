@@ -2,6 +2,7 @@
 
 import { DRAWING_COLORS, LINE_STYLES, LINE_WIDTHS, type Drawing, type DrawingStyle } from "@/lib/drawings";
 import { useEffect, useRef, useState } from "react";
+import { formatMoment } from "./trend-line";
 import type { Tool } from "./useDrawings";
 import styles from "./DrawingTools.module.css";
 
@@ -31,6 +32,39 @@ const TOOLS: { id: Tool; label: string; icon: React.ReactNode }[] = [
         <path d="M5.5 18.5l13-13" />
         <circle cx="5" cy="19" r="2" />
         <circle cx="19" cy="5" r="2" />
+      </>
+    ),
+  },
+  {
+    id: "ray",
+    label: "Ray",
+    icon: (
+      <>
+        <circle cx="5" cy="19" r="2" />
+        <path d="M6.5 17.5L13 11" />
+        <path d="M13 11l7-7M16 4h4v4" />
+      </>
+    ),
+  },
+  {
+    id: "extended-line",
+    label: "Extended line",
+    icon: (
+      <>
+        <path d="M3 21l5-5M16 8l5-5" />
+        <circle cx="9.5" cy="14.5" r="1.8" />
+        <circle cx="14.5" cy="9.5" r="1.8" />
+        <path d="M11 13l2-2" />
+      </>
+    ),
+  },
+  {
+    id: "vertical-line",
+    label: "Vertical line",
+    icon: (
+      <>
+        <path d="M12 3v18" />
+        <circle cx="12" cy="12" r="2" />
       </>
     ),
   },
@@ -105,11 +139,21 @@ export interface Palette {
   clear: () => void;
 }
 
-const KIND_NAMES: Record<Drawing["kind"], string> = { "horizontal-line": "Horizontal line", "trend-line": "Trend line" };
+const KIND_NAMES: Record<Drawing["kind"], string> = {
+  "horizontal-line": "Horizontal line",
+  "trend-line": "Trend line",
+  "extended-line": "Extended line",
+  ray: "Ray",
+  "vertical-line": "Vertical line",
+};
 const kindName = (drawing: Drawing) => KIND_NAMES[drawing.kind];
 /** A short description of where a drawing is: its price, or from which price to which. */
 const summary = (drawing: Drawing) =>
-  drawing.kind === "horizontal-line" ? price.format(drawing.data.price) : `${price.format(drawing.data.start.price)} → ${price.format(drawing.data.end.price)}`;
+  drawing.kind === "horizontal-line"
+    ? price.format(drawing.data.price)
+    : drawing.kind === "vertical-line"
+      ? formatMoment(drawing.data.time)
+      : `${price.format(drawing.data.start.price)} → ${price.format(drawing.data.end.price)}`;
 
 const HEX = /^#[0-9a-f]{6}$/i;
 

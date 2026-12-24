@@ -3,7 +3,7 @@
 import type { IChartApi, IPriceLine, ISeriesApi, LineStyle } from "lightweight-charts";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { saveDrawingColorsAction, saveDrawingDefaultsAction } from "@/app/(app)/chart/actions";
-import { TrendLineView, HANDLE_GRAB_PX, pointToScreen, screenToPoint, type Screen } from "./trend-line";
+import { TrendLineView, VerticalLineView, HANDLE_GRAB_PX, pointToScreen, screenToPoint, timeToX, xToTime, type Screen } from "./trend-line";
 import type { TimeAxis } from "@/lib/chart-time";
 import { History, type Action } from "@/lib/history";
 import { createDrawing, deleteDrawing, deleteDrawings, listDrawings, restoreDrawings, updateDrawing, DrawingsError } from "@/lib/drawings-client";
@@ -12,7 +12,12 @@ import {
   LINE_STYLE_CODE,
   MAX_SAVED_COLORS,
   MAX_DRAWINGS_PER_SYMBOL,
-  distanceToSegment,
+  distanceToLine,
+  isTwoPoint,
+  isTwoPointKind,
+  TWO_POINT_EXTENSION,
+  type DrawingKind,
+  type TwoPointKind,
   readableTextOn,
   roundPrice,
   type Drawing,
@@ -21,7 +26,7 @@ import {
   type Point,
 } from "@/lib/drawings";
 
-export type Tool = "cursor" | "horizontal-line" | "trend-line";
+export type Tool = "cursor" | DrawingKind;
 
 /** How close, in pixels, a pointer must be to a line to grab it. Fingers need more room than a mouse. */
 const GRAB_MOUSE_PX = 6;
@@ -48,7 +53,7 @@ interface Entry {
 /** Style changes are sent once the person pauses, so dragging through colours sends one save, not hundreds. */
 const SAVE_AFTER_MS = 350;
 
-type Grab = "line" | "start" | "end" | "body";
+type Grab = "line" | "vline" | "start" | "end" | "body";
 
 interface Drag {
   id: string;
@@ -56,6 +61,7 @@ interface Drag {
   startX: number;
   startY: number;
   startLineY: number;
+  startLineX: number;
   /** Where the trend line's ends were on screen when it was grabbed. */
   startEnds: { start: Screen; end: Screen } | null;
   startData: Drawing["data"];
@@ -100,11 +106,21 @@ function makeView(series: ISeriesApi<"Candlestick">, drawing: Drawing, getAxis: 
       destroy: () => series.removePriceLine(line),
     };
   }
-  const trend = new TrendLineView(getAxis);
+  if (drawing.kind === "vertical-line") {
+    const vertical = new VerticalLineView(getAxis);
+    series.attachPrimitive(vertical);
+    return {
+      apply: (next, selected) => {
+        if (next.kind === "vertical-line") vertical.set(next.data.time, next.style, selected);
+      },
+      destroy: () => series.detachPrimitive(vertical),
+    };
+  }
+  const trend = new TrendLineView(getAxis, TWO_POINT_EXTENSION[drawing.kind]);
   series.attachPrimitive(trend);
   return {
     apply: (next, selected) => {
-      if (next.kind === "trend-line") trend.set(next.data.start, next.data.end, next.style, selected);
+      if (isTwoPoint(next)) trend.set(next.data.start, next.data.end, next.style, selected);
     },
     destroy: () => series.detachPrimitive(trend),
   };
@@ -177,12 +193,12 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
     }
   }, [seriesRef]);
   const startPending = useCallback(
-    (point: Point) => {
+    (point: Point, kind: TwoPointKind) => {
       const series = seriesRef.current;
       if (!series) return;
       cancelPending();
       pendingRef.current = point;
-      const preview = new TrendLineView(getAxis);
+      const preview = new TrendLineView(getAxis, TWO_POINT_EXTENSION[kind]);
       series.attachPrimitive(preview);
       preview.set(point, point, defaultStyleRef.current, false);
       previewRef.current = preview;
@@ -499,12 +515,12 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
     const inPane = (x: number, y: number) =>
       x >= 0 && y >= 0 && x <= container.clientWidth - chart.priceScale("right").width() && y <= container.clientHeight - chart.timeScale().height();
     const paneBottom = () => container.clientHeight - chart.timeScale().height();
-    const setCursor = (cursor: "crosshair" | "ns-resize" | "move" | "pointer" | null) => {
+    const setCursor = (cursor: "crosshair" | "ns-resize" | "ew-resize" | "move" | "pointer" | null) => {
       if (cursor) container.dataset.cursor = cursor;
       else delete container.dataset.cursor;
     };
     const endsOf = (drawing: Drawing) => {
-      if (drawing.kind !== "trend-line") return null;
+      if (!isTwoPoint(drawing)) return null;
       const start = pointToScreen(chart, series, getAxis(), drawing.data.start);
       const end = pointToScreen(chart, series, getAxis(), drawing.data.end);
       return start && end ? { start, end } : null;
@@ -524,6 +540,11 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
           if (lineY !== null) consider(drawing.id, "line", Math.abs(lineY - y), reach);
           continue;
         }
+        if (drawing.kind === "vertical-line") {
+          const lineX = timeToX(chart, getAxis(), drawing.data.time);
+          if (lineX !== null) consider(drawing.id, "vline", Math.abs(lineX - x), reach);
+          continue;
+        }
         const ends = endsOf(drawing);
         if (!ends) continue;
         if (drawing.id === selectedIdRef.current) {
@@ -531,11 +552,11 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
           consider(drawing.id, "start", Math.hypot(x - ends.start.x, y - ends.start.y), handle, 1000);
           consider(drawing.id, "end", Math.hypot(x - ends.end.x, y - ends.end.y), handle, 1000);
         }
-        consider(drawing.id, "body", distanceToSegment(x, y, ends.start.x, ends.start.y, ends.end.x, ends.end.y), reach);
+        consider(drawing.id, "body", distanceToLine(x, y, ends.start.x, ends.start.y, ends.end.x, ends.end.y, TWO_POINT_EXTENSION[drawing.kind]), reach);
       }
       return best ? { id: (best as { id: string }).id, part: (best as { part: Grab }).part } : null;
     };
-    const cursorFor = (part: Grab) => (part === "line" ? "ns-resize" : part === "body" ? "move" : "pointer");
+    const cursorFor = (part: Grab) => (part === "line" ? "ns-resize" : part === "vline" ? "ew-resize" : part === "body" ? "move" : "pointer");
     const toolCursor = () => (toolRef.current === "cursor" ? null : "crosshair");
 
     const onDown = (event: PointerEvent) => {
@@ -553,20 +574,31 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
         return;
       }
 
-      if (toolRef.current === "trend-line") {
+      if (toolRef.current === "vertical-line") {
+        const time = xToTime(chart, getAxis(), x);
+        if (time === null) return;
+        event.preventDefault();
+        event.stopPropagation();
+        place({ id: crypto.randomUUID(), symbol: symbolRef.current, kind: "vertical-line", data: { time }, style: defaultStyleRef.current });
+        if (!stayRef.current) setTool("cursor");
+        return;
+      }
+
+      const twoPointTool = toolRef.current;
+      if (isTwoPointKind(twoPointTool)) {
         const point = screenToPoint(chart, series, getAxis(), x, y);
         if (!point) return;
         event.preventDefault();
         event.stopPropagation();
         const first = pendingRef.current;
         if (!first) {
-          startPending(point); // the first click: the start of the line follows the pointer from here
+          startPending(point, twoPointTool); // the first click: the start of the line follows the pointer from here
           return;
         }
         const from = pointToScreen(chart, series, getAxis(), first);
         if (from && Math.hypot(from.x - x, from.y - y) < 4) return; // a second click on the same spot isn't a line
         cancelPending();
-        place({ id: crypto.randomUUID(), symbol: symbolRef.current, kind: "trend-line", data: { start: first, end: point }, style: defaultStyleRef.current });
+        place({ id: crypto.randomUUID(), symbol: symbolRef.current, kind: twoPointTool, data: { start: first, end: point }, style: defaultStyleRef.current });
         if (!stayRef.current) setTool("cursor");
         return;
       }
@@ -587,6 +619,7 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
         startX: x,
         startY: y,
         startLineY: entry.drawing.kind === "horizontal-line" ? (series.priceToCoordinate(entry.drawing.data.price) ?? y) : y,
+        startLineX: entry.drawing.kind === "vertical-line" ? (timeToX(chart, getAxis(), entry.drawing.data.time) ?? x) : x,
         startEnds: endsOf(entry.drawing),
         startData: entry.drawing.data,
         moved: false,
@@ -599,7 +632,7 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
     const onMove = (event: PointerEvent) => {
       const { x, y } = local(event);
       if (!drag) {
-        if (toolRef.current === "trend-line" && pendingRef.current) {
+        if (isTwoPointKind(toolRef.current) && pendingRef.current) {
           const point = screenToPoint(chart, series, getAxis(), x, y);
           if (point) previewRef.current?.set(pendingRef.current, point, defaultStyleRef.current, false);
         }
@@ -616,7 +649,10 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
       if (drag.part === "line") {
         const price = series.coordinateToPrice(Math.min(Math.max(drag.startLineY + (y - drag.startY), 0), paneBottom()));
         if (price !== null && price > 0) data = { price: roundPrice(price) };
-      } else if (drag.startEnds && entry.drawing.kind === "trend-line") {
+      } else if (drag.part === "vline") {
+        const time = xToTime(chart, getAxis(), drag.startLineX + (x - drag.startX));
+        if (time !== null) data = { time };
+      } else if (drag.startEnds && isTwoPoint(entry.drawing)) {
         const current = entry.drawing.data;
         if (drag.part === "start" || drag.part === "end") {
           const point = screenToPoint(chart, series, getAxis(), x, clampedY);

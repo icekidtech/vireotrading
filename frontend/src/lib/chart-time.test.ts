@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { distanceToSegment } from "./drawings";
+import { distanceToLine } from "./drawings";
 import { logicalToTime, timeToLogical, type TimeAxis } from "./chart-time";
 
 const day = 86_400;
@@ -45,11 +45,22 @@ describe("timeToLogical / logicalToTime", () => {
   });
 });
 
-describe("distanceToSegment", () => {
+describe("distanceToLine", () => {
   it("measures to the nearest point of the segment, and to its ends beyond it", () => {
-    expect(distanceToSegment(5, 3, 0, 0, 10, 0)).toBe(3);
-    expect(distanceToSegment(-3, 4, 0, 0, 10, 0)).toBe(5);
-    expect(distanceToSegment(13, 4, 0, 0, 10, 0)).toBe(5);
-    expect(distanceToSegment(2, 2, 1, 1, 1, 1)).toBeCloseTo(Math.SQRT2); // a segment that is a single point
+    expect(distanceToLine(5, 3, 0, 0, 10, 0)).toBe(3);
+    expect(distanceToLine(-3, 4, 0, 0, 10, 0)).toBe(5);
+    expect(distanceToLine(13, 4, 0, 0, 10, 0)).toBe(5);
+    expect(distanceToLine(2, 2, 1, 1, 1, 1)).toBeCloseTo(Math.SQRT2); // a segment that is a single point
+  });
+
+  it("follows a ray past its second point but not before its first", () => {
+    expect(distanceToLine(50, 2, 0, 0, 10, 0, "end")).toBe(2); // far beyond the end: still on the line
+    expect(distanceToLine(-3, 4, 0, 0, 10, 0, "end")).toBe(5); // before the start: measured to the start
+  });
+
+  it("follows an extended line in both directions", () => {
+    expect(distanceToLine(-50, 2, 0, 0, 10, 0, "both")).toBe(2);
+    expect(distanceToLine(50, 2, 0, 0, 10, 0, "both")).toBe(2);
+    expect(distanceToLine(5, 5, 0, 0, 10, 10, "both")).toBe(0); // on the diagonal
   });
 });

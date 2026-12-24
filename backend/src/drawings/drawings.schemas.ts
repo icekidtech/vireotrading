@@ -22,7 +22,14 @@ const pointSchema = z.object({ time: z.number().int().min(0).max(4_102_444_800),
 
 export const DATA_SCHEMAS = {
   'horizontal-line': z.object({ price: z.number().positive().max(1e9) }),
+  /** A segment between two points. */
   'trend-line': z.object({ start: pointSchema, end: pointSchema }),
+  /** A line through two points, continuing past both. */
+  'extended-line': z.object({ start: pointSchema, end: pointSchema }),
+  /** A line from the first point through the second, continuing past the second. */
+  ray: z.object({ start: pointSchema, end: pointSchema }),
+  /** A vertical line at one moment. */
+  'vertical-line': z.object({ time: pointSchema.shape.time }),
 } as const;
 export type DrawingKind = keyof typeof DATA_SCHEMAS;
 export const KINDS = Object.keys(DATA_SCHEMAS) as [DrawingKind, ...DrawingKind[]];

@@ -29,7 +29,7 @@ import {
 import { candleOptions, chartOptions, readChartColors } from "./chart-theme";
 import { SidePanel, ToolRail } from "./DrawingTools";
 import type { DrawingStyle } from "@/lib/drawings";
-import { useDrawings } from "./useDrawings";
+import { useDrawings, type Tool } from "./useDrawings";
 import styles from "./PriceChart.module.css";
 
 const LOAD_OLDER_WHEN_WITHIN = 30; // candles from the left edge
@@ -67,6 +67,25 @@ const toBar = (candle: Candle) => ({ time: candle.time as UTCTimestamp, open: ca
 function errorText(error: unknown): string {
   if (error instanceof LoadError && error.status === 429) return "Too many requests. Wait a moment and try again.";
   return "Market data isn't available right now. Try again in a moment.";
+}
+
+/** What to do next, shown over the chart while a drawing tool is picked. */
+function toolHint(tool: Tool, stay: boolean): string | null {
+  const end = stay ? " Esc to stop." : " Esc to cancel.";
+  switch (tool) {
+    case "cursor":
+      return null;
+    case "horizontal-line":
+      return stay ? "Click the chart to place lines. Esc to stop." : "Click the chart to place a line. Esc to cancel.";
+    case "vertical-line":
+      return (stay ? "Click the chart to place vertical lines." : "Click the chart to place a vertical line.") + end;
+    case "ray":
+      return "Click where the ray starts, then click a point it passes through." + end;
+    case "extended-line":
+      return "Click two points; the line continues past both." + end;
+    case "trend-line":
+      return "Click the start of the line, then click where it ends." + end;
+  }
 }
 
 export function PriceChart({ symbols, defaultStyle, savedColors }: { symbols: MarketSymbol[]; defaultStyle: DrawingStyle; savedColors: string[] }) {
@@ -171,6 +190,7 @@ export function PriceChart({ symbols, defaultStyle, savedColors }: { symbols: Ma
   // What a moment in time is turned into a position with: the candles on the chart, and how long one lasts.
   const getAxis = useCallback(() => ({ candles: candlesRef.current, barSeconds: PERIOD_SECONDS[currentRef.current.timeframe] }), []);
   const drawing = useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis, defaultStyle, savedColors });
+  const hint = toolHint(drawing.tool, drawing.stay);
 
   // ---- load the candles for the chosen symbol and timeframe ----
   useEffect(() => {
@@ -403,12 +423,7 @@ export function PriceChart({ symbols, defaultStyle, savedColors }: { symbols: Ma
         />
         <div className={styles.plot}>
           <div ref={containerRef} className={styles.canvas} />
-          {drawing.tool === "horizontal-line" ? (
-            <p className={styles.hint}>{drawing.stay ? "Click the chart to place lines. Esc to stop." : "Click the chart to place a line. Esc to cancel."}</p>
-          ) : null}
-          {drawing.tool === "trend-line" ? (
-            <p className={styles.hint}>{drawing.stay ? "Click the start, then the end of each trend line. Esc to stop." : "Click the start of the line, then click where it ends. Esc to cancel."}</p>
-          ) : null}
+          {hint ? <p className={styles.hint}>{hint}</p> : null}
           {status === "loading" ? <div className={styles.overlay}>Loading candles…</div> : null}
           {status === "error" ? (
             <div className={styles.overlay} role="alert">

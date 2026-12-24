@@ -300,4 +300,31 @@ describe('drawings (e2e)', () => {
       expect((await as({ token: ned.accessToken }).get('/drawings?symbol=XAUUSD')).body.drawings).toHaveLength(1); // Ned's line untouched
     });
   });
+
+  describe('rays, extended lines and vertical lines', () => {
+    const two = { start: { time: 1_700_000_000, price: 2000 }, end: { time: 1_700_864_000, price: 2100 } };
+
+    it('saves, lists and moves each kind with its own shape of data', async () => {
+      const pat = await app.get(AuthService).register('pat@example.com', PASSWORD);
+      const token = { token: pat.accessToken };
+      const ray = (await as(token).post('/drawings', { symbol: 'XAUUSD', kind: 'ray', data: two, style }).expect(201)).body;
+      const extended = (await as(token).post('/drawings', { symbol: 'XAUUSD', kind: 'extended-line', data: two, style }).expect(201)).body;
+      const vertical = (await as(token).post('/drawings', { symbol: 'XAUUSD', kind: 'vertical-line', data: { time: 1_700_000_000 }, style }).expect(201)).body;
+      expect([ray.kind, extended.kind, vertical.kind]).toEqual(['ray', 'extended-line', 'vertical-line']);
+
+      const moved = await as(token).patch(`/drawings/${vertical.id}`, { data: { time: 1_701_000_000 } }).expect(200);
+      expect(moved.body.data).toEqual({ time: 1_701_000_000 });
+      expect((await as(token).get('/drawings?symbol=XAUUSD')).body.drawings).toHaveLength(3);
+    });
+
+    it('refuses the wrong data for a kind', async () => {
+      const quin = await app.get(AuthService).register('quin@example.com', PASSWORD);
+      const send = (kind: string, data: object) => as({ token: quin.accessToken }).post('/drawings', { symbol: 'XAUUSD', kind, data, style });
+      await send('vertical-line', two).expect(400);
+      await send('vertical-line', { time: -5 }).expect(400);
+      await send('vertical-line', { price: 10 }).expect(400);
+      await send('ray', { time: 1_700_000_000 }).expect(400);
+      await send('extended-line', { start: two.start }).expect(400);
+    });
+  });
 });
