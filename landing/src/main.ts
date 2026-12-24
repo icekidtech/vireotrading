@@ -1,5 +1,3 @@
-import "./style.css";
-import { buildHeroChart } from "./chart";
 
 type Theme = "teal" | "navy";
 
@@ -34,15 +32,11 @@ for (const button of choices) {
   });
 }
 
-// ---- hero chart ----
-const chart = document.getElementById("hero-chart");
-if (chart instanceof SVGSVGElement) buildHeroChart(chart);
-
 // ---- reveal on scroll ----
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const items = Array.from(document.querySelectorAll<HTMLElement>(".reveal"));
 
-if (reduceMotion || !("IntersectionObserver" in window)) {
+if (!("IntersectionObserver" in window)) {
   for (const item of items) item.classList.add("in");
 } else {
   const observer = new IntersectionObserver(

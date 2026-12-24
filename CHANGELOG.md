@@ -66,5 +66,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how entries and commit messages are w
 
 - Sessions are stored in PostgreSQL, so the backend now starts in production mode (the auth package refuses to run without a persistent session store).
 
+### Changed
+- Landing page redesigned: a floating menu, a new top section showing real chart screenshots, feature cards, a list of which drawing tools are live, an AI marking section, Gold and Bitcoin cards, frequently asked questions, and a new closing banner and footer. Darker backgrounds in both themes, and lighter motion that respects the reduced-motion setting.
+
 ### Removed
 - Backend: the generated sample controller and service.

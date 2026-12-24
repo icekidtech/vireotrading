@@ -15,3 +15,5 @@
 /backend/*.log
 /.DS_Store
 
+# Original screenshots (they show account details); the cleaned copies are in landing/public/hero
+/landing/screenshots/
