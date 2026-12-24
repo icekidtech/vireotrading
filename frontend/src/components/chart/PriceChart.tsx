@@ -111,6 +111,8 @@ function toolHint(tool: Tool, stay: boolean): string | null {
 export function PriceChart({ symbols, defaultStyle, savedColors }: { symbols: MarketSymbol[]; defaultStyle: DrawingStyle; savedColors: string[] }) {
   const [symbol, setSymbol] = useState(symbols[0]?.id ?? "");
   const [managerOpen, setManagerOpen] = useState(true);
+  /** The chart fills the whole window: the most room for drawing. */
+  const [focus, setFocus] = useState(false);
   const [timeframe, setTimeframe] = useState<Timeframe>("1d");
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [message, setMessage] = useState("");
@@ -211,6 +213,21 @@ export function PriceChart({ symbols, defaultStyle, savedColors }: { symbols: Ma
   const getAxis = useCallback(() => ({ candles: candlesRef.current, barSeconds: PERIOD_SECONDS[currentRef.current.timeframe] }), []);
   const drawing = useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis, defaultStyle, savedColors });
   const hint = toolHint(drawing.tool, drawing.stay);
+
+  // Full view covers the page, so the page behind must not scroll; Esc leaves it once there is nothing else for Esc to cancel.
+  useEffect(() => {
+    if (!focus) return;
+    const scrolling = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && drawing.tool === "cursor" && !drawing.selected) setFocus(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = scrolling;
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [focus, drawing.tool, drawing.selected]);
 
   // ---- load the candles for the chosen symbol and timeframe ----
   useEffect(() => {
@@ -379,7 +396,7 @@ export function PriceChart({ symbols, defaultStyle, savedColors }: { symbols: Ma
   const up = summary ? summary.percent >= 0 : true;
 
   return (
-    <section className={styles.wrap} aria-label="Price chart" data-wide>
+    <section className={styles.wrap} aria-label="Price chart" data-wide data-focus={focus}>
       <div className={styles.toolbar}>
         <div className={styles.segment} role="radiogroup" aria-label="Market">
           {symbols.map((s) => (
@@ -388,12 +405,26 @@ export function PriceChart({ symbols, defaultStyle, savedColors }: { symbols: Ma
             </button>
           ))}
         </div>
-        <div className={styles.segment} role="radiogroup" aria-label="Timeframe">
-          {TIMEFRAMES.map((tf) => (
-            <button key={tf} type="button" role="radio" aria-checked={timeframe === tf} className={styles.option} onClick={() => setTimeframe(tf)}>
-              {tf}
-            </button>
-          ))}
+        <div className={styles.right}>
+          <div className={styles.segment} role="radiogroup" aria-label="Timeframe">
+            {TIMEFRAMES.map((tf) => (
+              <button key={tf} type="button" role="radio" aria-checked={timeframe === tf} className={styles.option} onClick={() => setTimeframe(tf)}>
+                {tf}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className={styles.focusButton}
+            aria-pressed={focus}
+            aria-label={focus ? "Leave full view" : "Full view"}
+            title={focus ? "Leave full view (Esc)" : "Full view: the chart fills the whole screen"}
+            onClick={() => setFocus((on) => !on)}
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              {focus ? <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /> : <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />}
+            </svg>
+          </button>
         </div>
       </div>
 

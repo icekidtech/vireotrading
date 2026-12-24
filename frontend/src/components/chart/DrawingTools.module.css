@@ -2,7 +2,11 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-height: 0;
   padding: 8px;
+  /* More tools than fit: the rail scrolls, so none of them is out of reach. */
+  overflow-y: auto;
+  scrollbar-width: thin;
   border-right: 1px solid var(--border);
   background: var(--surface);
 }
@@ -313,7 +317,15 @@
 /* ---- inside the side panel ---- */
 
 .manager {
+  min-height: 0;
   overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+@media (min-width: 1500px) {
+  .manager {
+    width: 292px;
+  }
 }
 
 .section {
@@ -387,7 +399,7 @@
 
 .manager .list {
   min-height: 80px;
-  max-height: 220px;
+  max-height: max(220px, 32vh);
   flex: none;
 }
 

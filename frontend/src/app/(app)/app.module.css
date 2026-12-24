@@ -165,6 +165,25 @@
   max-width: none;
 }
 
+@media (min-width: 1100px) {
+  /* On a large screen the page around the chart shrinks to give the chart the room. */
+  .content:has([data-wide]) {
+    padding: 14px 20px 18px;
+  }
+
+  .content:has([data-wide]) .pageTitle {
+    font-size: 20px;
+  }
+
+  .content:has([data-wide]) .pageIntro {
+    display: none;
+  }
+
+  .content:has([data-wide]) .sections {
+    margin-top: 10px;
+  }
+}
+
 /* ---- mobile: bottom navigation ---- */
 
 .bottomNav {
