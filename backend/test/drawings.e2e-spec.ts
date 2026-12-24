@@ -269,4 +269,35 @@ describe('drawings (e2e)', () => {
       expect(list.body.drawings).toHaveLength(2);
     });
   });
+
+  describe('restore (undo a delete)', () => {
+    it('puts deleted drawings back with their ids and looks, in one request, and a repeat changes nothing', async () => {
+      const lee = await app.get(AuthService).register('lee@example.com', PASSWORD);
+      const token = { token: lee.accessToken };
+      const made = await Promise.all([10, 20, 30].map(async (n) => (await as(token).post('/drawings', line(n, { id: crypto.randomUUID(), style: { ...style, color: '#4a90ff', width: 3 } })).expect(201)).body));
+      await as(token).post('/drawings/delete', { ids: made.map((d) => d.id) }).expect(200);
+      expect((await as(token).get('/drawings?symbol=XAUUSD')).body.drawings).toHaveLength(0);
+
+      const body = { drawings: made.map(({ id, symbol, kind, data, style: look }) => ({ id, symbol, kind, data, style: look })) };
+      const back = await as(token).post('/drawings/restore', body).expect(200);
+      expect(back.body.drawings.map((d: { id: string }) => d.id).sort((a: string, b: string) => a.localeCompare(b))).toEqual(made.map((d) => d.id).sort((a, b) => a.localeCompare(b)));
+      expect(back.body.drawings[0].style).toMatchObject({ color: '#4a90ff', width: 3 });
+      await as(token).post('/drawings/restore', body).expect(200); // sent twice
+      expect((await as(token).get('/drawings?symbol=XAUUSD')).body.drawings).toHaveLength(3);
+    });
+
+    it('refuses another person\'s id, mixed markets and too many, and counts as one change', async () => {
+      const mo = await app.get(AuthService).register('mo@example.com', PASSWORD);
+      const ned = await app.get(AuthService).register('ned@example.com', PASSWORD);
+      const theirs = (await as({ token: ned.accessToken }).post('/drawings', line(5, { id: crypto.randomUUID() })).expect(201)).body;
+      const item = (extra: object = {}) => ({ id: crypto.randomUUID(), symbol: 'XAUUSD', kind: 'horizontal-line', data: { price: 9 }, style, ...extra });
+      const post = (drawings: object[]) => as({ token: mo.accessToken }).post('/drawings/restore', { drawings });
+      await post([item({ id: theirs.id })]).expect(409);
+      await post([item(), item({ symbol: 'BTCUSD' })]).expect(400);
+      await post([]).expect(400);
+      await post(Array.from({ length: 201 }, () => item())).expect(400);
+      await post([{ ...item(), id: undefined }]).expect(400);
+      expect((await as({ token: ned.accessToken }).get('/drawings?symbol=XAUUSD')).body.drawings).toHaveLength(1); // Ned's line untouched
+    });
+  });
 });

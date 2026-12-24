@@ -56,3 +56,8 @@ export async function deleteDrawing(id: string): Promise<void> {
 export async function deleteDrawings(ids: string[]): Promise<void> {
   await call("/api/drawings/delete", { method: "POST", body: JSON.stringify({ ids }) });
 }
+
+/** Puts deleted drawings back (undo), with their old ids, in one request. */
+export async function restoreDrawings(drawings: Drawing[]): Promise<void> {
+  await call("/api/drawings/restore", { method: "POST", body: JSON.stringify({ drawings }) });
+}

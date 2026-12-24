@@ -5,7 +5,8 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import { saveDrawingColorsAction, saveDrawingDefaultsAction } from "@/app/(app)/chart/actions";
 import { TrendLineView, HANDLE_GRAB_PX, pointToScreen, screenToPoint, type Screen } from "./trend-line";
 import type { TimeAxis } from "@/lib/chart-time";
-import { createDrawing, deleteDrawing, deleteDrawings, listDrawings, updateDrawing, DrawingsError } from "@/lib/drawings-client";
+import { History, type Action } from "@/lib/history";
+import { createDrawing, deleteDrawing, deleteDrawings, listDrawings, restoreDrawings, updateDrawing, DrawingsError } from "@/lib/drawings-client";
 import {
   DRAWING_COLORS,
   LINE_STYLE_CODE,
@@ -37,6 +38,8 @@ interface Entry {
   view: View;
   /** The look the server has, to go back to if saving a change fails. */
   saved: DrawingStyle;
+  /** The look as of the last style change sent: what the next change is measured from, for undo. */
+  sent: DrawingStyle;
   /** Style changes made but not yet sent, and the timer that will send them. */
   pending?: Partial<DrawingStyle>;
   timer?: ReturnType<typeof setTimeout>;
@@ -125,6 +128,22 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
   const [defaultStyle, setDefaultStyleState] = useState<DrawingStyle>(initialDefault);
 
   const entries = useRef(new Map<string, Entry>());
+
+  // What can be undone and redone on this market.
+  const [history] = useState(() => new History());
+  const [canUndo, setCanUndo] = useState(false);
+  const [canRedo, setCanRedo] = useState(false);
+  const syncHistory = useCallback(() => {
+    setCanUndo(history.canUndo);
+    setCanRedo(history.canRedo);
+  }, [history]);
+  const record = useCallback(
+    (action: Action) => {
+      history.record(action);
+      syncHistory();
+    },
+    [history, syncHistory],
+  );
   /** The drawings on this market, for the list beside the chart. Refreshed whenever one is added, changed or removed. */
   const [items, setItems] = useState<Drawing[]>([]);
   const syncItems = useCallback(() => setItems(Array.from(entries.current.values(), (entry) => entry.drawing)), []);
@@ -188,7 +207,7 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
       if (!series) return;
       const view = makeView(series, drawing, getAxis);
       view.apply(drawing, false);
-      entries.current.set(drawing.id, { drawing, saved: drawing.style, view });
+      entries.current.set(drawing.id, { drawing, saved: drawing.style, sent: drawing.style, view });
       syncItems();
     },
     [seriesRef, syncItems, getAxis],
@@ -222,6 +241,24 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
     [syncItems],
   );
 
+  /**
+   * Something that was shown could not be saved (or undone). The page and the server may now disagree, so show what
+   * the server has, and start the undo history again from there.
+   */
+  const resync = useCallback(() => {
+    history.clear();
+    syncHistory();
+    const market = symbolRef.current;
+    if (!market) return;
+    listDrawings(market)
+      .then((list) => {
+        if (symbolRef.current !== market) return;
+        for (const id of [...entries.current.keys()]) dropEntry(id);
+        for (const drawing of list) addEntry(drawing);
+      })
+      .catch(() => setError("Couldn't load your drawings. Refresh to try again."));
+  }, [history, syncHistory, dropEntry, addEntry]);
+
   /** Adds a finished drawing: shows it, selects it, and saves it in the background. */
   const place = useCallback(
     (drawing: Drawing) => {
@@ -231,12 +268,15 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
       }
       addEntry(drawing);
       select(drawing.id);
+      record({ type: "create", drawing });
       createDrawing(drawing).catch((failure: unknown) => {
         dropEntry(drawing.id);
+        history.clear();
+        syncHistory();
         setError(failure instanceof DrawingsError && failure.status === 409 ? failure.message : "Couldn't save that line. Try again.");
       });
     },
-    [addEntry, dropEntry, select],
+    [addEntry, dropEntry, select, record, history, syncHistory],
   );
 
   const remove = useCallback(
@@ -244,15 +284,19 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
       const entry = entries.current.get(id);
       if (!entry) return;
       const drawing = entry.drawing;
+      clearTimeout(entry.timer);
       dropEntry(id);
+      record({ type: "delete", drawings: [drawing] });
       deleteDrawing(id).catch(() => {
         // Not deleted after all: put it back.
         if (symbolRef.current !== drawing.symbol) return;
         addEntry(drawing);
+        history.clear();
+        syncHistory();
         setError("Couldn't delete that line. Try again.");
       });
     },
-    [addEntry, dropEntry],
+    [addEntry, dropEntry, record, history, syncHistory],
   );
 
   /** Deletes several lines at once, with one request. Not deleted after all: they all come back. */
@@ -265,13 +309,16 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
         if (entry) clearTimeout(entry.timer);
         dropEntry(drawing.id);
       }
+      record({ type: "delete", drawings: gone });
       deleteDrawings(gone.map((drawing) => drawing.id)).catch(() => {
         if (symbolRef.current !== gone[0]!.symbol) return;
         for (const drawing of gone) addEntry(drawing);
+        history.clear();
+        syncHistory();
         setError("Couldn't delete those lines. Try again.");
       });
     },
-    [addEntry, dropEntry],
+    [addEntry, dropEntry, record, history, syncHistory],
   );
 
   const removeSelected = useCallback(() => {
@@ -306,6 +353,9 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
     const changes = entry.pending;
     entry.pending = undefined;
     entry.timer = undefined;
+    const before = entry.sent;
+    entry.sent = { ...before, ...changes };
+    record({ type: "style", id, before, after: entry.sent });
     updateDrawing(id, { style: changes })
       .then(() => {
         const current = entries.current.get(id);
@@ -315,11 +365,14 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
         const current = entries.current.get(id);
         if (!current) return;
         current.drawing = { ...current.drawing, style: current.saved };
+        current.sent = current.saved;
         current.view.apply(current.drawing, selectedIdRef.current === id);
         if (selectedIdRef.current === id) setSelected(current.drawing);
+        history.clear();
+        syncHistory();
         setError("Couldn't save that change. Try again.");
       });
-  }, []);
+  }, [record, history, syncHistory]);
 
   useEffect(() => {
     flushStyleRef.current = flushStyle;
@@ -419,12 +472,14 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
         entry.view.destroy();
       }
       mine.clear();
+      history.clear();
+      syncHistory();
       setItems([]);
       selectedIdRef.current = null;
       setSelected(null);
       setError(null);
     };
-  }, [symbol, seriesRef, addEntry, flushStyle, cancelPending]);
+  }, [symbol, seriesRef, addEntry, flushStyle, cancelPending, history, syncHistory]);
 
   // ---- the pointer: place, select, drag ----
   useEffect(() => {
@@ -595,8 +650,11 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
       const entry = entries.current.get(done.id);
       if (!done.moved || !entry) return;
       syncItems();
+      record({ type: "data", id: done.id, before: done.startData, after: entry.drawing.data });
       updateDrawing(done.id, { data: entry.drawing.data }).catch(() => {
         setData(done.id, done.startData); // not saved: back where it was
+        history.clear();
+        syncHistory();
         setError("Couldn't save that move. Try again.");
       });
     };
@@ -614,7 +672,7 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
       delete container.dataset.cursor;
       chart.applyOptions({ handleScroll: true, handleScale: true });
     };
-  }, [containerRef, chartRef, seriesRef, getAxis, place, select, setTool, setData, syncItems, startPending, cancelPending]);
+  }, [containerRef, chartRef, seriesRef, getAxis, place, select, setTool, setData, syncItems, startPending, cancelPending, record, history, syncHistory]);
 
   // The cursor follows the active tool.
   useEffect(() => {
@@ -624,10 +682,98 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
     else if (container.dataset.cursor === "crosshair") delete container.dataset.cursor;
   }, [tool, containerRef]);
 
+  // ---- undo and redo ----
+  const applyAction = useCallback(
+    (action: Action, direction: "undo" | "redo") => {
+      const undoing = direction === "undo";
+      const failed = () => {
+        setError("Couldn't do that. Your drawings were reloaded from your account.");
+        resync();
+      };
+      switch (action.type) {
+        case "create": {
+          const id = action.drawing.id;
+          if (undoing) {
+            const entry = entries.current.get(id);
+            if (!entry) return;
+            action.drawing = entry.drawing; // as it is now, so redo brings back this look
+            clearTimeout(entry.timer);
+            dropEntry(id);
+            deleteDrawing(id).catch(failed);
+          } else {
+            addEntry(action.drawing);
+            select(id);
+            createDrawing(action.drawing).catch(failed);
+          }
+          return;
+        }
+        case "delete": {
+          if (undoing) {
+            for (const drawing of action.drawings) addEntry(drawing);
+            select(action.drawings.length === 1 ? action.drawings[0]!.id : null);
+            restoreDrawings(action.drawings).catch(failed);
+          } else {
+            const present = action.drawings.flatMap((drawing) => entries.current.get(drawing.id)?.drawing ?? []);
+            if (present.length === 0) return;
+            action.drawings = present;
+            for (const drawing of present) dropEntry(drawing.id);
+            deleteDrawings(present.map((drawing) => drawing.id)).catch(failed);
+          }
+          return;
+        }
+        case "data": {
+          const target = undoing ? action.before : action.after;
+          if (!entries.current.has(action.id)) return;
+          setData(action.id, target);
+          select(action.id);
+          updateDrawing(action.id, { data: target }).catch(failed);
+          return;
+        }
+        case "style": {
+          const entry = entries.current.get(action.id);
+          if (!entry) return;
+          const target = undoing ? action.before : action.after;
+          clearTimeout(entry.timer);
+          entry.pending = undefined;
+          entry.drawing = { ...entry.drawing, style: target };
+          entry.saved = target;
+          entry.sent = target;
+          select(action.id);
+          entry.view.apply(entry.drawing, true);
+          setSelected(entry.drawing);
+          syncItems();
+          updateDrawing(action.id, { style: target }).catch(failed);
+        }
+      }
+    },
+    [addEntry, dropEntry, select, setData, syncItems, resync],
+  );
+
+  const step = useCallback(
+    (direction: "undo" | "redo") => {
+      cancelPending();
+      for (const id of entries.current.keys()) flushStyle(id); // a colour still being picked counts as a change of its own
+      const action = direction === "undo" ? history.takeUndo() : history.takeRedo();
+      syncHistory();
+      if (action) applyAction(action, direction);
+    },
+    [cancelPending, flushStyle, history, syncHistory, applyAction],
+  );
+  const undo = useCallback(() => step("undo"), [step]);
+  const redo = useCallback(() => step("redo"), [step]);
+
   // ---- the keyboard ----
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (isTyping(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (isTyping(event.target) || event.altKey) return;
+      if (event.metaKey || event.ctrlKey) {
+        const key = event.key.toLowerCase();
+        if (key === "z" && !event.shiftKey) undo();
+        else if (key === "y" || (key === "z" && event.shiftKey)) redo();
+        else return;
+        event.preventDefault();
+        return;
+      }
       if ((event.key === "Delete" || event.key === "Backspace") && selectedIdRef.current) {
         event.preventDefault();
         removeSelected();
@@ -638,7 +784,7 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
     }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [removeSelected, select, setTool]);
+  }, [removeSelected, select, setTool, undo, redo]);
 
   return {
     tool,
@@ -649,6 +795,10 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
     removeMany,
     select,
     removeSelected,
+    undo,
+    redo,
+    canUndo,
+    canRedo,
     error,
     clearError: () => setError(null),
     stay,

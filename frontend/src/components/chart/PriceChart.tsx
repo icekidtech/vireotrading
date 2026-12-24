@@ -396,6 +396,10 @@ export function PriceChart({ symbols, defaultStyle, savedColors }: { symbols: Ma
           }}
           managerOpen={managerOpen}
           onToggleManager={() => setManagerOpen((open) => !open)}
+          canUndo={drawing.canUndo}
+          canRedo={drawing.canRedo}
+          onUndo={drawing.undo}
+          onRedo={drawing.redo}
         />
         <div className={styles.plot}>
           <div ref={containerRef} className={styles.canvas} />

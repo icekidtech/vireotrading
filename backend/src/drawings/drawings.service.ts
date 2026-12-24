@@ -5,7 +5,7 @@ import { CACHE_STORE, type CacheStore } from '../cache/cache.store.js';
 import type { Database } from '../db/database.js';
 import { drawings } from '../db/schema.js';
 import { findSymbol } from '../market-data/symbols.js';
-import { DATA_SCHEMAS, styleSchema, type CreateDrawingBody, type DrawingKind, type UpdateDrawingBody } from './drawings.schemas.js';
+import { DATA_SCHEMAS, styleSchema, type CreateDrawingBody, type DrawingKind, type RestoreManyBody, type UpdateDrawingBody } from './drawings.schemas.js';
 
 /**
  * Most changes (place, move, restyle, delete) one person can make in a minute. A person working by hand makes a few
@@ -117,6 +117,33 @@ export class DrawingsService {
     await this.countWrite(userId);
     const rows = await this.db.delete(drawings).where(and(eq(drawings.id, id), eq(drawings.userId, userId))).returning({ id: drawings.id });
     if (rows.length === 0) throw new NotFoundException('Drawing not found');
+  }
+
+  /**
+   * Puts back drawings the person deleted, in one request (undoing "delete all" must not take 200 requests). Ids that
+   * already exist for them are left as they are, so a retry is harmless; an id that is someone else's is refused.
+   */
+  async restoreMany(userId: string, items: RestoreManyBody['drawings']): Promise<Drawing[]> {
+    await this.countWrite(userId);
+    const symbol = items[0]!.symbol.toUpperCase();
+    if (!findSymbol(symbol)) throw new BadRequestException('Unknown symbol');
+    const prepared = items.map((item) => ({ id: item.id, userId, symbol, kind: item.kind, data: this.parseData(item.kind, item.data), style: item.style }));
+    const ids = prepared.map((item) => item.id);
+
+    return this.db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`drawings:${userId}:${symbol}`}))`);
+      const existing = await tx.select({ id: drawings.id, userId: drawings.userId }).from(drawings).where(inArray(drawings.id, ids));
+      if (existing.some((row) => row.userId !== userId)) throw new ConflictException('That id is already in use');
+      const have = new Set(existing.map((row) => row.id));
+      const missing = prepared.filter((item) => !have.has(item.id));
+
+      const [{ count }] = await tx.select({ count: sql<number>`count(*)::int` }).from(drawings).where(and(eq(drawings.userId, userId), eq(drawings.symbol, symbol)));
+      if (count + missing.length > MAX_DRAWINGS_PER_SYMBOL) {
+        throw new ConflictException(`You can keep up to ${MAX_DRAWINGS_PER_SYMBOL} drawings on one market. Delete some to add more.`);
+      }
+      if (missing.length > 0) await tx.insert(drawings).values(missing);
+      return tx.select(columns).from(drawings).where(and(eq(drawings.userId, userId), inArray(drawings.id, ids))).orderBy(asc(drawings.createdAt));
+    });
   }
 
   /** Deletes the person's own drawings among `ids` in one go. Ids that are not theirs, or are already gone, are skipped. */

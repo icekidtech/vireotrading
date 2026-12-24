@@ -50,6 +50,16 @@ export type UpdateDrawingBody = z.infer<typeof updateDrawingSchema>;
 export const listDrawingsQuerySchema = z.object({ symbol: z.string().regex(/^[A-Za-z0-9]{3,20}$/) });
 export const drawingIdSchema = z.uuid();
 
+/** Bring back drawings that were deleted (undo): the same ids and looks, all on one market, in one request. */
+export const restoreManySchema = z.object({
+  drawings: z
+    .array(createDrawingSchema.extend({ id: z.uuid() }))
+    .min(1)
+    .max(200)
+    .refine((items) => new Set(items.map((item) => item.symbol.toUpperCase())).size === 1, { message: 'Restore one market at a time' }),
+});
+export type RestoreManyBody = z.infer<typeof restoreManySchema>;
+
 /** Delete several drawings in one request: one database statement and one count against the write limit. */
 export const deleteManySchema = z.object({ ids: z.array(z.uuid()).min(1).max(200) });
 export type DeleteManyBody = z.infer<typeof deleteManySchema>;

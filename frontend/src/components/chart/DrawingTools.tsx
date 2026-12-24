@@ -42,11 +42,19 @@ export function ToolRail({
   onTool,
   managerOpen,
   onToggleManager,
+  canUndo,
+  canRedo,
+  onUndo,
+  onRedo,
 }: {
   tool: Tool;
   onTool: (tool: Tool) => void;
   managerOpen: boolean;
   onToggleManager: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
+  onUndo: () => void;
+  onRedo: () => void;
 }) {
   const icon = (children: React.ReactNode) => (
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -60,6 +68,23 @@ export function ToolRail({
           {icon(item.icon)}
         </button>
       ))}
+      <span className={styles.divider} aria-hidden="true" />
+      <button type="button" className={styles.tool} disabled={!canUndo} aria-label="Undo" title="Undo (Ctrl+Z)" onClick={onUndo}>
+        {icon(
+          <>
+            <path d="M9 14L4 9l5-5" />
+            <path d="M4 9h10a6 6 0 0 1 0 12h-3" />
+          </>,
+        )}
+      </button>
+      <button type="button" className={styles.tool} disabled={!canRedo} aria-label="Redo" title="Redo (Ctrl+Y)" onClick={onRedo}>
+        {icon(
+          <>
+            <path d="M15 14l5-5-5-5" />
+            <path d="M20 9H10a6 6 0 0 0 0 12h3" />
+          </>,
+        )}
+      </button>
       <span className={styles.divider} aria-hidden="true" />
       <button type="button" className={styles.tool} aria-pressed={managerOpen} aria-label="Side panel" title="Side panel: line settings, and all your lines" onClick={onToggleManager}>
         {icon(

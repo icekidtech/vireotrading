@@ -55,6 +55,9 @@ export const updateDrawingSchema = z
   .object({ data: z.union([horizontalLineDataSchema, trendLineDataSchema]).optional(), style: drawingStyleSchema.partial().optional() })
   .refine((value) => value.data !== undefined || (value.style !== undefined && Object.keys(value.style).length > 0));
 
+/** Bring back deleted drawings (undo): the same ids and looks, one market at a time. */
+export const restoreManySchema = z.object({ drawings: z.array(createDrawingSchema).min(1).max(200) });
+
 export const MAX_DRAWINGS_PER_SYMBOL = 200;
 
 /** The chart library's numbers for line styles: 0 solid, 1 dotted, 2 dashed. */
