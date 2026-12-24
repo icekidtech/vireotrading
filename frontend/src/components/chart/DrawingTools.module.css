@@ -518,3 +518,16 @@
 .biasChoice[aria-checked="true"] + .biasChoice {
   border-left: 1px solid var(--accent);
 }
+
+.priceRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.priceRow .hex {
+  width: 120px;
+  text-align: right;
+}

@@ -83,6 +83,10 @@ function toolHint(tool: Tool, stay: boolean): string | null {
       return "Click where the ray starts, then click a point it passes through." + end;
     case "extended-line":
       return "Click two points; the line continues past both." + end;
+    case "long-position":
+      return "Click the entry, then where the stop goes (below it). The target is set at twice the risk." + end;
+    case "short-position":
+      return "Click the entry, then where the stop goes (above it). The target is set at twice the risk." + end;
     case "fib-channel":
       return "Click A and B for the direction, then C to set how wide the channel is." + end;
     case "fib-fan":
@@ -500,6 +504,7 @@ export function PriceChart({ symbols, defaultStyle, savedColors }: { symbols: Ma
             onChangeExtendRight={drawing.setSelectedExtendRight}
             onChangeBias={drawing.setSelectedBias}
             onChangeClockwise={drawing.setSelectedClockwise}
+            onChangePosition={drawing.setSelectedPosition}
             onDeleteSelected={drawing.removeSelected}
             onSelect={drawing.select}
             onDelete={drawing.removeMany}

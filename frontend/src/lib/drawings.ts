@@ -131,8 +131,27 @@ export const anyDrawingDataSchema = z.object({
   levels: z.array(z.number()).max(20).optional(),
   extendRight: z.boolean().optional(),
   clockwise: z.boolean().optional(),
+  entry: pointSchema.optional(),
+  stopPrice: z.number().positive().max(1e9).optional(),
+  targetPrice: z.number().positive().max(1e9).optional(),
+  endTime: pointSchema.shape.time.optional(),
   bias: z.enum(["bullish", "bearish"]).optional(),
 });
+
+const positionShape = {
+  entry: pointSchema,
+  stopPrice: z.number().positive().max(1e9),
+  targetPrice: z.number().positive().max(1e9),
+  /** The moment the box ends on the right. */
+  endTime: pointSchema.shape.time,
+};
+const WRONG_WAY = "A long position needs stop < entry < target, a short one target < entry < stop, and the end must be after the entry";
+export const longPositionDataSchema = z
+  .object(positionShape)
+  .refine((d) => d.stopPrice < d.entry.price && d.entry.price < d.targetPrice && d.endTime > d.entry.time, WRONG_WAY);
+export const shortPositionDataSchema = z
+  .object(positionShape)
+  .refine((d) => d.targetPrice < d.entry.price && d.entry.price < d.stopPrice && d.endTime > d.entry.time, WRONG_WAY);
 
 export const verticalLineDataSchema = z.object({ time: pointSchema.shape.time });
 
@@ -151,6 +170,8 @@ const variants = (symbol: z.ZodString) =>
     variant("ray", trendLineDataSchema, symbol),
     variant("fib-retracement", fibDataSchema, symbol),
     variant("fib-extension", fibExtensionDataSchema, symbol),
+    variant("long-position", longPositionDataSchema, symbol),
+    variant("short-position", shortPositionDataSchema, symbol),
     variant("fib-channel", fibChannelDataSchema, symbol),
     variant("fib-fan", fibFanDataSchema, symbol),
     variant("fib-time-zones", fibTimeZonesDataSchema, symbol),

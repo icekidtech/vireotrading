@@ -12,6 +12,7 @@ import {
   type DrawingStyle,
   type Point,
 } from "./drawings";
+import { clampStop, DEFAULT_REWARD_TO_RISK, round, sideOf } from "./position";
 
 // How a drawing that takes several clicks is made from the spots clicked.
 
@@ -30,6 +31,8 @@ export const CLICKS = {
   rectangle: 2,
   fvg: 2,
   "breaker-block": 2,
+  "long-position": 2,
+  "short-position": 2,
 } as const satisfies Partial<Record<DrawingKind, number>>;
 export type MultiClickKind = keyof typeof CLICKS;
 export const isMultiClickKind = (kind: string): kind is MultiClickKind => kind in CLICKS;
@@ -45,7 +48,7 @@ interface Base {
  * The drawing for the spots clicked so far. With fewer spots than the tool needs (while it is being placed, with the
  * pointer as the last one), the last spot stands in for the rest and the levels are left out, so only its outline shows.
  */
-export function buildDrawing(kind: MultiClickKind, spots: Point[], base: Base, preview = false): Drawing {
+export function buildDrawing(kind: MultiClickKind, spots: Point[], base: Base, preview = false, barSeconds = 3600): Drawing {
   const needed = clicksFor(kind);
   const filled = [...spots];
   while (filled.length < needed) filled.push(filled.at(-1)!);
@@ -54,6 +57,16 @@ export function buildDrawing(kind: MultiClickKind, spots: Point[], base: Base, p
   const levels = (defaults: readonly number[]) => (unfinished ? [] : [...defaults]);
 
   switch (kind) {
+    case "long-position":
+    case "short-position": {
+      // First click: the entry. Second click: the stop (and, if it is further right, where the box ends). The target is set at twice the risk.
+      const side = sideOf(kind);
+      const stopPrice = clampStop(side, first.price, second.price);
+      const risk = Math.abs(first.price - stopPrice);
+      const targetPrice = Math.max(round(side === "long" ? first.price + risk * DEFAULT_REWARD_TO_RISK : first.price - risk * DEFAULT_REWARD_TO_RISK), 0.01);
+      const endTime = second.time > first.time + barSeconds ? second.time : first.time + 20 * barSeconds;
+      return { ...base, kind, data: { entry: first, stopPrice, targetPrice, endTime } };
+    }
     case "fib-extension":
       return { ...base, kind, data: { a: first, b: second, c: third, levels: levels(DEFAULT_FIB_EXTENSION_LEVELS), extendRight: true } };
     case "fib-channel":

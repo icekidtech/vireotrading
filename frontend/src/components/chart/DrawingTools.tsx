@@ -3,6 +3,7 @@
 import { type Bias, BOX_NAMES, DEFAULT_FILL_OPACITY, isBoxDrawing, DRAWING_COLORS, FIB_CHANNEL_LEVELS, FIB_CIRCLE_LEVELS, FIB_EXTENSION_LEVELS, FIB_FAN_LEVELS, FIB_LEVELS, FIB_TIME_ZONE_NUMBERS, LINE_STYLES, LINE_WIDTHS, type Drawing, type DrawingStyle } from "@/lib/drawings";
 import { useEffect, useRef, useState } from "react";
 import { FIB_COLORS } from "./fib";
+import { isPositionDrawing, positionStats, type PositionData } from "@/lib/position";
 import { formatMoment } from "./trend-line";
 import type { Tool } from "./useDrawings";
 import styles from "./DrawingTools.module.css";
@@ -66,6 +67,28 @@ const TOOLS: { id: Tool; label: string; icon: React.ReactNode }[] = [
       <>
         <path d="M3 5h18M3 10h18M3 15h18M3 20h18" />
         <path d="M5 19L19 6" />
+      </>
+    ),
+  },
+  {
+    id: "long-position",
+    label: "Long position",
+    icon: (
+      <>
+        <rect x="4" y="4" width="16" height="8" rx="1" />
+        <rect x="4" y="12" width="16" height="7" rx="1" strokeDasharray="2 3" />
+        <path d="M12 9V6M10.5 7.5L12 6l1.5 1.5" />
+      </>
+    ),
+  },
+  {
+    id: "short-position",
+    label: "Short position",
+    icon: (
+      <>
+        <rect x="4" y="12" width="16" height="8" rx="1" />
+        <rect x="4" y="5" width="16" height="7" rx="1" strokeDasharray="2 3" />
+        <path d="M12 15v3M10.5 16.5L12 18l1.5-1.5" />
       </>
     ),
   },
@@ -244,6 +267,8 @@ const KIND_NAMES: Record<Drawing["kind"], string> = {
   "vertical-line": "Vertical line",
   "fib-retracement": "Fib retracement",
   "fib-extension": "Fib extension",
+  "long-position": "Long position",
+  "short-position": "Short position",
   "fib-channel": "Fib channel",
   "fib-fan": "Fib speed fan",
   "fib-time-zones": "Fib time zones",
@@ -258,9 +283,52 @@ const summary = (drawing: Drawing) =>
     ? price.format(drawing.data.price)
     : drawing.kind === "vertical-line"
       ? formatMoment(drawing.data.time)
-      : drawing.kind === "fib-extension" || drawing.kind === "fib-channel"
+      : isPositionDrawing(drawing)
+        ? `${price.format(drawing.data.entry.price)} · R:R ${positionStats(drawing.data).ratio.toFixed(2)}`
+        : drawing.kind === "fib-extension" || drawing.kind === "fib-channel"
         ? `${price.format(drawing.data.a.price)} → ${price.format(drawing.data.b.price)} → ${price.format(drawing.data.c.price)}`
         : `${price.format(drawing.data.start.price)} → ${price.format(drawing.data.end.price)}`;
+
+/** One price in a box: typed, and applied when you press Enter or leave the box. A price that can't be used is put back. */
+function PriceField({ label, value, onCommit }: { label: string; value: number; onCommit: (price: number) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    const typed = Number((draft ?? "").replace(/,/g, ""));
+    if (draft !== null && Number.isFinite(typed) && typed > 0 && typed !== value) onCommit(typed);
+    setDraft(null);
+  };
+  return (
+    <label className={styles.priceRow}>
+      <span>{label}</span>
+      <input
+        className={styles.hex}
+        type="text"
+        inputMode="decimal"
+        value={draft ?? price.format(value)}
+        aria-label={`${label} price`}
+        onChange={(event) => setDraft(event.target.value)}
+        onFocus={(event) => event.target.select()}
+        onBlur={commit}
+        onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
+      />
+    </label>
+  );
+}
+
+/** A position's three prices, typed exactly, with what they come to. */
+function PositionFields({ data, onChange }: { data: PositionData; onChange: (changes: { entry?: number; stop?: number; target?: number }) => void }) {
+  const stats = positionStats(data);
+  return (
+    <div className={styles.fillBox}>
+      <PriceField label="Target" value={data.targetPrice} onCommit={(target) => onChange({ target })} />
+      <PriceField label="Entry" value={data.entry.price} onCommit={(entry) => onChange({ entry })} />
+      <PriceField label="Stop" value={data.stopPrice} onCommit={(stop) => onChange({ stop })} />
+      <p className={styles.note}>
+        Risk {price.format(stats.risk)} ({stats.riskPercent.toFixed(2)}%) · Reward {price.format(stats.reward)} ({stats.rewardPercent.toFixed(2)}%) · R:R {stats.ratio.toFixed(2)}
+      </p>
+    </div>
+  );
+}
 
 /** The levels each Fibonacci tool offers (`plain`: numbers, not ratios with colours). */
 const LEVEL_SETS: Partial<Record<Drawing["kind"], { available: readonly number[]; plain?: boolean }>> = {
@@ -470,6 +538,7 @@ function Properties({
   onChangeExtendRight,
   onChangeBias,
   onChangeClockwise,
+  onChangePosition,
   onDelete,
 }: {
   selected: Drawing | null;
@@ -482,6 +551,7 @@ function Properties({
   onChangeExtendRight: (extend: boolean) => void;
   onChangeBias: (bias: Bias) => void;
   onChangeClockwise: (clockwise: boolean) => void;
+  onChangePosition: (changes: { entry?: number; stop?: number; target?: number }) => void;
   onDelete: () => void;
 }) {
   if (selected) {
@@ -513,6 +583,7 @@ function Properties({
             />
           </label>
         ) : null}
+        {isPositionDrawing(selected) ? <PositionFields data={selected.data} onChange={onChangePosition} /> : null}
         {selected.kind === "fib-spiral" ? (
           <label className={styles.switchRow}>
             <span>Clockwise</span>
@@ -560,6 +631,7 @@ export function SidePanel({
   onChangeExtendRight,
   onChangeBias,
   onChangeClockwise,
+  onChangePosition,
   onDeleteSelected,
   onSelect,
   onDelete,
@@ -577,6 +649,7 @@ export function SidePanel({
   onChangeExtendRight: (extend: boolean) => void;
   onChangeBias: (bias: Bias) => void;
   onChangeClockwise: (clockwise: boolean) => void;
+  onChangePosition: (changes: { entry?: number; stop?: number; target?: number }) => void;
   onDeleteSelected: () => void;
   onSelect: (id: string) => void;
   onDelete: (ids: string[]) => void;
@@ -598,7 +671,7 @@ export function SidePanel({
   return (
     <aside className={styles.manager} aria-label="Side panel">
       <StayToggle stay={stay} onToggle={onToggleStay} />
-      <Properties selected={selected} defaultStyle={defaultStyle} tool={tool} palette={palette} onRestyle={onRestyle} onChangeDefault={onChangeDefault} onChangeLevels={onChangeLevels} onChangeExtendRight={onChangeExtendRight} onChangeBias={onChangeBias} onChangeClockwise={onChangeClockwise} onDelete={onDeleteSelected} />
+      <Properties selected={selected} defaultStyle={defaultStyle} tool={tool} palette={palette} onRestyle={onRestyle} onChangeDefault={onChangeDefault} onChangeLevels={onChangeLevels} onChangeExtendRight={onChangeExtendRight} onChangeBias={onChangeBias} onChangeClockwise={onChangeClockwise} onChangePosition={onChangePosition} onDelete={onDeleteSelected} />
 
       <div className={styles.managerHead}>
         <label className={styles.checkRow}>

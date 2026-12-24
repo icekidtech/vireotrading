@@ -42,6 +42,19 @@ describe("buildDrawing", () => {
     expect(channelStart.kind === "fib-channel" && channelStart.data).toMatchObject({ a, b: a, c: a, levels: [] });
   });
 
+  it("builds a long or short from an entry and a stop, with the target at twice the risk", () => {
+    const entry = { time: 1_700_000_000, price: 2000 };
+    const long = buildDrawing("long-position", [entry, { time: 1_700_500_000, price: 1950 }], base);
+    expect(long.kind === "long-position" && long.data).toMatchObject({ stopPrice: 1950, targetPrice: 2100, endTime: 1_700_500_000 });
+    const short = buildDrawing("short-position", [entry, { time: 1_700_500_000, price: 2040 }], base);
+    expect(short.kind === "short-position" && short.data).toMatchObject({ stopPrice: 2040, targetPrice: 1920 });
+    expect(createDrawingSchema.safeParse(long).success && createDrawingSchema.safeParse(short).success).toBe(true);
+    // a stop on the wrong side is moved to a hair beyond the entry, and a box with no width gets one
+    const wrong = buildDrawing("long-position", [entry, { time: entry.time, price: 2010 }], base, false, 3600);
+    expect(wrong.kind === "long-position" && wrong.data).toMatchObject({ stopPrice: 1999.99, endTime: entry.time + 20 * 3600 });
+    expect(createDrawingSchema.safeParse(wrong).success).toBe(true);
+  });
+
   it("gives gaps and blocks their own colours, and a rectangle a fill", () => {
     const [a, b] = [spot(1), spot(2)];
     expect(buildDrawing("fvg", [a, b], base).style).toMatchObject({ color: "#2ebd85", line: "dotted" });

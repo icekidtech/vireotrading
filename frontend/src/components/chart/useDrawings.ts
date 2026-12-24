@@ -5,6 +5,8 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import { saveDrawingColorsAction, saveDrawingDefaultsAction } from "@/app/(app)/chart/actions";
 import { FibExtensionView, FibView, isExtensionPoint, type ExtensionPart } from "./fib";
 import { FibChannelView, FibCirclesView, FibFanView, FibSpiralView, FibTimeZonesView } from "./fib-shapes";
+import { PositionView, isPositionPart, type PositionPart } from "./position-view";
+import { clampEntry, clampStop, clampTarget, isOrdered, isPositionDrawing, round, sideOf } from "@/lib/position";
 import { buildDrawing, clicksFor, isMultiClickKind, type MultiClickKind } from "@/lib/placing";
 import { RectangleView, isRectPart, type RectPart } from "./rectangle";
 import { TrendLineView, VerticalLineView, HANDLE_GRAB_PX, pointToScreen, screenToPoint, timeToX, xToTime, type Screen } from "./trend-line";
@@ -66,7 +68,7 @@ interface Entry {
 /** Style changes are sent once the person pauses, so dragging through colours sends one save, not hundreds. */
 const SAVE_AFTER_MS = 350;
 
-type Grab = "line" | "vline" | "start" | "end" | RectPart | ExtensionPart;
+type Grab = "line" | "vline" | "start" | "end" | RectPart | ExtensionPart | PositionPart;
 
 interface Drag {
   id: string;
@@ -147,6 +149,17 @@ function makeView(series: ISeriesApi<"Candlestick">, drawing: Drawing, getAxis: 
       },
       distance: (x, y, paneWidth) => fib.distanceTo(x, y, paneWidth),
       destroy: () => series.detachPrimitive(fib),
+    };
+  }
+  if (isPositionDrawing(drawing)) {
+    const position = new PositionView(getAxis);
+    series.attachPrimitive(position);
+    return {
+      apply: (next, selected, hovered) => {
+        if (isPositionDrawing(next)) position.set(next.data, next.style, selected, hovered);
+      },
+      hit: (x, y, reach, selected) => position.hit(x, y, reach, selected),
+      destroy: () => series.detachPrimitive(position),
     };
   }
   if (drawing.kind === "fib-channel") {
@@ -320,10 +333,10 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
       const series = seriesRef.current;
       const kind = previewRef.current?.kind;
       if (!series || !kind || !previewRef.current) return;
-      const draft = buildDrawing(kind, [...pendingRef.current, cursor], { id: "preview", symbol: symbolRef.current, style: defaultStyleRef.current }, true);
+      const draft = buildDrawing(kind, [...pendingRef.current, cursor], { id: "preview", symbol: symbolRef.current, style: defaultStyleRef.current }, true, getAxis().barSeconds);
       previewRef.current.view.apply(draft, false);
     },
-    [seriesRef],
+    [seriesRef, getAxis],
   );
   /** Records a click of a multi-click tool that is not the last, and starts the preview on the first. */
   const addPending = useCallback(
@@ -332,7 +345,7 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
       if (!series) return;
       pendingRef.current = [...pendingRef.current, point];
       if (!previewRef.current) {
-        const draft = buildDrawing(kind, [point], { id: "preview", symbol: symbolRef.current, style: defaultStyleRef.current }, true);
+        const draft = buildDrawing(kind, [point], { id: "preview", symbol: symbolRef.current, style: defaultStyleRef.current }, true, getAxis().barSeconds);
         previewRef.current = { view: makeView(series, draft, getAxis), kind };
       }
       showPreview(point);
@@ -541,6 +554,25 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
       });
     },
     [setData, setStyleLocal, record, history, syncHistory],
+  );
+
+  /** Sets the entry, stop or target of the selected position to typed prices. Refused (nothing changes) if they would be the wrong way round. */
+  const setSelectedPosition = useCallback(
+    (changes: { entry?: number; stop?: number; target?: number }) =>
+      changeSelectedData((data, kind) => {
+        if (kind !== "long-position" && kind !== "short-position") return null;
+        const current = data as Extract<Drawing, { kind: "long-position" }>["data"];
+        const entry = changes.entry ?? current.entry.price;
+        const stop = changes.stop ?? current.stopPrice;
+        const target = changes.target ?? current.targetPrice;
+        if (![entry, stop, target].every((value) => Number.isFinite(value) && value > 0 && value <= 1e9)) return null;
+        if (!isOrdered(sideOf(kind), entry, stop, target)) {
+          setError(kind === "long-position" ? "For a long position the stop is below the entry and the target above it." : "For a short position the target is below the entry and the stop above it.");
+          return null;
+        }
+        return { ...current, entry: { ...current.entry, price: round(entry) }, stopPrice: round(stop), targetPrice: round(target) };
+      }),
+    [changeSelectedData],
   );
 
   /** Turns the selected spiral the other way round: clockwise or anticlockwise. */
@@ -772,7 +804,7 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
           if (lineX !== null) consider(drawing.id, "vline", Math.abs(lineX - x), reach);
           continue;
         }
-        if (isBoxKind(drawing.kind) || isThreePoint(drawing)) {
+        if (isBoxKind(drawing.kind) || isThreePoint(drawing) || isPositionDrawing(drawing)) {
           const found = view.hit?.(x, y, reach, drawing.id === selectedIdRef.current, container.clientWidth - chart.priceScale("right").width());
           if (found) consider(drawing.id, found.part, found.distance, reach + 1e4, found.bonus);
           continue;
@@ -793,10 +825,14 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
         case "line":
         case "n":
         case "s":
+        case "target":
+        case "stop":
+        case "entry":
           return "ns-resize";
         case "vline":
         case "e":
         case "w":
+        case "width":
           return "ew-resize";
         case "nw":
         case "se":
@@ -847,12 +883,14 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
         const last = placed.at(-1);
         const from = last ? pointToScreen(chart, series, getAxis(), last) : null;
         if (from && Math.hypot(from.x - x, from.y - y) < 4) return; // a second click on the same spot adds nothing
+        // A position's second click is the stop, which has to be on the losing side of the entry.
+        if ((placing === "long-position" || placing === "short-position") && placed[0] && !isOrdered(sideOf(placing), placed[0].price, point.price, placing === "long-position" ? Infinity : 0)) return;
         if (placed.length + 1 < clicksFor(placing)) {
           addPending(point, placing); // not the last click: the drawing so far stays, and follows the pointer
           return;
         }
         cancelPending();
-        place(buildDrawing(placing, [...placed, point], { id: crypto.randomUUID(), symbol: symbolRef.current, style: defaultStyleRef.current }));
+        place(buildDrawing(placing, [...placed, point], { id: crypto.randomUUID(), symbol: symbolRef.current, style: defaultStyleRef.current }, false, getAxis().barSeconds));
         if (!stayRef.current) setTool("cursor");
         return;
       }
@@ -912,6 +950,31 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
       } else if (drag.part === "vline") {
         const time = xToTime(chart, getAxis(), drag.startLineX + (x - drag.startX));
         if (time !== null) data = { time };
+      } else if (isPositionDrawing(entry.drawing) && (isPositionPart(drag.part) || drag.part === "body")) {
+        const current = entry.drawing.data;
+        const side = sideOf(entry.drawing.kind);
+        const price = series.coordinateToPrice(clampedY);
+        if (drag.part === "target" && price !== null) data = { ...current, targetPrice: clampTarget(side, current.entry.price, round(price)) };
+        else if (drag.part === "stop" && price !== null) data = { ...current, stopPrice: clampStop(side, current.entry.price, round(price)) };
+        else if (drag.part === "entry" && price !== null) data = { ...current, entry: { ...current.entry, price: clampEntry(current.stopPrice, current.targetPrice, round(price)) } };
+        else if (drag.part === "width") {
+          const time = xToTime(chart, getAxis(), x);
+          if (time !== null && time > current.entry.time) data = { ...current, endTime: time };
+        } else if (drag.part === "body") {
+          // Everything moves together: the box sideways in time, the three prices up or down by the same amount.
+          const start = drag.startData as typeof current;
+          const was = series.coordinateToPrice(drag.startY);
+          const entryX = timeToX(chart, getAxis(), start.entry.time);
+          const endX = timeToX(chart, getAxis(), start.endTime);
+          const moved = x - drag.startX;
+          const entryTime = entryX === null ? null : xToTime(chart, getAxis(), entryX + moved);
+          const endTime = endX === null ? null : xToTime(chart, getAxis(), endX + moved);
+          if (price !== null && was !== null && entryTime !== null && endTime !== null && endTime > entryTime) {
+            const shift = price - was;
+            const nudge = (value: number) => Math.max(round(value + shift), 0.01);
+            data = { entry: { time: entryTime, price: nudge(start.entry.price) }, stopPrice: nudge(start.stopPrice), targetPrice: nudge(start.targetPrice), endTime };
+          }
+        }
       } else if (isThreePoint(entry.drawing) && drag.startThree) {
         // Redirecting: one of the three points follows the pointer. Moving: all three keep their places relative to each other.
         const current = entry.drawing.data;
@@ -1126,6 +1189,7 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
     setSelectedExtendRight,
     setSelectedBias,
     setSelectedClockwise,
+    setSelectedPosition,
     undo,
     redo,
     canUndo,

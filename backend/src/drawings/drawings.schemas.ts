@@ -55,6 +55,27 @@ const boxSchema = z.object({
   bias: z.enum(['bullish', 'bearish']).optional(),
 });
 
+const priceSchema = z.number().positive().max(1e9);
+const positionShape = {
+  entry: pointSchema,
+  stopPrice: priceSchema,
+  targetPrice: priceSchema,
+  /** The moment the box ends on the right. */
+  endTime: pointSchema.shape.time,
+};
+/** A long position: stop below the entry, target above it. */
+const longPositionSchema = z
+  .object(positionShape)
+  .refine((d) => d.stopPrice < d.entry.price && d.entry.price < d.targetPrice && d.endTime > d.entry.time, {
+    message: 'A long position needs the stop below the entry, the entry below the target, and an end after the entry',
+  });
+/** A short position: target below the entry, stop above it. */
+const shortPositionSchema = z
+  .object(positionShape)
+  .refine((d) => d.targetPrice < d.entry.price && d.entry.price < d.stopPrice && d.endTime > d.entry.time, {
+    message: 'A short position needs the target below the entry, the entry below the stop, and an end after the entry',
+  });
+
 export const DATA_SCHEMAS = {
   'horizontal-line': z.object({ price: z.number().positive().max(1e9) }),
   /** A segment between two points. */
@@ -97,6 +118,10 @@ export const DATA_SCHEMAS = {
   'fib-circles': z.object({ start: pointSchema, end: pointSchema, levels: levelList(FIB_CIRCLE_LEVELS) }),
   /** Fibonacci spiral: a golden spiral from the first point, through the second. */
   'fib-spiral': z.object({ start: pointSchema, end: pointSchema, clockwise: z.boolean().optional() }),
+  /** A long position: where to buy, where to give up, and where to take profit. */
+  'long-position': longPositionSchema,
+  /** A short position: where to sell, where to give up, and where to take profit. */
+  'short-position': shortPositionSchema,
   /** A box between two opposite corners. */
   rectangle: boxSchema,
   /** A fair value gap: a box, marked as one, with the direction it points. */

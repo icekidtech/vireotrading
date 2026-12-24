@@ -25,7 +25,7 @@ export interface Hit<Part extends string> {
 }
 
 /** What every one of these drawings needs: the chart, the series, a way to redraw, and the screen spot of a point. */
-abstract class Shape implements ISeriesPrimitive<Time> {
+export abstract class Shape implements ISeriesPrimitive<Time> {
   protected chart: Chart | null = null;
   protected series: Series | null = null;
   protected redraw: (() => void) | null = null;
