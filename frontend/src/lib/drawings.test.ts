@@ -3,6 +3,7 @@ import {
   createDrawingSchema,
   DEFAULT_STYLE,
   DRAWING_COLORS,
+  boxLook,
   DEFAULT_FIB_LEVELS,
   drawingStyleSchema,
   fibPrice,
@@ -158,5 +159,32 @@ describe("rectangles", () => {
     expect(updateDrawingSchema.safeParse({ style: { fillOpacity: 0.4 } }).success).toBe(true);
     const parsed = updateDrawingSchema.safeParse({ data: { start, end, extendRight: true } });
     expect(parsed.success && (parsed.data.data as { extendRight?: boolean }).extendRight).toBe(true);
+  });
+});
+
+describe("fair value gaps and breaker blocks", () => {
+  const start = { time: 1_700_000_000, price: 2000 };
+  const end = { time: 1_700_864_000, price: 2100 };
+  const make = (kind: string, data: unknown) => ({ id, symbol: "XAUUSD", kind, data, style: DEFAULT_STYLE });
+
+  it("are boxes that also know which way they point", () => {
+    for (const kind of ["fvg", "breaker-block"]) {
+      expect(createDrawingSchema.safeParse(make(kind, { start, end, extendRight: true, bias: "bullish" })).success).toBe(true);
+      expect(createDrawingSchema.safeParse(make(kind, { start, end, bias: "bearish" })).success).toBe(true);
+      expect(createDrawingSchema.safeParse(make(kind, { start, end, bias: "sideways" })).success).toBe(false);
+      expect(createDrawingSchema.safeParse(make(kind, { start })).success).toBe(false);
+    }
+  });
+
+  it("are drawn green when bullish and red when bearish, each in its own manner", () => {
+    expect(boxLook("fvg", "bullish")).toMatchObject({ color: "#2ebd85", fill: "#2ebd85", line: "dotted", width: 1 });
+    expect(boxLook("fvg", "bearish")).toMatchObject({ color: "#f6465d", fill: "#f6465d" });
+    expect(boxLook("breaker-block", "bullish")).toMatchObject({ line: "solid", width: 2 });
+    expect(boxLook("breaker-block", "bearish").color).toBe("#f6465d");
+  });
+
+  it("keep their direction when moved or resized", () => {
+    const parsed = updateDrawingSchema.safeParse({ data: { start, end, extendRight: true, bias: "bearish" } });
+    expect(parsed.success && (parsed.data.data as { bias?: string }).bias).toBe("bearish");
   });
 });

@@ -4,7 +4,8 @@ import type { Drawing, DrawingStyle } from "./drawings";
 export type Action =
   | { type: "create"; drawing: Drawing }
   | { type: "delete"; drawings: Drawing[] }
-  | { type: "data"; id: string; before: Drawing["data"]; after: Drawing["data"] }
+  /** A change of data, which may come with a change of look at the same moment (a gap switched from bullish to bearish). */
+  | { type: "data"; id: string; before: Drawing["data"]; after: Drawing["data"]; styleBefore?: DrawingStyle; styleAfter?: DrawingStyle }
   | { type: "style"; id: string; before: DrawingStyle; after: DrawingStyle };
 
 /** How many changes can be taken back. */

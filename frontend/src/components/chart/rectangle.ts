@@ -45,6 +45,7 @@ export class RectangleView implements ISeriesPrimitive<Time> {
   private style: DrawingStyle = { color: "#f5c542", width: 2, line: "solid" };
   private selected = false;
   private hovered = false;
+  private label = "";
 
   constructor(private readonly axis: () => TimeAxis) {}
 
@@ -60,7 +61,8 @@ export class RectangleView implements ISeriesPrimitive<Time> {
     this.redraw = null;
   }
 
-  set(start: Point, end: Point, style: DrawingStyle, selected: boolean, hovered = false, extendRight = false): void {
+  set(start: Point, end: Point, style: DrawingStyle, selected: boolean, hovered = false, extendRight = false, label = ""): void {
+    this.label = label;
     this.start = start;
     this.end = end;
     this.style = style;
@@ -156,6 +158,15 @@ export class RectangleView implements ISeriesPrimitive<Time> {
           context.rect(box.left, box.top, box.right - box.left, box.bottom - box.top);
         }
         context.stroke();
+
+        if (this.label) {
+          // The name of a marked box (a gap or a block), in its own colour, inside the top-left corner.
+          context.setLineDash([]);
+          context.font = "600 11px system-ui, sans-serif";
+          context.textBaseline = "top";
+          context.fillStyle = this.style.color;
+          context.fillText(this.label, box.left + 6, box.top + 5, Math.max(0, right - box.left - 12));
+        }
 
         if (this.selected || this.hovered) {
           context.setLineDash([]);

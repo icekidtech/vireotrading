@@ -11,7 +11,12 @@ import { History, type Action } from "@/lib/history";
 import { createDrawing, deleteDrawing, deleteDrawings, listDrawings, restoreDrawings, updateDrawing, DrawingsError } from "@/lib/drawings-client";
 import {
   DEFAULT_FIB_LEVELS,
+  boxLook,
+  isBoxDrawing,
+  isBoxKind,
   DEFAULT_FILL_OPACITY,
+  type Bias,
+  type BoxKind,
   DRAWING_COLORS,
   LINE_STYLE_CODE,
   MAX_SAVED_COLORS,
@@ -104,6 +109,13 @@ function lineOptions(drawing: HorizontalLine, selected: boolean) {
   };
 }
 
+/** The name written inside a gap or block: "Bullish FVG", "Bearish breaker". Plain rectangles have none. */
+function boxLabel(kind: BoxKind, bias: Bias | undefined): string {
+  if (kind === "rectangle") return "";
+  const name = kind === "fvg" ? "FVG" : "Breaker";
+  return `${bias === "bearish" ? "Bearish" : "Bullish"} ${name}`;
+}
+
 function makeView(series: ISeriesApi<"Candlestick">, drawing: Drawing, getAxis: () => TimeAxis): View {
   if (drawing.kind === "horizontal-line") {
     const line: IPriceLine = series.createPriceLine(lineOptions(drawing, false));
@@ -135,12 +147,12 @@ function makeView(series: ISeriesApi<"Candlestick">, drawing: Drawing, getAxis: 
       destroy: () => series.detachPrimitive(fib),
     };
   }
-  if (drawing.kind === "rectangle") {
+  if (isBoxKind(drawing.kind)) {
     const rectangle = new RectangleView(getAxis);
     series.attachPrimitive(rectangle);
     return {
       apply: (next, selected, hovered) => {
-        if (next.kind === "rectangle") rectangle.set(next.data.start, next.data.end, next.style, selected, hovered, next.data.extendRight ?? false);
+        if (isBoxDrawing(next)) rectangle.set(next.data.start, next.data.end, next.style, selected, hovered, next.data.extendRight ?? false, boxLabel(next.kind, next.data.bias));
       },
       hit: (x, y, reach, selected, paneWidth) => rectangle.hit(x, y, reach, selected, paneWidth),
       destroy: () => series.detachPrimitive(rectangle),
@@ -243,14 +255,16 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
       cancelPending();
       pendingRef.current = point;
       const primitive =
-        kind === "fib-retracement" ? new FibView(getAxis) : kind === "rectangle" ? new RectangleView(getAxis) : new TrendLineView(getAxis, TWO_POINT_EXTENSION[kind]);
+        kind === "fib-retracement" ? new FibView(getAxis) : isBoxKind(kind) ? new RectangleView(getAxis) : new TrendLineView(getAxis, TWO_POINT_EXTENSION[kind]);
       series.attachPrimitive(primitive);
-      const show = (start: Point, end: Point, style: DrawingStyle) =>
-        primitive instanceof FibView
+      const show = (start: Point, end: Point, given: DrawingStyle) => {
+        const style = kind === "fvg" || kind === "breaker-block" ? boxLook(kind, "bullish") : given; // gaps and blocks have their own colours
+        return primitive instanceof FibView
           ? primitive.set(start, end, style, false, false, DEFAULT_FIB_LEVELS)
           : primitive instanceof RectangleView
-            ? primitive.set(start, end, style, false)
+            ? primitive.set(start, end, style, false, false, kind !== "rectangle", boxLabel(kind as BoxKind, "bullish"))
             : primitive.set(start, end, style, false);
+      };
       show(point, point, defaultStyleRef.current);
       previewRef.current = { primitive, show };
     },
@@ -326,6 +340,23 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
       })
       .catch(() => setError("Couldn't load your drawings. Refresh to try again."));
   }, [history, syncHistory, dropEntry, addEntry]);
+
+  /** Shows a drawing with this look at once, and counts it as what the server has (it is being saved, or was just restored). */
+  const setStyleLocal = useCallback(
+    (id: string, style: DrawingStyle) => {
+      const entry = entries.current.get(id);
+      if (!entry) return;
+      clearTimeout(entry.timer);
+      entry.pending = undefined;
+      entry.drawing = { ...entry.drawing, style };
+      entry.saved = style;
+      entry.sent = style;
+      entry.view.apply(entry.drawing, selectedIdRef.current === id);
+      if (selectedIdRef.current === id) setSelected(entry.drawing);
+      syncItems();
+    },
+    [syncItems],
+  );
 
   /** Adds a finished drawing: shows it, selects it, and saves it in the background. */
   const place = useCallback(
@@ -416,9 +447,36 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
     [changeSelectedData],
   );
 
+  /** Points the selected gap or block the other way: the direction, and the green or red it is drawn in, change together as one step. */
+  const setSelectedBias = useCallback(
+    (bias: Bias) => {
+      const entry = selectedIdRef.current ? entries.current.get(selectedIdRef.current) : undefined;
+      if (!entry || !isBoxDrawing(entry.drawing) || entry.drawing.kind === "rectangle") return;
+      const id = entry.drawing.id;
+      const kind = entry.drawing.kind;
+      const before = entry.drawing.data;
+      if ((before.bias ?? "bullish") === bias) return;
+      const after = { ...before, bias };
+      const styleBefore = entry.drawing.style;
+      const look = boxLook(kind, bias);
+      const styleAfter = { ...styleBefore, color: look.color, fill: look.fill };
+      setData(id, after);
+      setStyleLocal(id, styleAfter);
+      record({ type: "data", id, before, after, styleBefore, styleAfter });
+      updateDrawing(id, { data: after, style: { color: styleAfter.color, fill: styleAfter.fill } }).catch(() => {
+        setData(id, before);
+        setStyleLocal(id, styleBefore);
+        history.clear();
+        syncHistory();
+        setError("Couldn't save that change. Try again.");
+      });
+    },
+    [setData, setStyleLocal, record, history, syncHistory],
+  );
+
   /** Makes the selected rectangle carry on to the right edge of the chart, or stop at its corner. */
   const setSelectedExtendRight = useCallback(
-    (extendRight: boolean) => changeSelectedData((data, kind) => (kind === "rectangle" ? { ...(data as object), extendRight } as Drawing["data"] : null)),
+    (extendRight: boolean) => changeSelectedData((data, kind) => (isBoxKind(kind) ? { ...(data as object), extendRight } as Drawing["data"] : null)),
     [changeSelectedData],
   );
 
@@ -632,7 +690,7 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
           if (lineX !== null) consider(drawing.id, "vline", Math.abs(lineX - x), reach);
           continue;
         }
-        if (drawing.kind === "rectangle") {
+        if (isBoxKind(drawing.kind)) {
           const found = view.hit?.(x, y, reach, drawing.id === selectedIdRef.current, container.clientWidth - chart.priceScale("right").width());
           if (found) consider(drawing.id, found.part, found.distance, reach + 1e4, found.bonus);
           continue;
@@ -717,6 +775,8 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
             ? { ...base, kind: twoPointTool, data: { start: first, end: point, levels: [...DEFAULT_FIB_LEVELS] } }
             : twoPointTool === "rectangle"
               ? { ...base, kind: twoPointTool, style: { ...base.style, fill: base.style.color, fillOpacity: DEFAULT_FILL_OPACITY }, data: { start: first, end: point } }
+              : twoPointTool === "fvg" || twoPointTool === "breaker-block"
+                ? { ...base, kind: twoPointTool, style: boxLook(twoPointTool, "bullish"), data: { start: first, end: point, extendRight: true, bias: "bullish" as const } }
               : { ...base, kind: twoPointTool, data: { start: first, end: point } },
         );
         if (!stayRef.current) setTool("cursor");
@@ -777,7 +837,7 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
       } else if (drag.part === "vline") {
         const time = xToTime(chart, getAxis(), drag.startLineX + (x - drag.startX));
         if (time !== null) data = { time };
-      } else if (drag.startEnds && entry.drawing.kind === "rectangle" && isRectPart(drag.part) && drag.part !== "body") {
+      } else if (drag.startEnds && isBoxKind(entry.drawing.kind) && isRectPart(drag.part) && drag.part !== "body") {
         // Resizing: the sides being dragged follow the pointer, the others stay where they were.
         const first = drag.startEnds;
         let left = Math.min(first.start.x, first.end.x);
@@ -901,10 +961,12 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
         }
         case "data": {
           const target = undoing ? action.before : action.after;
+          const look = undoing ? action.styleBefore : action.styleAfter;
           if (!entries.current.has(action.id)) return;
           setData(action.id, target);
+          if (look) setStyleLocal(action.id, look);
           select(action.id);
-          updateDrawing(action.id, { data: target }).catch(failed);
+          updateDrawing(action.id, look ? { data: target, style: look } : { data: target }).catch(failed);
           return;
         }
         case "style": {
@@ -924,7 +986,7 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
         }
       }
     },
-    [addEntry, dropEntry, select, setData, syncItems, resync],
+    [addEntry, dropEntry, select, setData, setStyleLocal, syncItems, resync],
   );
 
   const step = useCallback(
@@ -975,6 +1037,7 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
     removeSelected,
     setSelectedLevels,
     setSelectedExtendRight,
+    setSelectedBias,
     undo,
     redo,
     canUndo,

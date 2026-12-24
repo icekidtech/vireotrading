@@ -27,6 +27,16 @@ const pointSchema = z.object({ time: z.number().int().min(0).max(4_102_444_800),
 export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.65, 0.705, 0.786, 0.886, 1, 1.272, 1.618] as const;
 const fibLevelSchema = z.number().refine((level) => (FIB_LEVELS as readonly number[]).includes(level), { message: 'Not an available level' });
 
+/** A box between two corners; shared by the rectangle, the fair value gap and the breaker block. */
+const boxSchema = z.object({
+  start: pointSchema,
+  end: pointSchema,
+  /** Carry on to the right edge of the chart. */
+  extendRight: z.boolean().optional(),
+  /** The direction a gap or block points (they are drawn green or red). Rectangles leave it out. */
+  bias: z.enum(['bullish', 'bearish']).optional(),
+});
+
 export const DATA_SCHEMAS = {
   'horizontal-line': z.object({ price: z.number().positive().max(1e9) }),
   /** A segment between two points. */
@@ -46,7 +56,11 @@ export const DATA_SCHEMAS = {
       .refine((levels) => new Set(levels).size === levels.length, { message: 'Levels must not repeat' }),
   }),
   /** A box between two opposite corners. */
-  rectangle: z.object({ start: pointSchema, end: pointSchema, /** Carry on to the right edge of the chart. */ extendRight: z.boolean().optional() }),
+  rectangle: boxSchema,
+  /** A fair value gap: a box, marked as one, with the direction it points. */
+  fvg: boxSchema,
+  /** A breaker block: a box, marked as one, with the direction it points. */
+  'breaker-block': boxSchema,
   /** A vertical line at one moment. */
   'vertical-line': z.object({ time: pointSchema.shape.time }),
 } as const;

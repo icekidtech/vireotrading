@@ -83,6 +83,10 @@ function toolHint(tool: Tool, stay: boolean): string | null {
       return "Click where the ray starts, then click a point it passes through." + end;
     case "extended-line":
       return "Click two points; the line continues past both." + end;
+    case "fvg":
+      return "Click one edge of the gap, then the other." + end;
+    case "breaker-block":
+      return "Click one corner of the block, then the opposite corner." + end;
     case "rectangle":
       return "Click one corner, then the opposite corner." + end;
     case "fib-retracement":
@@ -451,6 +455,7 @@ export function PriceChart({ symbols, defaultStyle, savedColors }: { symbols: Ma
             onChangeDefault={drawing.changeDefault}
             onChangeLevels={drawing.setSelectedLevels}
             onChangeExtendRight={drawing.setSelectedExtendRight}
+            onChangeBias={drawing.setSelectedBias}
             onDeleteSelected={drawing.removeSelected}
             onSelect={drawing.select}
             onDelete={drawing.removeMany}

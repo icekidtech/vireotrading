@@ -50,7 +50,29 @@ export const fibDataSchema = z.object({
 export const fibPrice = (start: Point, end: Point, level: number) => end.price + (start.price - end.price) * level;
 
 /** A box between two opposite corners; `extendRight` carries it on to the right edge of the chart. */
-export const rectangleDataSchema = z.object({ start: pointSchema, end: pointSchema, extendRight: z.boolean().optional() });
+export const rectangleDataSchema = z.object({
+  start: pointSchema,
+  end: pointSchema,
+  extendRight: z.boolean().optional(),
+  /** The direction a fair value gap or breaker block points. Plain rectangles leave it out. */
+  bias: z.enum(["bullish", "bearish"]).optional(),
+});
+export type Bias = NonNullable<z.infer<typeof rectangleDataSchema>["bias"]>;
+
+/** The drawings that are boxes: a plain rectangle, a fair value gap and a breaker block. */
+export const BOX_KINDS = ["rectangle", "fvg", "breaker-block"] as const;
+export type BoxKind = (typeof BOX_KINDS)[number];
+export const isBoxKind = (kind: string): kind is BoxKind => (BOX_KINDS as readonly string[]).includes(kind);
+export type BoxDrawing = Extract<Drawing, { kind: BoxKind }>;
+export const isBoxDrawing = (drawing: Drawing): drawing is BoxDrawing => isBoxKind(drawing.kind);
+/** What the boxes are called. */
+export const BOX_NAMES: Record<BoxKind, string> = { rectangle: "Rectangle", fvg: "FVG box", "breaker-block": "Breaker block" };
+const BIAS_COLORS: Record<Bias, string> = { bullish: "#2ebd85", bearish: "#f6465d" };
+/** How a new fair value gap or breaker block (or one switched to the other direction) looks. */
+export function boxLook(kind: BoxKind, bias: Bias): DrawingStyle {
+  const color = BIAS_COLORS[bias];
+  return { color, fill: color, fillOpacity: 0.2, width: kind === "fvg" ? 1 : 2, line: kind === "fvg" ? "dotted" : "solid" };
+}
 /** How opaque a new rectangle's fill is. */
 export const DEFAULT_FILL_OPACITY = 0.15;
 
@@ -71,6 +93,8 @@ const variants = (symbol: z.ZodString) =>
     variant("ray", trendLineDataSchema, symbol),
     variant("fib-retracement", fibDataSchema, symbol),
     variant("rectangle", rectangleDataSchema, symbol),
+    variant("fvg", rectangleDataSchema, symbol),
+    variant("breaker-block", rectangleDataSchema, symbol),
     variant("vertical-line", verticalLineDataSchema, symbol),
   ] as const;
 
@@ -81,7 +105,7 @@ export type HorizontalLine = Extract<Drawing, { kind: "horizontal-line" }>;
 export type VerticalLine = Extract<Drawing, { kind: "vertical-line" }>;
 
 /** The drawings made of two points, and how far each continues past them. */
-export const TWO_POINT_EXTENSION = { "trend-line": "none", "extended-line": "both", ray: "end", "fib-retracement": "none", rectangle: "none" } as const;
+export const TWO_POINT_EXTENSION = { "trend-line": "none", "extended-line": "both", ray: "end", "fib-retracement": "none", rectangle: "none", fvg: "none", "breaker-block": "none" } as const;
 export type TwoPointKind = keyof typeof TWO_POINT_EXTENSION;
 export type Extension = (typeof TWO_POINT_EXTENSION)[TwoPointKind];
 export type TwoPointDrawing = Extract<Drawing, { kind: TwoPointKind }>;

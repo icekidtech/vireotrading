@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_FILL_OPACITY, DRAWING_COLORS, FIB_LEVELS, LINE_STYLES, LINE_WIDTHS, type Drawing, type DrawingStyle } from "@/lib/drawings";
+import { type Bias, BOX_NAMES, DEFAULT_FILL_OPACITY, isBoxDrawing, DRAWING_COLORS, FIB_LEVELS, LINE_STYLES, LINE_WIDTHS, type Drawing, type DrawingStyle } from "@/lib/drawings";
 import { useEffect, useRef, useState } from "react";
 import { FIB_COLORS } from "./fib";
 import { formatMoment } from "./trend-line";
@@ -66,6 +66,26 @@ const TOOLS: { id: Tool; label: string; icon: React.ReactNode }[] = [
       <>
         <path d="M3 5h18M3 10h18M3 15h18M3 20h18" />
         <path d="M5 19L19 6" />
+      </>
+    ),
+  },
+  {
+    id: "fvg",
+    label: "FVG box",
+    icon: (
+      <>
+        <rect x="4" y="5" width="16" height="14" rx="1" strokeDasharray="2 3" />
+        <path d="M8 16l3-3 2 2 3-4" />
+      </>
+    ),
+  },
+  {
+    id: "breaker-block",
+    label: "Breaker block",
+    icon: (
+      <>
+        <rect x="4" y="5" width="16" height="14" rx="1" />
+        <path d="M4 12h16M9 5v14" />
       </>
     ),
   },
@@ -166,7 +186,7 @@ const KIND_NAMES: Record<Drawing["kind"], string> = {
   ray: "Ray",
   "vertical-line": "Vertical line",
   "fib-retracement": "Fib retracement",
-  rectangle: "Rectangle",
+  ...BOX_NAMES,
 };
 const kindName = (drawing: Drawing) => KIND_NAMES[drawing.kind];
 /** A short description of where a drawing is: its price, or from which price to which. */
@@ -280,19 +300,33 @@ function StyleControls({ style, onChange, palette }: { style: DrawingStyle; onCh
 function RectangleControls({
   style,
   extendRight,
+  bias,
   palette,
   onRestyle,
   onExtendRight,
+  onBias,
 }: {
   style: DrawingStyle;
   extendRight: boolean;
+  /** Which way a gap or block points; null for a plain rectangle, which has no direction. */
+  bias: Bias | null;
   palette: Palette;
   onRestyle: (changes: Partial<DrawingStyle>) => void;
   onExtendRight: (extend: boolean) => void;
+  onBias: (bias: Bias) => void;
 }) {
   const opacity = Math.round((style.fillOpacity ?? DEFAULT_FILL_OPACITY) * 100);
   return (
     <div className={styles.fillBox}>
+      {bias ? (
+        <div className={styles.group} role="radiogroup" aria-label="Direction">
+          {(["bullish", "bearish"] as const).map((value) => (
+            <button key={value} type="button" role="radio" aria-checked={bias === value} className={styles.biasChoice} onClick={() => onBias(value)}>
+              {value === "bullish" ? "Bullish" : "Bearish"}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <span className={styles.title}>Fill</span>
       <ColorField color={style.fill ?? style.color} onChange={(next) => onRestyle({ fill: next })} palette={palette} label="Fill" />
       <label className={styles.sliderRow}>
@@ -354,6 +388,7 @@ function Properties({
   onChangeDefault,
   onChangeLevels,
   onChangeExtendRight,
+  onChangeBias,
   onDelete,
 }: {
   selected: Drawing | null;
@@ -364,6 +399,7 @@ function Properties({
   onChangeDefault: (changes: Partial<DrawingStyle>) => void;
   onChangeLevels: (levels: number[]) => void;
   onChangeExtendRight: (extend: boolean) => void;
+  onChangeBias: (bias: Bias) => void;
   onDelete: () => void;
 }) {
   if (selected) {
@@ -381,8 +417,16 @@ function Properties({
         </div>
         <StyleControls style={selected.style} onChange={onRestyle} palette={palette} />
         {selected.kind === "fib-retracement" ? <FibLevels levels={selected.data.levels} onChange={onChangeLevels} /> : null}
-        {selected.kind === "rectangle" ? (
-          <RectangleControls style={selected.style} extendRight={selected.data.extendRight ?? false} palette={palette} onRestyle={onRestyle} onExtendRight={onChangeExtendRight} />
+        {isBoxDrawing(selected) ? (
+          <RectangleControls
+            style={selected.style}
+            extendRight={selected.data.extendRight ?? false}
+            bias={selected.kind !== "rectangle" ? (selected.data.bias ?? "bullish") : null}
+            palette={palette}
+            onRestyle={onRestyle}
+            onExtendRight={onChangeExtendRight}
+            onBias={onChangeBias}
+          />
         ) : null}
         <p className={styles.note}>New lines start with this look.</p>
       </section>
@@ -412,6 +456,7 @@ export function SidePanel({
   onChangeDefault,
   onChangeLevels,
   onChangeExtendRight,
+  onChangeBias,
   onDeleteSelected,
   onSelect,
   onDelete,
@@ -427,6 +472,7 @@ export function SidePanel({
   onChangeDefault: (changes: Partial<DrawingStyle>) => void;
   onChangeLevels: (levels: number[]) => void;
   onChangeExtendRight: (extend: boolean) => void;
+  onChangeBias: (bias: Bias) => void;
   onDeleteSelected: () => void;
   onSelect: (id: string) => void;
   onDelete: (ids: string[]) => void;
@@ -448,7 +494,7 @@ export function SidePanel({
   return (
     <aside className={styles.manager} aria-label="Side panel">
       <StayToggle stay={stay} onToggle={onToggleStay} />
-      <Properties selected={selected} defaultStyle={defaultStyle} tool={tool} palette={palette} onRestyle={onRestyle} onChangeDefault={onChangeDefault} onChangeLevels={onChangeLevels} onChangeExtendRight={onChangeExtendRight} onDelete={onDeleteSelected} />
+      <Properties selected={selected} defaultStyle={defaultStyle} tool={tool} palette={palette} onRestyle={onRestyle} onChangeDefault={onChangeDefault} onChangeLevels={onChangeLevels} onChangeExtendRight={onChangeExtendRight} onChangeBias={onChangeBias} onDelete={onDeleteSelected} />
 
       <div className={styles.managerHead}>
         <label className={styles.checkRow}>

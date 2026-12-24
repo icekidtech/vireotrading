@@ -476,3 +476,33 @@
   min-width: 0;
   accent-color: var(--accent);
 }
+
+.biasChoice {
+  flex: 1;
+  height: 30px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.biasChoice:first-child {
+  border-radius: 8px 0 0 8px;
+}
+
+.biasChoice:last-child {
+  border-left: 0;
+  border-radius: 0 8px 8px 0;
+}
+
+.biasChoice[aria-checked="true"] {
+  border-color: var(--accent);
+  background: var(--surface-raised);
+  color: var(--text);
+}
+
+.biasChoice[aria-checked="true"] + .biasChoice {
+  border-left: 1px solid var(--accent);
+}

@@ -378,4 +378,27 @@ describe('drawings (e2e)', () => {
       await send(box({ extendRight: 'yes' })).expect(400);
     });
   });
+
+  describe('fair value gaps and breaker blocks', () => {
+    const two = { start: { time: 1_700_000_000, price: 2000 }, end: { time: 1_700_864_000, price: 2100 } };
+
+    it('save with a direction, and flipping the direction changes the data and the colours in one request', async () => {
+      const val = await app.get(AuthService).register('val@example.com', PASSWORD);
+      const token = { token: val.accessToken };
+      const gap = (await as(token).post('/drawings', { symbol: 'XAUUSD', kind: 'fvg', data: { ...two, extendRight: true, bias: 'bullish' }, style: { ...style, color: '#2ebd85', fill: '#2ebd85', fillOpacity: 0.2 } }).expect(201)).body;
+      const block = (await as(token).post('/drawings', { symbol: 'XAUUSD', kind: 'breaker-block', data: { ...two, bias: 'bearish' }, style }).expect(201)).body;
+      expect([gap.kind, block.kind]).toEqual(['fvg', 'breaker-block']);
+
+      const flipped = await as(token).patch(`/drawings/${gap.id}`, { data: { ...two, extendRight: true, bias: 'bearish' }, style: { color: '#f6465d', fill: '#f6465d' } }).expect(200);
+      expect(flipped.body.data.bias).toBe('bearish');
+      expect(flipped.body.style).toMatchObject({ color: '#f6465d', fill: '#f6465d', fillOpacity: 0.2, width: 2 });
+    });
+
+    it('refuses a direction that is not bullish or bearish', async () => {
+      const wes = await app.get(AuthService).register('wes@example.com', PASSWORD);
+      const send = (kind: string, bias: unknown) => as({ token: wes.accessToken }).post('/drawings', { symbol: 'XAUUSD', kind, data: { ...two, bias }, style });
+      await send('fvg', 'sideways').expect(400);
+      await send('breaker-block', 5).expect(400);
+    });
+  });
 });
