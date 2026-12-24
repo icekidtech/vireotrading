@@ -3,7 +3,11 @@ import { firstForwardedIp } from "./backend";
 import { loginSchema, registerSchema, themeSchema } from "./schemas";
 
 describe("registerSchema", () => {
-  const ok = { email: "  Trader@Example.com ", password: "correct horse battery", confirmPassword: "correct horse battery" };
+  const ok = { email: "  Trader@Example.com ", password: "correct horse battery", confirmPassword: "correct horse battery", acceptTerms: "on" };
+
+  it("needs the terms box ticked", () => {
+    expect(registerSchema.safeParse({ ...ok, acceptTerms: null }).success).toBe(false);
+  });
 
   it("normalises the email", () => {
     expect(registerSchema.parse(ok).email).toBe("trader@example.com");

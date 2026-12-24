@@ -4,7 +4,7 @@ import type { PGlite } from '@electric-sql/pglite';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { AuthService } from '../src/auth/auth.service.js';
-import { createApp } from './create-app.js';
+import { ACCEPTED, createApp } from './create-app.js';
 
 const PASSWORD = 'correct horse battery';
 const SECRET_PASSWORD = 'zebra-unicorn-9981';
@@ -30,7 +30,7 @@ describe('logging (e2e)', () => {
   const security = (event: string) => logLines.filter((l) => l.context === 'Security' && l.message === event);
 
   it('logs a request with method, path, status, time, caller and request id', async () => {
-    const res = await http().post('/auth/register').send({ email: 'log1@example.com', password: PASSWORD }).expect(201);
+    const res = await http().post('/auth/register').send({ ...ACCEPTED, email: 'log1@example.com', password: PASSWORD }).expect(201);
 
     const line = requests().find((l) => l.path === '/auth/register')!;
     expect(line).toMatchObject({ level: 'log', method: 'POST', path: '/auth/register', status: 201 });
@@ -92,7 +92,7 @@ describe('logging (e2e)', () => {
 
   it('never writes passwords, tokens, email addresses or request bodies', async () => {
     const email = 'secret-person@example.com';
-    const reg = await http().post('/auth/register').send({ email, password: SECRET_PASSWORD }).expect(201);
+    const reg = await http().post('/auth/register').send({ ...ACCEPTED, email, password: SECRET_PASSWORD }).expect(201);
     await http().post('/auth/login').send({ email, password: 'wrong-' + SECRET_PASSWORD }).expect(401);
     await http().post('/auth/login').send({ email, password: SECRET_PASSWORD }).expect(200);
     await http().get('/auth/me').set('Authorization', `Bearer ${reg.body.accessToken}`).expect(200);

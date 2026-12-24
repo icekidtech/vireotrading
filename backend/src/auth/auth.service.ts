@@ -18,6 +18,7 @@ import {
 import type { Env } from '../config/env.js';
 import { describeWait, EmailRateLimiter } from '../email/email-rate-limiter.js';
 import { EmailService } from '../email/email.service.js';
+import { LEGAL_VERSIONS } from '../legal/versions.js';
 import { AppLogger } from '../logging/app-logger.js';
 import { hashEmail } from '../logging/identity.js';
 import { UsersRepository, type User } from '../users/users.repository.js';
@@ -42,7 +43,8 @@ export class AuthService {
 
   async register(email: string, password: string): Promise<AuthResult> {
     // Insert and let the unique index decide (409): a lookup first would race.
-    const user = await this.users.create(email, await this.passwordHasher.hash(password));
+    // The sign-up route only lets through requests that accept these versions.
+    const user = await this.users.create(email, await this.passwordHasher.hash(password), LEGAL_VERSIONS);
     this.logger.security('log', 'account_created', { userId: user.id });
     this.sendVerificationInBackground(user);
     return { user, ...(await this.issue(user)) };

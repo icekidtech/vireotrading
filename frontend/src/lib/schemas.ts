@@ -16,6 +16,8 @@ export const registerSchema = z
     email,
     password: z.string().min(MIN_PASSWORD_LENGTH, `Use at least ${MIN_PASSWORD_LENGTH} characters`).max(128, "Use at most 128 characters"),
     confirmPassword: z.string(),
+    // A ticked checkbox posts "on"; an unticked one posts nothing.
+    acceptTerms: z.literal("on", "Tick the box to accept the Terms of Service and Privacy Policy"),
   })
   .refine((value) => value.password === value.confirmPassword, {
     path: ["confirmPassword"],
@@ -45,11 +47,13 @@ export interface FormState {
   /** A message about the whole form (wrong password, server problem). */
   error?: string;
   /** Messages for single fields. */
-  fieldErrors?: Partial<Record<"email" | "password" | "confirmPassword", string>>;
+  fieldErrors?: Partial<Record<"email" | "password" | "confirmPassword" | "acceptTerms", string>>;
   /** A friendly confirmation (for example "we sent you an email"). */
   message?: string;
   /** The task finished (for example the email was confirmed). */
   done?: boolean;
+  /** Echoed back so the box stays ticked after another field's error. */
+  accepted?: boolean;
   /** Echoed back so the field keeps its value after an error. The password is never echoed. */
   email?: string;
 }

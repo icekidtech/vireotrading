@@ -9,7 +9,7 @@ import request from 'supertest';
 import { AuthService } from '../src/auth/auth.service.js';
 import { EmailRateLimiter } from '../src/email/email-rate-limiter.js';
 import { emailRequests, emailTokens, users } from '../src/db/schema.js';
-import { createApp, tokenFromEmail, type SentEmail } from './create-app.js';
+import { ACCEPTED, createApp, tokenFromEmail, type SentEmail } from './create-app.js';
 
 const PASSWORD = 'correct horse battery';
 const NEW_PASSWORD = 'a brand new passphrase';
@@ -245,7 +245,7 @@ describe('email flows when email is not configured (e2e)', () => {
   });
 
   it('still lets people sign up, and sends nothing', async () => {
-    await request(app.getHttpServer()).post('/auth/register').send({ email: 'quiet@example.com', password: PASSWORD }).expect(201);
+    await request(app.getHttpServer()).post('/auth/register').send({ ...ACCEPTED, email: 'quiet@example.com', password: PASSWORD }).expect(201);
     await settle();
     expect(sent).toHaveLength(0);
   });

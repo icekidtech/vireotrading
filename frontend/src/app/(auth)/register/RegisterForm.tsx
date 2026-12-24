@@ -39,6 +39,35 @@ export function RegisterForm() {
           autoComplete="new-password"
           error={state.fieldErrors?.confirmPassword}
         />
+        <div className="field">
+          <label className={styles.consent}>
+            <input
+              type="checkbox"
+              name="acceptTerms"
+              required
+              defaultChecked={state.accepted}
+              aria-invalid={state.fieldErrors?.acceptTerms ? true : undefined}
+              aria-describedby={state.fieldErrors?.acceptTerms ? "accept-terms-error" : undefined}
+            />
+            {/* New tabs, so reading the documents doesn't lose what has been typed. */}
+            <span>
+              I agree to the{" "}
+              <Link href="/terms" target="_blank">
+                Terms of Service
+              </Link>{" "}
+              and{" "}
+              <Link href="/privacy" target="_blank">
+                Privacy Policy
+              </Link>
+              , and I am at least 18.
+            </span>
+          </label>
+          {state.fieldErrors?.acceptTerms ? (
+            <p id="accept-terms-error" className="fieldError" role="alert">
+              {state.fieldErrors.acceptTerms}
+            </p>
+          ) : null}
+        </div>
         <SubmitButton pendingLabel="Creating account…">Create account</SubmitButton>
       </form>
       <p className={styles.alt}>

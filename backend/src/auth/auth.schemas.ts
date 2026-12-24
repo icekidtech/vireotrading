@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { LEGAL_VERSIONS } from '../legal/versions.js';
 
 /** Sign-up and reset only check length for now; stricter rules come later. */
 const MIN_PASSWORD_LENGTH = 8;
@@ -9,6 +10,9 @@ const email = z.string().trim().toLowerCase().max(254).pipe(z.email());
 export const registerSchema = z.object({
   email,
   password: z.string().min(MIN_PASSWORD_LENGTH, `Password must be at least ${MIN_PASSWORD_LENGTH} characters`).max(128),
+  // The versions the person was shown and agreed to. An older or missing one is refused.
+  termsVersion: z.literal(LEGAL_VERSIONS.terms, 'Accept the current Terms of Service'),
+  privacyVersion: z.literal(LEGAL_VERSIONS.privacy, 'Accept the current Privacy Policy'),
 });
 export type RegisterBody = z.infer<typeof registerSchema>;
 

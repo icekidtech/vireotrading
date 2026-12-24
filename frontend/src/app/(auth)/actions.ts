@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { backendFetch } from "@/lib/backend";
 import { getClientIp, getCurrentUser } from "@/lib/dal";
+import { LEGAL_VERSIONS } from "@/lib/legal";
 import {
   forgotPasswordSchema,
   loginSchema,
@@ -45,7 +46,7 @@ function firstFieldErrors(issues: { path: PropertyKey[]; message: string }[]): F
   const fieldErrors: NonNullable<FormState["fieldErrors"]> = {};
   for (const issue of issues) {
     const key = issue.path[0];
-    if ((key === "email" || key === "password" || key === "confirmPassword") && !fieldErrors[key]) {
+    if ((key === "email" || key === "password" || key === "confirmPassword" || key === "acceptTerms") && !fieldErrors[key]) {
       fieldErrors[key] = issue.message;
     }
   }
@@ -81,24 +82,31 @@ export async function registerAction(_previous: FormState, formData: FormData): 
     email,
     password: formData.get("password"),
     confirmPassword: formData.get("confirmPassword"),
+    acceptTerms: formData.get("acceptTerms"),
   });
-  if (!parsed.success) return { email, fieldErrors: firstFieldErrors(parsed.error.issues) };
+  const accepted = formData.get("acceptTerms") === "on";
+  if (!parsed.success) return { email, accepted, fieldErrors: firstFieldErrors(parsed.error.issues) };
 
   const response = await backendFetch("/auth/register", {
     method: "POST",
-    body: { email: parsed.data.email, password: parsed.data.password },
+    body: {
+      email: parsed.data.email,
+      password: parsed.data.password,
+      termsVersion: LEGAL_VERSIONS.terms,
+      privacyVersion: LEGAL_VERSIONS.privacy,
+    },
     clientIp: await getClientIp(),
   });
 
   if (response.status === 201) {
     const tokens = parseTokenPair(response.data);
-    if (!tokens) return { email, error: GENERIC_ERROR };
+    if (!tokens) return { email, accepted, error: GENERIC_ERROR };
     await startSession(tokens, response.data);
     redirect("/dashboard");
   }
-  if (response.status === 409) return { email, fieldErrors: { email: "An account with this email already exists." } };
-  if (response.status === 429) return { email, error: "Too many attempts. Wait a minute and try again." };
-  return { email, error: GENERIC_ERROR };
+  if (response.status === 409) return { email, accepted, fieldErrors: { email: "An account with this email already exists." } };
+  if (response.status === 429) return { email, accepted, error: "Too many attempts. Wait a minute and try again." };
+  return { email, accepted, error: GENERIC_ERROR };
 }
 
 export async function logoutAction(): Promise<void> {

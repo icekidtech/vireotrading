@@ -1,0 +1,220 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "66c0410a-f68c-4fb7-a4c5-f6e0ecceab2b",
+  "prevIds": [
+    "740cbf1f-0316-4786-905e-270b33715e8c"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "legal_acceptances"
+      ],
+      "writes": [
+        "s|tbl|public.legal_acceptances",
+        "n|tbl|public.legal_acceptances",
+        "e|tbl|public.legal_acceptances",
+        "n|rel|public.legal_acceptances",
+        "n|type|public.legal_acceptances",
+        "n|rel|public.legal_acceptances_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "legal_acceptances",
+        "legal_acceptances_user_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.legal_acceptances_user_id_idx",
+        "n|idx|public.legal_acceptances_user_id_idx",
+        "e|idx|public.legal_acceptances_user_id_idx",
+        "n|rel|public.legal_acceptances_user_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.legal_acceptances",
+        "n|sch|public",
+        "n|col|public.legal_acceptances.user_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "legal_acceptances"
+      ],
+      "writes": [
+        "s|fk|public.legal_acceptances.legal_acceptances_user_id_users_id_fkey",
+        "n|fk|public.legal_acceptances.legal_acceptances_user_id_users_id_fkey",
+        "e|fk|public.legal_acceptances.legal_acceptances_user_id_users_id_fkey",
+        "n|con|public.legal_acceptances.legal_acceptances_user_id_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.legal_acceptances",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.legal_acceptances.user_id",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "legal_acceptances",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "legal_acceptances",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "legal_acceptances",
+        "name": "user_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "legal_acceptances",
+        "name": "document",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "legal_acceptances",
+        "name": "version",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "legal_acceptances",
+        "name": "accepted_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "legal_acceptances",
+        "name": "legal_acceptances_user_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "legal_acceptances",
+        "name": "legal_acceptances_user_id_users_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "user_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "legal_acceptances",
+        "name": "legal_acceptances_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

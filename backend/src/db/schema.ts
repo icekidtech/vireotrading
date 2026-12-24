@@ -19,6 +19,24 @@ export const users = pgTable('users', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * What each person agreed to, and when. Rows are only added, so the history survives new versions: this is the
+ * evidence of which text somebody accepted.
+ */
+export const legalAcceptances = pgTable(
+  'legal_acceptances',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    document: text().$type<'terms' | 'privacy'>().notNull(),
+    version: text().notNull(),
+    acceptedAt: timestamp('accepted_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('legal_acceptances_user_id_idx').on(t.userId)],
+);
+
 /** One row per refresh token. `id` is the SHA-256 of the token: the token itself is never stored. */
 export const refreshTokens = pgTable(
   'refresh_tokens',

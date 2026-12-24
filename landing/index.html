@@ -8,7 +8,7 @@
       name="description"
       content="Vireo Trading is a charting platform with simple drawing tools and AI that does the manual marking for you. Early access is open."
     />
-    <meta name="theme-color" content="#05161a" />
+    <meta name="theme-color" content="#020c0f" />
     <meta property="og:title" content="Vireo Trading: charting that does the busywork" />
     <meta
       property="og:description"
@@ -18,6 +18,8 @@
     <link rel="icon" type="image/png" href="/icon.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <script src="/theme-init.js"></script>
+    <!-- Linked here, not imported by the script, so the page never paints unstyled. -->
+    <link rel="stylesheet" href="/src/style.css" />
     <script type="module" src="/src/main.ts"></script>
   </head>
   <body>
@@ -33,6 +35,7 @@
         <a href="#tools">Tools</a>
         <a href="#ai">AI</a>
         <a href="#markets">Markets</a>
+        <a href="#faq">FAQ</a>
       </nav>
       <div class="header-end">
         <div class="theme" role="radiogroup" aria-label="Colour theme" id="theme-switch">
@@ -51,24 +54,37 @@
     <main>
       <section class="hero">
         <div class="hero-copy">
-          <p class="pill reveal">Early access</p>
-          <h1 class="reveal">Charting that does <span class="accent">the busywork.</span></h1>
-          <p class="lead reveal">
+          <p class="badge enter"><span class="badge-tag">New</span><span class="badge-text">AI that marks your chart</span></p>
+          <h1 class="enter">Charting that does <span class="accent">the busywork.</span></h1>
+          <p class="lead enter">
             Vireo Trading keeps the tools simple and lets AI handle the manual marking. Draw less, and spend your time on
             the decision.
           </p>
-          <div class="cta reveal">
+          <div class="cta enter">
             <a class="btn" href="%VITE_APP_URL%/register">Get early access</a>
             <a class="btn btn-quiet" href="#tools">See the tools</a>
           </div>
         </div>
-        <div class="hero-visual reveal" aria-hidden="true">
-          <svg id="hero-chart" class="chart" viewBox="0 0 640 400" preserveAspectRatio="xMidYMid meet"></svg>
+        <div class="stage">
+          <div class="deck">
+            <div class="screen screen-back" aria-hidden="true">
+              <img src="/hero/chart-back.webp" alt="" width="2000" height="995" />
+            </div>
+            <div class="screen screen-front">
+              <img
+                src="/hero/chart-front.webp"
+                alt="The Vireo Trading chart: one-minute gold candles with two trend lines, the drawing tools and the line list"
+                width="2000"
+                height="995"
+                fetchpriority="high"
+              />
+            </div>
+          </div>
         </div>
       </section>
 
-      <section class="section" aria-labelledby="why-title">
-        <div class="section-head reveal">
+      <section class="section features" aria-labelledby="why-title">
+        <div class="section-head center reveal">
           <p class="eyebrow">Why Vireo</p>
           <h2 id="why-title">Powerful charts shouldn't be hard work.</h2>
           <p class="section-lead">
@@ -76,121 +92,173 @@
             the opposite: a focused set of tools that feels simple, with AI doing the repetitive part.
           </p>
         </div>
-        <div class="trio">
-          <article class="card reveal">
-            <svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M12 4v16" /></svg>
-            <h3>Simple by default</h3>
-            <p>A clean chart and the tools you actually reach for. Advanced options stay out of the way until you want them.</p>
+        <div class="bento">
+          <article class="card card-wide reveal">
+            <h3>Simple drawing tools</h3>
+            <p>Click to place a line, drag to move it. Advanced options stay out of the way until you want them.</p>
+            <svg class="art art-draw" viewBox="0 0 470 180" aria-hidden="true">
+              <path class="wick up" d="M40 122v46" /><rect class="up" x="36" y="132" width="8" height="26" rx="1.5" />
+              <path class="wick up" d="M64 110v42" /><rect class="up" x="60" y="120" width="8" height="22" rx="1.5" />
+              <path class="wick down" d="M88 116v38" /><rect class="down" x="84" y="126" width="8" height="18" rx="1.5" />
+              <path class="wick up" d="M112 94v50" /><rect class="up" x="108" y="104" width="8" height="30" rx="1.5" />
+              <path class="wick up" d="M136 86v40" /><rect class="up" x="132" y="96" width="8" height="20" rx="1.5" />
+              <path class="wick down" d="M160 98v44" /><rect class="down" x="156" y="108" width="8" height="24" rx="1.5" />
+              <path class="wick down" d="M184 106v36" /><rect class="down" x="180" y="116" width="8" height="16" rx="1.5" />
+              <path class="wick up" d="M208 82v52" /><rect class="up" x="204" y="92" width="8" height="32" rx="1.5" />
+              <path class="wick up" d="M232 70v42" /><rect class="up" x="228" y="80" width="8" height="22" rx="1.5" />
+              <path class="wick down" d="M256 78v40" /><rect class="down" x="252" y="88" width="8" height="20" rx="1.5" />
+              <path class="wick up" d="M280 62v44" /><rect class="up" x="276" y="72" width="8" height="24" rx="1.5" />
+              <path class="wick up" d="M304 50v46" /><rect class="up" x="300" y="60" width="8" height="26" rx="1.5" />
+              <path class="wick down" d="M328 60v38" /><rect class="down" x="324" y="70" width="8" height="18" rx="1.5" />
+              <path class="wick up" d="M352 44v46" /><rect class="up" x="348" y="54" width="8" height="26" rx="1.5" />
+              <path class="wick up" d="M376 32v42" /><rect class="up" x="372" y="42" width="8" height="22" rx="1.5" />
+              <path class="wick down" d="M400 40v40" /><rect class="down" x="396" y="50" width="8" height="20" rx="1.5" />
+              <path class="wick up" d="M424 24v44" /><rect class="up" x="420" y="34" width="8" height="24" rx="1.5" />
+              <path class="level draw" pathLength="1" d="M20 60H450" />
+              <path class="trend draw" pathLength="1" d="M40 162L424 62" />
+              <circle class="handle" cx="40" cy="162" r="5" /><circle class="handle" cx="424" cy="62" r="5" />
+            </svg>
+          </article>
+          <article class="card card-wide reveal">
+            <h3>Live Gold and Bitcoin</h3>
+            <p>The candle being formed moves with every price, from the 1-minute chart up to the weekly.</p>
+            <div class="art art-markets" aria-hidden="true">
+              <div class="market"><strong>XAUUSD</strong><span>Gold</span><em>Live</em></div>
+              <div class="market"><strong>BTCUSD</strong><span>Bitcoin</span><em>Live</em></div>
+              <ul class="chips"><li>1m</li><li>5m</li><li>15m</li><li>30m</li><li class="on">1h</li><li>4h</li><li>1d</li><li>1w</li></ul>
+            </div>
           </article>
           <article class="card reveal">
-            <svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17l5-6 4 3 5-8" /><circle cx="19" cy="6" r="1.5" /></svg>
+            <h3>Your lines, your look</h3>
+            <p>Pick colour, thickness and style. Colours you choose are kept as presets.</p>
+            <svg class="art art-style" viewBox="0 0 300 140" aria-hidden="true">
+              <circle cx="66" cy="34" r="12" fill="#f5c542" /><circle cx="108" cy="34" r="12" fill="#4a90ff" />
+              <circle cx="150" cy="34" r="12" fill="#a56bff" /><circle cx="192" cy="34" r="12" fill="#ff9f43" />
+              <circle cx="234" cy="34" r="12" fill="#0f969c" /><circle class="ring" cx="234" cy="34" r="17" />
+              <path class="sample draw" pathLength="1" d="M56 76H244" />
+              <path class="sample dashed" d="M56 100H244" />
+              <path class="sample dotted" d="M56 124H244" />
+            </svg>
+          </article>
+          <article class="card reveal">
+            <h3>Saved to your account</h3>
+            <p>Drawings are there after a reload and on any device. Sessions are kept out of reach of page scripts.</p>
+            <svg class="art art-sync" viewBox="0 0 300 140" aria-hidden="true">
+              <rect class="device" x="24" y="34" width="96" height="66" rx="8" /><path class="device" d="M14 112h116" />
+              <rect class="device" x="226" y="30" width="48" height="88" rx="10" /><path class="device" d="M242 108h16" />
+              <path class="link draw" pathLength="1" d="M128 72H218" />
+              <path class="mini draw" pathLength="1" d="M38 84l20-18 16 8 32-26" />
+              <path class="mini draw" pathLength="1" d="M235 82l9-10 7 5 14-18" />
+              <circle class="node" cx="173" cy="72" r="17" /><path class="tick" d="M165 72l6 6 11-12" />
+            </svg>
+          </article>
+          <article class="card card-ai reveal">
             <h3>AI that marks the chart</h3>
-            <p>It finds patterns and draws them for you. Everything it draws is yours to move, change or delete.</p>
-          </article>
-          <article class="card reveal">
-            <svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4v5c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V7z" /></svg>
-            <h3>Your account, locked down</h3>
-            <p>Sessions are kept out of reach of page scripts and renew quietly, so you stay signed in without leaving the door open.</p>
+            <p>It finds patterns and draws them for you. Everything it draws is yours to move or delete.</p>
+            <svg class="art art-ai" viewBox="0 0 300 100" aria-hidden="true">
+              <path class="price draw" pathLength="1" d="M20 82L62 58 92 68 140 34 176 48 224 22 280 12" />
+              <rect class="found" x="84" y="42" width="72" height="30" rx="5" />
+            </svg>
           </article>
         </div>
       </section>
 
       <section class="section" id="tools" aria-labelledby="tools-title">
-        <div class="section-head reveal">
-          <p class="eyebrow">Drawing tools</p>
-          <h2 id="tools-title">The tools traders ask for, shipped one at a time.</h2>
+        <div class="split-head reveal">
+          <div>
+            <p class="eyebrow">Drawing tools</p>
+            <h2 id="tools-title">The tools traders ask for, shipped one at a time.</h2>
+          </div>
           <p class="section-lead">
-            Each tool is built and tested with real traders before the next one starts. These are on the way, so you'll see
-            new ones appear as early access grows.
+            Each tool is built and tested with real traders before the next one starts. Nine are live today, and new ones
+            appear as early access grows.
           </p>
         </div>
-        <ul class="tools">
-          <li class="tool reveal">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18L20 6" /><circle cx="4" cy="18" r="1.6" /><circle cx="20" cy="6" r="1.6" /></svg>
-            Trend line
-          </li>
-          <li class="tool reveal">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18" /><circle cx="12" cy="12" r="1.6" /></svg>
-            Horizontal line
-          </li>
-          <li class="tool reveal">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18" /><circle cx="12" cy="12" r="1.6" /></svg>
-            Vertical line
-          </li>
-          <li class="tool reveal">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19L21 5" /><path d="M14 11l7-6" class="dash" /><circle cx="3" cy="19" r="1.6" /><circle cx="10" cy="14" r="1.6" /></svg>
-            Extended line
-          </li>
-          <li class="tool reveal">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 10h18M3 15h18M3 20h18" /></svg>
-            Fibonacci retracement
-          </li>
-          <li class="tool reveal">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M3 14h18M3 8h18M3 3h18" /><path d="M6 20l4-12" class="dash" /></svg>
-            Fibonacci extension
-          </li>
-          <li class="tool reveal">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="12" rx="1.5" /></svg>
-            Rectangle
-          </li>
-          <li class="tool reveal">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18C8 18 8 6 13 6s5 12 8 12" /></svg>
-            Curve
-          </li>
-          <li class="tool reveal">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="6" rx="1" /><rect x="4" y="13" width="16" height="6" rx="1" class="dash" /></svg>
-            Fair value gap
-          </li>
-          <li class="tool reveal">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="16" rx="1.5" /><path d="M5 12h14" /></svg>
-            Breaker block
-          </li>
-          <li class="tool reveal">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="7" rx="1" /><rect x="4" y="11" width="16" height="9" rx="1" class="dash" /></svg>
-            Long position
-          </li>
-          <li class="tool reveal">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="9" rx="1" class="dash" /><rect x="4" y="13" width="16" height="7" rx="1" /></svg>
-            Short position
-          </li>
-          <li class="tool reveal">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 15l7-9 5 4-7 9H8z" /><path d="M5 20h14" /></svg>
-            Eraser
-          </li>
-          <li class="tool reveal">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6" /><path d="M20 20l-4.5-4.5M11 8v6M8 11h6" /></svg>
-            Zoom in and out
-          </li>
+        <div class="kits">
+          <article class="kit reveal">
+            <div class="kit-tile" aria-hidden="true">
+              <svg class="art glyph" viewBox="0 0 200 120"><path class="draw" pathLength="1" d="M28 94L172 30" /><path class="draw thin" pathLength="1" d="M20 62H180" /><path class="draw thin" pathLength="1" d="M132 14V106" /><circle class="handle" cx="64" cy="78" r="4.5" /><circle class="handle" cx="132" cy="48" r="4.5" /></svg>
+            </div>
+            <h3>Lines</h3>
+            <ul>
+              <li class="live"><span>Trend line</span><em>Live</em></li>
+              <li class="live"><span>Horizontal line</span><em>Live</em></li>
+              <li class="live"><span>Vertical line</span><em>Live</em></li>
+              <li class="live"><span>Extended line</span><em>Live</em></li>
+              <li class="live"><span>Ray</span><em>Live</em></li>
+            </ul>
+          </article>
+          <article class="kit reveal">
+            <div class="kit-tile" aria-hidden="true">
+              <svg class="art glyph" viewBox="0 0 200 120"><path class="draw thin" pathLength="1" d="M26 22H174" /><path class="draw thin" pathLength="1" d="M26 48H174" /><path class="draw thin" pathLength="1" d="M26 68H174" /><path class="draw thin" pathLength="1" d="M26 98H174" /><path class="draw dashed-guide" d="M44 98L156 22" /><circle class="handle" cx="44" cy="98" r="4.5" /><circle class="handle" cx="156" cy="22" r="4.5" /></svg>
+            </div>
+            <h3>Fibonacci</h3>
+            <ul>
+              <li class="live"><span>Retracement</span><em>Live</em></li>
+              <li class="soon-tool"><span>Extension</span><em>Soon</em></li>
+            </ul>
+          </article>
+          <article class="kit reveal">
+            <div class="kit-tile" aria-hidden="true">
+              <svg class="art glyph" viewBox="0 0 200 120"><rect class="found" x="34" y="30" width="96" height="60" rx="4" /><path class="draw" pathLength="1" d="M76 100C110 100 112 26 142 26s28 40 36 56" /><circle class="handle" cx="34" cy="30" r="4.5" /><circle class="handle" cx="130" cy="90" r="4.5" /></svg>
+            </div>
+            <h3>Shapes</h3>
+            <ul>
+              <li class="live"><span>Rectangle</span><em>Live</em></li>
+              <li class="soon-tool"><span>Curve</span><em>Soon</em></li>
+            </ul>
+          </article>
+          <article class="kit reveal">
+            <div class="kit-tile" aria-hidden="true">
+              <svg class="art glyph" viewBox="0 0 200 120"><rect class="gain" x="44" y="18" width="112" height="46" rx="4" /><rect class="loss" x="44" y="64" width="112" height="32" rx="4" /><path class="draw thin" pathLength="1" d="M32 64H168" /><path class="draw" pathLength="1" d="M52 70L82 56 104 66 146 28" /></svg>
+            </div>
+            <h3>Trade planning</h3>
+            <ul>
+              <li class="live"><span>Fair value gap</span><em>Live</em></li>
+              <li class="live"><span>Breaker block</span><em>Live</em></li>
+              <li class="soon-tool"><span>Long position</span><em>Soon</em></li>
+              <li class="soon-tool"><span>Short position</span><em>Soon</em></li>
+            </ul>
+          </article>
+        </div>
+        <ul class="extras reveal">
+          <li class="live"><span>Undo and redo</span><em>Live</em></li>
+          <li class="live"><span>Scroll or pinch to zoom</span><em>Live</em></li>
+          <li class="soon-tool"><span>Eraser</span><em>Soon</em></li>
         </ul>
       </section>
 
-      <section class="section split" id="ai" aria-labelledby="ai-title">
-        <div class="section-head reveal">
-          <p class="eyebrow">AI, in development</p>
+      <section class="section ai" id="ai" aria-labelledby="ai-title">
+        <div class="section-head center reveal">
+          <div class="orb" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M11 4l1.8 5.2L18 11l-5.2 1.8L11 18l-1.8-5.2L4 11l5.2-1.8z" /><path d="M19 15v5M16.5 17.5h5" /></svg>
+          </div>
+          <p class="eyebrow">AI marking</p>
           <h2 id="ai-title">It does the marking. You keep the control.</h2>
           <p class="section-lead">
-            Spotting and drawing the same patterns by hand, chart after chart, is slow. We're building AI that does it for
-            you, starting with a small, checkable piece and growing from there.
+            Spotting and drawing the same patterns by hand, chart after chart, is slow. Vireo's AI finds fair value gaps and
+            breaker blocks and draws them for you.
           </p>
-          <ul class="checks">
-            <li>Everything it draws is a normal object you can edit or remove.</li>
-            <li>It works from the candles on your chart, so a mark always has a reason you can check.</li>
-            <li>It's added one capability at a time, never as a black box.</li>
-          </ul>
         </div>
-        <div class="ai-visual reveal" aria-hidden="true">
-          <svg viewBox="0 0 360 260" class="ai-art">
-            <rect x="20" y="40" width="320" height="170" rx="14" class="ai-frame" />
-            <path d="M40 180L110 130 160 150 230 90 300 70" class="ai-line" />
-            <rect x="120" y="105" width="80" height="34" rx="4" class="ai-box" />
-            <circle cx="300" cy="70" r="6" class="ai-dot" />
-            <circle cx="300" cy="70" r="14" class="ai-ping" />
-          </svg>
+        <div class="scan-panel reveal">
+          <div class="scan-head"><strong>AI marking</strong><span>Illustration</span></div>
+          <div role="img" aria-label="Illustration: a candlestick chart with a bullish fair value gap and a bullish breaker block marked on it">
+            <svg class="art art-draw scan-art" viewBox="0 0 710 300">
+              <g class="mark mark-gap"><rect x="396" y="120.0" width="304" height="32.4" rx="4" /><text x="690" y="140.2" text-anchor="end">Bullish FVG</text></g><g class="mark mark-block"><rect x="226" y="159.6" width="474" height="36.0" rx="4" /><text x="690" y="181.6" text-anchor="end">Bullish Breaker</text></g>
+              <path class="wick down" d="M30 109.2V148.8" /><rect class="down" x="22" y="120.0" width="16" height="21.6" rx="2" /><path class="wick down" d="M64 134.4V174.0" /><rect class="down" x="56" y="141.6" width="16" height="21.6" rx="2" /><path class="wick up" d="M98 141.6V170.4" /><rect class="up" x="90" y="152.4" width="16" height="10.8" rx="2" /><path class="wick down" d="M132 148.8V192.0" /><rect class="down" x="124" y="152.4" width="16" height="32.4" rx="2" /><path class="wick down" d="M166 177.6V213.6" /><rect class="down" x="158" y="184.8" width="16" height="21.6" rx="2" /><path class="wick up" d="M200 181.2V210.0" /><rect class="up" x="192" y="192.0" width="16" height="14.4" rx="2" /><path class="wick up" d="M234 159.6V195.6" /><rect class="up" x="226" y="170.4" width="16" height="21.6" rx="2" /><path class="wick down" d="M268 166.8V202.8" /><rect class="down" x="260" y="170.4" width="16" height="25.2" rx="2" /><path class="wick down" d="M302 192.0V235.2" /><rect class="down" x="294" y="195.6" width="16" height="32.4" rx="2" /><path class="wick down" d="M336 220.8V260.4" /><rect class="down" x="328" y="228.0" width="16" height="21.6" rx="2" /><path class="wick up" d="M370 228.0V256.8" /><rect class="up" x="362" y="238.8" width="16" height="10.8" rx="2" /><path class="wick up" d="M404 152.4V242.4" /><rect class="up" x="396" y="163.2" width="16" height="75.6" rx="2" /><path class="wick up" d="M438 91.2V166.8" /><rect class="up" x="430" y="98.4" width="16" height="64.8" rx="2" /><path class="wick up" d="M472 69.6V120.0" /><rect class="up" x="464" y="76.8" width="16" height="21.6" rx="2" /><path class="wick down" d="M506 69.6V105.6" /><rect class="down" x="498" y="76.8" width="16" height="14.4" rx="2" /><path class="wick down" d="M540 84.0V116.4" /><rect class="down" x="532" y="91.2" width="16" height="14.4" rx="2" /><path class="wick up" d="M574 76.8V112.8" /><rect class="up" x="566" y="84.0" width="16" height="21.6" rx="2" /><path class="wick up" d="M608 48.0V91.2" /><rect class="up" x="600" y="55.2" width="16" height="28.8" rx="2" /><path class="wick down" d="M642 40.8V76.8" /><rect class="down" x="634" y="55.2" width="16" height="10.8" rx="2" /><path class="wick up" d="M676 30.0V69.6" /><rect class="up" x="668" y="40.8" width="16" height="25.2" rx="2" />
+              <g class="scan"><path d="M14 0V300" /></g>
+            </svg>
+          </div>
         </div>
+        <ul class="promises">
+          <li class="reveal"><h3>Yours to edit</h3><p>Everything it draws is a normal object you can move, restyle or delete.</p></li>
+          <li class="reveal"><h3>Checkable</h3><p>It works from the candles on your chart, so a mark always has a reason you can see.</p></li>
+          <li class="reveal"><h3>You decide</h3><p>Keep the marks that help you and clear the ones that don't.</p></li>
+        </ul>
       </section>
 
       <section class="section" id="markets" aria-labelledby="markets-title">
-        <div class="section-head reveal">
+        <div class="section-head center reveal">
           <p class="eyebrow">Markets</p>
           <h2 id="markets-title">Starting with Gold and Bitcoin.</h2>
           <p class="section-lead">
@@ -198,11 +266,53 @@
             from the 1-minute chart up to the weekly. More markets follow as we grow.
           </p>
         </div>
+        <div class="assets">
+          <article class="asset reveal">
+            <div class="asset-head">
+              <span class="asset-icon" aria-hidden="true">Au</span>
+              <div><h3>Gold / US Dollar</h3><p>XAUUSD</p></div>
+              <em>Live</em>
+            </div>
+            <p class="asset-text">Spot gold, with the forming candle updating as prices arrive.</p>
+            <svg class="art spark" viewBox="0 0 480 130" aria-hidden="true">
+              <path class="area" d="M0 98 40 88 80 96 120 70 160 78 200 52 240 66 280 58 320 36 360 48 400 26 440 34 480 12V130H0Z" />
+              <path class="draw" pathLength="1" d="M0 98 40 88 80 96 120 70 160 78 200 52 240 66 280 58 320 36 360 48 400 26 440 34 480 12" />
+            </svg>
+          </article>
+          <article class="asset reveal">
+            <div class="asset-head">
+              <span class="asset-icon" aria-hidden="true">&#8383;</span>
+              <div><h3>Bitcoin / US Dollar</h3><p>BTCUSD</p></div>
+              <em>Live</em>
+            </div>
+            <p class="asset-text">Bitcoin streamed live, using the midpoint of the best bid and ask.</p>
+            <svg class="art spark" viewBox="0 0 480 130" aria-hidden="true">
+              <path class="area" d="M0 108 40 80 80 90 120 92 160 54 200 72 240 42 280 62 320 56 360 24 400 46 440 18 480 26V130H0Z" />
+              <path class="draw" pathLength="1" d="M0 108 40 80 80 90 120 92 160 54 200 72 240 42 280 62 320 56 360 24 400 46 440 18 480 26" />
+            </svg>
+          </article>
+        </div>
+      </section>
+
+      <section class="section" id="faq" aria-labelledby="faq-title">
+        <div class="section-head center reveal">
+          <p class="eyebrow">FAQ</p>
+          <h2 id="faq-title">Questions, answered.</h2>
+        </div>
+        <div class="faq">
+          <details class="reveal"><summary>Which markets can I chart?</summary><p>Gold (XAUUSD) and Bitcoin (BTCUSD). More markets follow as we grow.</p></details>
+          <details class="reveal"><summary>Which timeframes are there?</summary><p>1 minute, 5 minutes, 15 minutes, 30 minutes, 1 hour, 4 hours, 1 day and 1 week.</p></details>
+          <details class="reveal"><summary>Are my drawings saved?</summary><p>Yes. They're saved to your account for each market, so they're there after a reload and on any device, and they stay in place when you change timeframe.</p></details>
+          <details class="reveal"><summary>Does Vireo Trading place trades?</summary><p>No. It's a charting tool: it doesn't connect to a broker or execute orders.</p></details>
+          <details class="reveal"><summary>Does it give financial advice?</summary><p>No. Charts, drawings and marks are tools for your own analysis. The decision is always yours.</p></details>
+          <details class="reveal"><summary>How do I get started?</summary><p>Create an account with your email address and a password, then open the chart.</p></details>
+        </div>
       </section>
 
       <section class="section final" aria-labelledby="final-title">
         <div class="final-card reveal">
-          <h2 id="final-title">Try it while it's being built.</h2>
+          <img src="/brand/vireo-mark.png" alt="" width="311" height="275" />
+          <h2 id="final-title">Draw less. Decide better.</h2>
           <p>Create an account and tell us what you need next. Early access shapes what we make.</p>
           <div class="cta">
             <a class="btn" href="%VITE_APP_URL%/register">Create account</a>
@@ -214,9 +324,21 @@
 
     <footer class="footer">
       <div class="footer-brand">
-        <img src="/brand/vireo-logo.png" alt="Vireo Trading" width="399" height="432" />
-        <p>Vireo Trading is a product of Vireo Finance.</p>
+        <a class="brand" href="#top"><img src="/brand/vireo-mark.png" alt="" width="311" height="275" /><strong>Vireo Trading</strong></a>
+        <p>Simple charting, with AI that does the manual marking. A product of Vireo Finance.</p>
       </div>
+      <nav class="footer-links" aria-label="Product">
+        <p class="footer-title">Product</p>
+        <a href="#tools">Tools</a>
+        <a href="#ai">AI</a>
+        <a href="#markets">Markets</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+      <nav class="footer-links" aria-label="Account">
+        <p class="footer-title">Account</p>
+        <a href="%VITE_APP_URL%/register">Create account</a>
+        <a href="%VITE_APP_URL%/login">Sign in</a>
+      </nav>
       <div class="footer-links">
         <p class="footer-title">Contact</p>
         <a href="mailto:info@vireofinance.app">info@vireofinance.app</a>
@@ -228,7 +350,10 @@
           tools, not financial advice.
         </p>
       </div>
-      <p class="footer-copy">&copy; 2026 Vireo Finance. All rights reserved.</p>
+      <p class="footer-copy">
+        &copy; 2026 Vireo Finance. All rights reserved. · <a href="%VITE_APP_URL%/terms">Terms of Service</a> ·
+        <a href="%VITE_APP_URL%/privacy">Privacy Policy</a>
+      </p>
     </footer>
   </body>
 </html>

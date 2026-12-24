@@ -7,9 +7,9 @@ import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { AuthService } from '../src/auth/auth.service.js';
 import { DrizzleSessionStore } from '../src/auth/session.store.js';
-import { refreshTokens, users } from '../src/db/schema.js';
+import { legalAcceptances, refreshTokens, users } from '../src/db/schema.js';
 import { eq } from 'drizzle-orm';
-import { createApp } from './create-app.js';
+import { ACCEPTED, createApp } from './create-app.js';
 
 const PASSWORD = 'correct horse battery';
 
@@ -35,10 +35,18 @@ describe('auth (e2e)', () => {
     await http().get('/ready').expect(200, { status: 'ok' });
   });
 
+  // Through the service, not the route, so it doesn't use up the sign-up rate limit the other tests share.
+  it('records which documents a new account accepted', async () => {
+    const { user } = await app.get(AuthService).register('consent@example.com', PASSWORD);
+    const rows = await db.select().from(legalAcceptances).where(eq(legalAcceptances.userId, user.id));
+    expect(rows.map((row) => `${row.document} ${row.version}`).toSorted((a, b) => a.localeCompare(b))).toEqual(['privacy 1.0', 'terms 1.0']);
+    expect(rows.every((row) => row.acceptedAt instanceof Date)).toBe(true);
+  });
+
   it('registers a user, hashes the password and returns tokens without the hash', async () => {
     const res = await http()
       .post('/auth/register')
-      .send({ email: '  Trader@Example.com ', password: PASSWORD })
+      .send({ ...ACCEPTED, email: '  Trader@Example.com ', password: PASSWORD })
       .expect(201);
 
     expect(res.body.user.email).toBe('trader@example.com');
@@ -57,13 +65,13 @@ describe('auth (e2e)', () => {
   });
 
   it('rejects a duplicate email with 409, ignoring case', async () => {
-    await http().post('/auth/register').send({ email: 'TRADER@example.com', password: PASSWORD }).expect(409);
+    await http().post('/auth/register').send({ ...ACCEPTED, email: 'TRADER@example.com', password: PASSWORD }).expect(409);
   });
 
   it('rejects bad sign-up input with 400', async () => {
-    await http().post('/auth/register').send({ email: 'not-an-email', password: PASSWORD }).expect(400);
-    await http().post('/auth/register').send({ email: 'a@example.com', password: 'short' }).expect(400);
-    await http().post('/auth/register').send({ email: 'a@example.com' }).expect(400);
+    await http().post('/auth/register').send({ ...ACCEPTED, email: 'not-an-email', password: PASSWORD }).expect(400);
+    await http().post('/auth/register').send({ ...ACCEPTED, email: 'a@example.com', password: 'short' }).expect(400);
+    await http().post('/auth/register').send({ ...ACCEPTED, email: 'a@example.com' }).expect(400);
   });
 
   it('signs in and reads the current user with the access token', async () => {
