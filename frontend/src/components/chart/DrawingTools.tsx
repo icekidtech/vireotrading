@@ -1,6 +1,6 @@
 "use client";
 
-import { type Bias, BOX_NAMES, DEFAULT_FILL_OPACITY, isBoxDrawing, DRAWING_COLORS, FIB_CHANNEL_LEVELS, FIB_CIRCLE_LEVELS, FIB_EXTENSION_LEVELS, FIB_FAN_LEVELS, FIB_LEVELS, FIB_TIME_ZONE_NUMBERS, LINE_STYLES, LINE_WIDTHS, type Drawing, type DrawingStyle } from "@/lib/drawings";
+import { isThreePoint, type Bias, BOX_NAMES, DEFAULT_FILL_OPACITY, isBoxDrawing, DRAWING_COLORS, FIB_CHANNEL_LEVELS, FIB_CIRCLE_LEVELS, FIB_EXTENSION_LEVELS, FIB_FAN_LEVELS, FIB_LEVELS, FIB_TIME_ZONE_NUMBERS, LINE_STYLES, LINE_WIDTHS, type Drawing, type DrawingStyle } from "@/lib/drawings";
 import { useEffect, useRef, useState } from "react";
 import { FIB_COLORS } from "./fib";
 import { isPositionDrawing, positionStats, type PositionData } from "@/lib/position";
@@ -188,6 +188,37 @@ const TOOLS: { id: Tool; label: string; icon: React.ReactNode }[] = [
       </>
     ),
   },
+  {
+    id: "curve",
+    label: "Curve",
+    icon: (
+      <>
+        <path d="M4 19C8 5 16 5 20 19" />
+        <circle cx="4" cy="19" r="1.6" />
+        <circle cx="20" cy="19" r="1.6" />
+      </>
+    ),
+  },
+  {
+    id: "eraser",
+    label: "Eraser",
+    icon: (
+      <>
+        <path d="M8 20h12M4.5 15.5l9-9a2 2 0 0 1 2.8 0l2.2 2.2a2 2 0 0 1 0 2.8L11 20H8l-3.5-3.5a1.4 1.4 0 0 1 0-1z" />
+        <path d="M9 11l5 5" />
+      </>
+    ),
+  },
+  {
+    id: "zoom",
+    label: "Zoom in",
+    icon: (
+      <>
+        <circle cx="10.5" cy="10.5" r="6" />
+        <path d="M15 15l5 5M10.5 8v5M8 10.5h5" />
+      </>
+    ),
+  },
 ];
 
 /** The column of tools beside the chart. More tools join it one at a time. */
@@ -200,6 +231,8 @@ export function ToolRail({
   canRedo,
   onUndo,
   onRedo,
+  zoomed,
+  onResetZoom,
 }: {
   tool: Tool;
   onTool: (tool: Tool) => void;
@@ -209,6 +242,8 @@ export function ToolRail({
   canRedo: boolean;
   onUndo: () => void;
   onRedo: () => void;
+  zoomed: boolean;
+  onResetZoom: () => void;
 }) {
   const icon = (children: React.ReactNode) => (
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -222,6 +257,14 @@ export function ToolRail({
           {icon(item.icon)}
         </button>
       ))}
+      <button type="button" className={styles.tool} disabled={!zoomed} aria-label="Reset zoom" title="Reset zoom: back to the normal view" onClick={onResetZoom}>
+        {icon(
+          <>
+            <circle cx="10.5" cy="10.5" r="6" />
+            <path d="M15 15l5 5M8 10.5h5" />
+          </>,
+        )}
+      </button>
       <span className={styles.divider} aria-hidden="true" />
       <button type="button" className={styles.tool} disabled={!canUndo} aria-label="Undo" title="Undo (Ctrl+Z)" onClick={onUndo}>
         {icon(
@@ -269,6 +312,7 @@ const KIND_NAMES: Record<Drawing["kind"], string> = {
   "fib-extension": "Fib extension",
   "long-position": "Long position",
   "short-position": "Short position",
+  curve: "Curve",
   "fib-channel": "Fib channel",
   "fib-fan": "Fib speed fan",
   "fib-time-zones": "Fib time zones",
@@ -285,7 +329,7 @@ const summary = (drawing: Drawing) =>
       ? formatMoment(drawing.data.time)
       : isPositionDrawing(drawing)
         ? `${price.format(drawing.data.entry.price)} · R:R ${positionStats(drawing.data).ratio.toFixed(2)}`
-        : drawing.kind === "fib-extension" || drawing.kind === "fib-channel"
+        : isThreePoint(drawing)
         ? `${price.format(drawing.data.a.price)} → ${price.format(drawing.data.b.price)} → ${price.format(drawing.data.c.price)}`
         : `${price.format(drawing.data.start.price)} → ${price.format(drawing.data.end.price)}`;
 

@@ -65,6 +65,16 @@ describe("buildDrawing", () => {
     }
   });
 
+  it("builds a curve from a start, an end and a point on it; before the third click it is straight", () => {
+    const [a, b, c] = [spot(1), spot(5), spot(3)];
+    expect(clicksFor("curve")).toBe(3);
+    const bent = buildDrawing("curve", [a, b, c], base);
+    expect(bent.kind === "curve" && bent.data).toMatchObject({ a, b, c });
+    const straight = buildDrawing("curve", [a, b], base, true);
+    expect(straight.kind === "curve" && straight.data.c).toEqual({ time: Math.round((a.time + b.time) / 2), price: (a.price + b.price) / 2 }); // halfway, so no bend yet
+    expect(createDrawingSchema.safeParse(bent).success).toBe(true);
+  });
+
   it("gives gaps and blocks their own colours, and a rectangle a fill", () => {
     const [a, b] = [spot(1), spot(2)];
     expect(buildDrawing("fvg", [a, b], base).style).toMatchObject({ color: "#2ebd85", line: "dotted" });

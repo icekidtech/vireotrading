@@ -118,6 +118,8 @@ export const DATA_SCHEMAS = {
   'fib-circles': z.object({ start: pointSchema, end: pointSchema, levels: levelList(FIB_CIRCLE_LEVELS) }),
   /** Fibonacci spiral: a golden spiral from the first point, through the second. */
   'fib-spiral': z.object({ start: pointSchema, end: pointSchema, clockwise: z.boolean().optional() }),
+  /** A curve from A to B that passes through C, a point on the curve (a smooth bend, drawn as an arc). */
+  curve: z.object({ a: pointSchema, b: pointSchema, c: pointSchema }),
   /** A long position: where to buy, where to give up, and where to take profit. */
   'long-position': longPositionSchema,
   /** A short position: where to sell, where to give up, and where to take profit. */

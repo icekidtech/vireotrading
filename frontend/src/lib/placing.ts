@@ -24,6 +24,7 @@ export const CLICKS = {
   "fib-retracement": 2,
   "fib-extension": 3,
   "fib-channel": 3,
+  curve: 3,
   "fib-fan": 2,
   "fib-time-zones": 2,
   "fib-circles": 2,
@@ -69,6 +70,11 @@ export function buildDrawing(kind: MultiClickKind, spots: Point[], base: Base, p
     }
     case "fib-extension":
       return { ...base, kind, data: { a: first, b: second, c: third, levels: levels(DEFAULT_FIB_EXTENSION_LEVELS), extendRight: false } };
+    case "curve": {
+      // Start, end, then a point the curve passes through. Until the third click it is straight: the middle point is halfway.
+      const middle = spots.length >= 3 ? third : { time: Math.round((first.time + second.time) / 2), price: round((first.price + second.price) / 2) };
+      return { ...base, kind, data: { a: first, b: second, c: middle } };
+    }
     case "fib-channel":
       return { ...base, kind, data: { a: first, b: second, c: third, levels: levels(DEFAULT_FIB_CHANNEL_LEVELS), extendRight: false } };
     case "fib-retracement":

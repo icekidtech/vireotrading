@@ -153,6 +153,9 @@ export const shortPositionDataSchema = z
   .object(positionShape)
   .refine((d) => d.targetPrice < d.entry.price && d.entry.price < d.stopPrice && d.endTime > d.entry.time, WRONG_WAY);
 
+/** A curve from A to B that passes through C, a point on the curve. */
+export const curveDataSchema = z.object({ a: pointSchema, b: pointSchema, c: pointSchema });
+
 export const verticalLineDataSchema = z.object({ time: pointSchema.shape.time });
 
 const SYMBOL = /^[A-Za-z0-9]{3,20}$/;
@@ -170,6 +173,7 @@ const variants = (symbol: z.ZodString) =>
     variant("ray", trendLineDataSchema, symbol),
     variant("fib-retracement", fibDataSchema, symbol),
     variant("fib-extension", fibExtensionDataSchema, symbol),
+    variant("curve", curveDataSchema, symbol),
     variant("long-position", longPositionDataSchema, symbol),
     variant("short-position", shortPositionDataSchema, symbol),
     variant("fib-channel", fibChannelDataSchema, symbol),
@@ -198,7 +202,7 @@ export const isTwoPoint = (drawing: Drawing): drawing is TwoPointDrawing => draw
 export const isTwoPointKind = (kind: string): kind is TwoPointKind => kind in TWO_POINT_EXTENSION;
 
 /** The drawings made of three points, labelled A, B and C. */
-export const THREE_POINT_KINDS = ["fib-extension", "fib-channel"] as const;
+export const THREE_POINT_KINDS = ["fib-extension", "fib-channel", "curve"] as const;
 export type ThreePointKind = (typeof THREE_POINT_KINDS)[number];
 export type ThreePointDrawing = Extract<Drawing, { kind: ThreePointKind }>;
 export const isThreePoint = (drawing: Drawing): drawing is ThreePointDrawing => (THREE_POINT_KINDS as readonly string[]).includes(drawing.kind);
