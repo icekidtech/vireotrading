@@ -1,9 +1,11 @@
 "use client";
 
 import { isThreePoint, type Bias, BOX_NAMES, DEFAULT_FILL_OPACITY, isBoxDrawing, DRAWING_COLORS, FIB_CHANNEL_LEVELS, FIB_CIRCLE_LEVELS, FIB_EXTENSION_LEVELS, FIB_FAN_LEVELS, FIB_LEVELS, FIB_TIME_ZONE_NUMBERS, LINE_STYLES, LINE_WIDTHS, type Drawing, type DrawingStyle } from "@/lib/drawings";
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { FIB_COLORS } from "./fib";
 import type { IndicatorsApi } from "./useIndicators";
+import { useStoredValue } from "./useStoredValue";
+import { groupOf, MAX_PINNED, readLastUsed, readPinned, shownTool, TOOL_GROUPS, togglePinned, type ToolId } from "@/lib/tool-groups";
 import { MA_SOURCES, MA_SOURCE_NAMES, MA_TYPES, MA_TYPE_NAMES, MAX_INDICATORS, MAX_MA_PERIOD, maLabel, type Indicator } from "@/lib/indicators";
 import { isPositionDrawing, positionStats, type PositionData } from "@/lib/position";
 import { formatMoment } from "./trend-line";
@@ -224,6 +226,23 @@ const TOOLS: { id: Tool; label: string; icon: React.ReactNode }[] = [
 ];
 
 /** The column of tools beside the chart. More tools join it one at a time. */
+/** The icon, name and id of every tool, found by id. */
+const TOOL_BY_ID = new Map(TOOLS.map((item) => [item.id, item]));
+const CURSOR = TOOL_BY_ID.get("cursor")!;
+
+const toolIcon = (children: React.ReactNode) => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    {children}
+  </svg>
+);
+
+/** Where a group's list of tools is opened, in the window's own coordinates (so the rail's scrolling cannot cut it off). */
+interface OpenMenu {
+  group: string;
+  left: number;
+  top: number;
+}
+
 function ToolRailView({
   tool,
   onTool,
@@ -247,20 +266,96 @@ function ToolRailView({
   zoomed: boolean;
   onResetZoom: () => void;
 }) {
-  const icon = (children: React.ReactNode) => (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      {children}
-    </svg>
-  );
+  const [pinnedRaw, storePinned] = useStoredValue("vt_pinned_tools");
+  const [lastRaw, storeLast] = useStoredValue("vt_last_tools");
+  const pinned = useMemo(() => readPinned(pinnedRaw), [pinnedRaw]);
+  const lastUsed = useMemo(() => readLastUsed(lastRaw), [lastRaw]);
+  const [menu, setMenu] = useState<OpenMenu | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  // The list of tools closes when you click anywhere else, or press Esc.
+  useEffect(() => {
+    if (!menu) return;
+    const onPointer = (event: PointerEvent) => {
+      const target = event.target as Element | null;
+      if (menuRef.current?.contains(target) || target?.closest("[data-group-caret]")) return;
+      setMenu(null);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMenu(null);
+    };
+    document.addEventListener("pointerdown", onPointer, true);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer, true);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [menu]);
+
+  /** Picks a tool, and remembers it as the one its group shows. */
+  const pick = (id: ToolId) => {
+    const group = groupOf(id);
+    if (group) storeLast(JSON.stringify({ ...lastUsed, [group.id]: id }));
+    setMenu(null);
+    onTool(id);
+  };
+  const pin = (id: ToolId) => storePinned(JSON.stringify(togglePinned(pinned, id)));
+  const openGroup = (event: React.MouseEvent<HTMLButtonElement>, group: string) => {
+    if (menu?.group === group) return setMenu(null);
+    const box = event.currentTarget.getBoundingClientRect();
+    setMenu({ group, left: box.right + 6, top: box.top });
+  };
+  const openedGroup = TOOL_GROUPS.find((group) => group.id === menu?.group);
+
   return (
     <div className={styles.rail} role="toolbar" aria-label="Drawing tools" aria-orientation="vertical">
-      {TOOLS.map((item) => (
-        <button key={item.id} type="button" className={styles.tool} aria-pressed={tool === item.id} aria-label={item.label} title={item.label} onClick={() => onTool(item.id)}>
-          {icon(item.icon)}
-        </button>
-      ))}
+      <button type="button" className={styles.tool} aria-pressed={tool === "cursor"} aria-label={CURSOR.label} title={CURSOR.label} onClick={() => onTool("cursor")}>
+        {toolIcon(CURSOR.icon)}
+      </button>
+
+      {pinned.length > 0 ? (
+        <>
+          <span className={styles.divider} aria-hidden="true" />
+          {pinned.map((id) => {
+            const item = TOOL_BY_ID.get(id)!;
+            return (
+              <button key={id} type="button" className={styles.tool} aria-pressed={tool === id} aria-label={`${item.label} (pinned)`} title={`${item.label} (pinned)`} onClick={() => pick(id)}>
+                {toolIcon(item.icon)}
+              </button>
+            );
+          })}
+        </>
+      ) : null}
+
+      <span className={styles.divider} aria-hidden="true" />
+      {TOOL_GROUPS.map((group) => {
+        const shown = TOOL_BY_ID.get(shownTool(group, tool, lastUsed))!;
+        const inGroup = (group.tools as readonly string[]).includes(tool);
+        return (
+          <div key={group.id} className={styles.groupRow}>
+            <button type="button" className={styles.tool} aria-pressed={inGroup} aria-label={shown.label} title={`${shown.label} (${group.label})`} onClick={() => pick(shown.id as ToolId)}>
+              {toolIcon(shown.icon)}
+            </button>
+            <button
+              type="button"
+              className={styles.caret}
+              data-group-caret
+              aria-label={`More ${group.label.toLowerCase()} tools`}
+              title={`More ${group.label.toLowerCase()} tools`}
+              aria-haspopup="menu"
+              aria-expanded={menu?.group === group.id}
+              onClick={(event) => openGroup(event, group.id)}
+            >
+              <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true">
+                <path d="M2 1l4 3-4 3z" fill="currentColor" />
+              </svg>
+            </button>
+          </div>
+        );
+      })}
+
       <button type="button" className={styles.tool} disabled={!zoomed} aria-label="Reset zoom" title="Reset zoom: back to the normal view" onClick={onResetZoom}>
-        {icon(
+        {toolIcon(
           <>
             <circle cx="10.5" cy="10.5" r="6" />
             <path d="M15 15l5 5M8 10.5h5" />
@@ -269,7 +364,7 @@ function ToolRailView({
       </button>
       <span className={styles.divider} aria-hidden="true" />
       <button type="button" className={styles.tool} disabled={!canUndo} aria-label="Undo" title="Undo (Ctrl+Z)" onClick={onUndo}>
-        {icon(
+        {toolIcon(
           <>
             <path d="M9 14L4 9l5-5" />
             <path d="M4 9h10a6 6 0 0 1 0 12h-3" />
@@ -277,7 +372,7 @@ function ToolRailView({
         )}
       </button>
       <button type="button" className={styles.tool} disabled={!canRedo} aria-label="Redo" title="Redo (Ctrl+Y)" onClick={onRedo}>
-        {icon(
+        {toolIcon(
           <>
             <path d="M15 14l5-5-5-5" />
             <path d="M20 9H10a6 6 0 0 0 0 12h3" />
@@ -286,13 +381,49 @@ function ToolRailView({
       </button>
       <span className={styles.divider} aria-hidden="true" />
       <button type="button" className={styles.tool} aria-pressed={managerOpen} aria-label="Side panel" title="Side panel: line settings, and all your lines" onClick={onToggleManager}>
-        {icon(
+        {toolIcon(
           <>
             <path d="M8 6h13M8 12h13M8 18h13" />
             <path d="M3 6h.01M3 12h.01M3 18h.01" />
           </>,
         )}
       </button>
+
+      {menu && openedGroup ? (
+        <div
+          ref={menuRef}
+          className={styles.flyout}
+          role="menu"
+          aria-label={openedGroup.label}
+          style={{ left: menu.left, top: Math.max(8, Math.min(menu.top, window.innerHeight - (openedGroup.tools.length * 38 + 44))) }}
+        >
+          <p className={styles.flyoutTitle}>{openedGroup.label}</p>
+          {openedGroup.tools.map((id) => {
+            const item = TOOL_BY_ID.get(id)!;
+            const isPinned = pinned.includes(id);
+            return (
+              <div key={id} className={styles.flyoutRow} data-active={tool === id}>
+                <button type="button" role="menuitem" className={styles.flyoutTool} aria-label={item.label} onClick={() => pick(id)}>
+                  {toolIcon(item.icon)}
+                  <span>{item.label}</span>
+                </button>
+                <button
+                  type="button"
+                  className={styles.pin}
+                  aria-pressed={isPinned}
+                  aria-label={`${isPinned ? "Unpin" : "Pin"} ${item.label}`}
+                  title={isPinned ? "Unpin from the rail" : pinned.length >= MAX_PINNED ? `You can pin up to ${MAX_PINNED} tools` : "Pin to the top of the rail"}
+                  onClick={() => pin(id)}
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill={isPinned ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8 6.6 19.7l1.1-6.1L3.2 9.4l6.1-.8z" />
+                  </svg>
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
     </div>
   );
 }
