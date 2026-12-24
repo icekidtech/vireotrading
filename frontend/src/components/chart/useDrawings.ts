@@ -167,7 +167,7 @@ function makeView(series: ISeriesApi<"Candlestick">, drawing: Drawing, getAxis: 
     series.attachPrimitive(channel);
     return {
       apply: (next, selected, hovered) => {
-        if (next.kind === "fib-channel") channel.set(next.data.a, next.data.b, next.data.c, next.style, selected, hovered, next.data.levels, next.data.extendRight ?? true);
+        if (next.kind === "fib-channel") channel.set(next.data.a, next.data.b, next.data.c, next.style, selected, hovered, next.data.levels, next.data.extendRight ?? false);
       },
       hit: (x, y, reach, _selected, paneWidth) => channel.hit(x, y, reach, paneWidth),
       destroy: () => series.detachPrimitive(channel),
@@ -178,7 +178,7 @@ function makeView(series: ISeriesApi<"Candlestick">, drawing: Drawing, getAxis: 
     series.attachPrimitive(fan);
     return {
       apply: (next, selected, hovered) => {
-        if (next.kind === "fib-fan") fan.set(next.data.start, next.data.end, next.style, selected, hovered, next.data.levels, next.data.extendRight ?? true);
+        if (next.kind === "fib-fan") fan.set(next.data.start, next.data.end, next.style, selected, hovered, next.data.levels, next.data.extendRight ?? false);
       },
       distance: (x, y) => fan.distanceTo(x, y),
       destroy: () => series.detachPrimitive(fan),
@@ -222,7 +222,7 @@ function makeView(series: ISeriesApi<"Candlestick">, drawing: Drawing, getAxis: 
     series.attachPrimitive(extension);
     return {
       apply: (next, selected, hovered) => {
-        if (next.kind === "fib-extension") extension.set(next.data.a, next.data.b, next.data.c, next.style, selected, hovered, next.data.levels, next.data.extendRight ?? true);
+        if (next.kind === "fib-extension") extension.set(next.data.a, next.data.b, next.data.c, next.style, selected, hovered, next.data.levels, next.data.extendRight ?? false);
       },
       hit: (x, y, reach, _selected, paneWidth) => extension.hit(x, y, reach, paneWidth),
       destroy: () => series.detachPrimitive(extension),

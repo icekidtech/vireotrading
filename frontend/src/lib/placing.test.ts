@@ -27,7 +27,7 @@ describe("buildDrawing", () => {
   it("puts the clicks where they belong", () => {
     const [a, b, c] = [spot(1), spot(2), spot(3)];
     const channel = buildDrawing("fib-channel", [a, b, c], base);
-    expect(channel.kind === "fib-channel" && channel.data).toMatchObject({ a, b, c, extendRight: true });
+    expect(channel.kind === "fib-channel" && channel.data).toMatchObject({ a, b, c, extendRight: false });
     const fan = buildDrawing("fib-fan", [a, b], base);
     expect(fan.kind === "fib-fan" && fan.data).toMatchObject({ start: a, end: b });
   });
@@ -53,6 +53,16 @@ describe("buildDrawing", () => {
     const wrong = buildDrawing("long-position", [entry, { time: entry.time, price: 2010 }], base, false, 3600);
     expect(wrong.kind === "long-position" && wrong.data).toMatchObject({ stopPrice: 1999.99, endTime: entry.time + 20 * 3600 });
     expect(createDrawingSchema.safeParse(wrong).success).toBe(true);
+  });
+
+  it("makes every new drawing stop at its own points: carrying on to the right is something you switch on", () => {
+    // Rays and extended lines are the exception: carrying on is what they are.
+    for (const kind of Object.keys(CLICKS) as MultiClickKind[]) {
+      if (kind === "ray" || kind === "extended-line") continue;
+      const spots = Array.from({ length: clicksFor(kind) }, (_, i) => spot(i + 1));
+      const drawing = buildDrawing(kind, spots, base);
+      expect("extendRight" in drawing.data && drawing.data.extendRight, kind).toBeFalsy();
+    }
   });
 
   it("gives gaps and blocks their own colours, and a rectangle a fill", () => {

@@ -250,7 +250,7 @@ export class FibExtensionView implements ISeriesPrimitive<Time> {
   private style: DrawingStyle = { color: "#f5c542", width: 2, line: "solid" };
   private selected = false;
   private hovered = false;
-  private extendRight = true;
+  private extendRight = false;
   private axisViews: ISeriesPrimitiveAxisView[] = [];
 
   constructor(private readonly axis: () => TimeAxis) {}
@@ -268,7 +268,7 @@ export class FibExtensionView implements ISeriesPrimitive<Time> {
   }
 
   /** `levels` may be empty while the drawing is still being placed: only the lines between the points show then. */
-  set(a: Point, b: Point, c: Point, style: DrawingStyle, selected: boolean, hovered = false, levels: readonly number[] = [], extendRight = true): void {
+  set(a: Point, b: Point, c: Point, style: DrawingStyle, selected: boolean, hovered = false, levels: readonly number[] = [], extendRight = false): void {
     this.a = a;
     this.b = b;
     this.c = c;
@@ -299,11 +299,12 @@ export class FibExtensionView implements ISeriesPrimitive<Time> {
     return a && b && c ? { a, b, c } : null;
   }
 
-  /** The level lines run from the two later points to the right: to the edge of the chart, or a little way past C. */
+  /** The level lines run between the two later points (B and C), or on to the right edge of the chart when that is switched on. */
   private span(spots: { b: Screen; c: Screen }, paneWidth: number): { left: number; right: number } {
     const left = Math.min(spots.b.x, spots.c.x);
     const base = Math.max(spots.b.x, spots.c.x);
-    return { left, right: this.extendRight ? Math.max(paneWidth, base) : base + Math.max(80, base - left) };
+    // Ends at its own points; only if B and C are almost above each other is it given a little width, so it can be seen.
+    return { left, right: this.extendRight ? Math.max(paneWidth, base) : Math.max(base, left + 60) };
   }
 
   private readonly renderer: IPrimitivePaneRenderer = {

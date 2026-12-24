@@ -340,7 +340,7 @@ const LEVEL_SETS: Partial<Record<Drawing["kind"], { available: readonly number[]
   "fib-circles": { available: FIB_CIRCLE_LEVELS },
 };
 
-/** The Fibonacci drawings whose lines can carry on to the right (a retracement starts off; the others start on). */
+/** The Fibonacci drawings whose lines can carry on to the right. All of them start by stopping at their own points. */
 const FIB_EXTEND_KINDS: readonly string[] = ["fib-retracement", "fib-extension", "fib-channel", "fib-fan"];
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -577,8 +577,8 @@ function Properties({
             <input
               type="checkbox"
               role="switch"
-              checked={(selected.data as { extendRight?: boolean }).extendRight ?? selected.kind !== "fib-retracement"}
-              onChange={() => onChangeExtendRight(!((selected.data as { extendRight?: boolean }).extendRight ?? selected.kind !== "fib-retracement"))}
+              checked={(selected.data as { extendRight?: boolean }).extendRight ?? false}
+              onChange={() => onChangeExtendRight(!((selected.data as { extendRight?: boolean }).extendRight ?? false))}
               aria-label="Extend lines to the right"
             />
           </label>
