@@ -31,6 +31,21 @@ export const horizontalLineDataSchema = z.object({ price: z.number().positive().
 export const pointSchema = z.object({ time: z.number().int().min(0).max(4_102_444_800), price: z.number().positive().max(1e9) });
 export type Point = z.infer<typeof pointSchema>;
 export const trendLineDataSchema = z.object({ start: pointSchema, end: pointSchema });
+/** The Fibonacci levels that can be switched on, and the ones a new retracement starts with. */
+export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.65, 0.705, 0.786, 0.886, 1, 1.272, 1.618] as const;
+export const DEFAULT_FIB_LEVELS: readonly number[] = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+export const fibDataSchema = z.object({
+  start: pointSchema,
+  end: pointSchema,
+  levels: z
+    .array(z.number().refine((level) => (FIB_LEVELS as readonly number[]).includes(level)))
+    .min(1)
+    .max(FIB_LEVELS.length)
+    .refine((levels) => new Set(levels).size === levels.length),
+});
+/** The price of a level: 0 is at the end point and 1 at the start point (the move you are measuring retraces from 0 towards 1). */
+export const fibPrice = (start: Point, end: Point, level: number) => end.price + (start.price - end.price) * level;
+
 export const verticalLineDataSchema = z.object({ time: pointSchema.shape.time });
 
 const SYMBOL = /^[A-Za-z0-9]{3,20}$/;
@@ -46,6 +61,7 @@ const variants = (symbol: z.ZodString) =>
     variant("trend-line", trendLineDataSchema, symbol),
     variant("extended-line", trendLineDataSchema, symbol),
     variant("ray", trendLineDataSchema, symbol),
+    variant("fib-retracement", fibDataSchema, symbol),
     variant("vertical-line", verticalLineDataSchema, symbol),
   ] as const;
 
@@ -56,7 +72,7 @@ export type HorizontalLine = Extract<Drawing, { kind: "horizontal-line" }>;
 export type VerticalLine = Extract<Drawing, { kind: "vertical-line" }>;
 
 /** The drawings made of two points, and how far each continues past them. */
-export const TWO_POINT_EXTENSION = { "trend-line": "none", "extended-line": "both", ray: "end" } as const;
+export const TWO_POINT_EXTENSION = { "trend-line": "none", "extended-line": "both", ray: "end", "fib-retracement": "none" } as const;
 export type TwoPointKind = keyof typeof TWO_POINT_EXTENSION;
 export type Extension = (typeof TWO_POINT_EXTENSION)[TwoPointKind];
 export type TwoPointDrawing = Extract<Drawing, { kind: TwoPointKind }>;
@@ -68,7 +84,7 @@ export const drawingListSchema = z.object({ drawings: z.array(drawingSchema) });
 /** What the page may ask the app's server to create or change. The backend validates it again. */
 export const createDrawingSchema = z.discriminatedUnion("kind", variants(z.string().regex(SYMBOL)));
 export const updateDrawingSchema = z
-  .object({ data: z.union([horizontalLineDataSchema, trendLineDataSchema, verticalLineDataSchema]).optional(), style: drawingStyleSchema.partial().optional() })
+  .object({ data: z.union([fibDataSchema, trendLineDataSchema, horizontalLineDataSchema, verticalLineDataSchema]).optional(), style: drawingStyleSchema.partial().optional() })
   .refine((value) => value.data !== undefined || (value.style !== undefined && Object.keys(value.style).length > 0));
 
 /** Bring back deleted drawings (undo): the same ids and looks, one market at a time. */

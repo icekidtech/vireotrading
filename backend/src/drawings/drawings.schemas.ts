@@ -20,6 +20,10 @@ export const savedColorsSchema = z
 /** A place on the chart: a moment (UTC seconds, so it means the same on every timeframe) and a price. */
 const pointSchema = z.object({ time: z.number().int().min(0).max(4_102_444_800), price: z.number().positive().max(1e9) });
 
+/** The Fibonacci levels a person can switch on. Fixed, so a request can't ask for a thousand lines. */
+export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.65, 0.705, 0.786, 0.886, 1, 1.272, 1.618] as const;
+const fibLevelSchema = z.number().refine((level) => (FIB_LEVELS as readonly number[]).includes(level), { message: 'Not an available level' });
+
 export const DATA_SCHEMAS = {
   'horizontal-line': z.object({ price: z.number().positive().max(1e9) }),
   /** A segment between two points. */
@@ -28,6 +32,16 @@ export const DATA_SCHEMAS = {
   'extended-line': z.object({ start: pointSchema, end: pointSchema }),
   /** A line from the first point through the second, continuing past the second. */
   ray: z.object({ start: pointSchema, end: pointSchema }),
+  /** Fibonacci retracement: levels between two points (0 at the end point, 1 at the start point). */
+  'fib-retracement': z.object({
+    start: pointSchema,
+    end: pointSchema,
+    levels: z
+      .array(fibLevelSchema)
+      .min(1)
+      .max(FIB_LEVELS.length)
+      .refine((levels) => new Set(levels).size === levels.length, { message: 'Levels must not repeat' }),
+  }),
   /** A vertical line at one moment. */
   'vertical-line': z.object({ time: pointSchema.shape.time }),
 } as const;

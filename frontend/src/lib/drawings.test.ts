@@ -3,7 +3,9 @@ import {
   createDrawingSchema,
   DEFAULT_STYLE,
   DRAWING_COLORS,
+  DEFAULT_FIB_LEVELS,
   drawingStyleSchema,
+  fibPrice,
   readableTextOn,
   roundPrice,
   updateDrawingSchema,
@@ -100,5 +102,35 @@ describe("the other lines", () => {
       expect(createDrawingSchema.safeParse(make("vertical-line", bad)).success).toBe(false);
     }
     expect(updateDrawingSchema.safeParse({ data: { time: 1_700_000_000 } }).success).toBe(true);
+  });
+});
+
+describe("fibonacci retracement", () => {
+  const start = { time: 1_700_000_000, price: 2000 };
+  const end = { time: 1_700_864_000, price: 2100 };
+  const fib = (levels: unknown) => ({ id, symbol: "XAUUSD", kind: "fib-retracement", data: { start, end, levels }, style: DEFAULT_STYLE });
+
+  it("puts level 0 at the end point and level 1 at the start point", () => {
+    expect(fibPrice(start, end, 0)).toBe(2100);
+    expect(fibPrice(start, end, 1)).toBe(2000);
+    expect(fibPrice(start, end, 0.5)).toBe(2050);
+    expect(fibPrice(start, end, 0.618)).toBeCloseTo(2038.2);
+    // a down move (high first, low second): level 0 is the low
+    expect(fibPrice(end, start, 0.618)).toBeCloseTo(2061.8);
+    expect(fibPrice(start, end, 1.618)).toBeCloseTo(1938.2); // extension levels go past the start
+  });
+
+  it("accepts the levels it offers, once each, and refuses the rest", () => {
+    expect(createDrawingSchema.safeParse(fib([...DEFAULT_FIB_LEVELS])).success).toBe(true);
+    expect(createDrawingSchema.safeParse(fib([0.5])).success).toBe(true);
+    for (const bad of [[], [0.5, 0.5], [0.123], [-1], "0.5", Array.from({ length: 13 }, (_, i) => i / 10)]) {
+      expect(createDrawingSchema.safeParse(fib(bad)).success).toBe(false);
+    }
+    expect(createDrawingSchema.safeParse({ ...fib([0.5]), data: { start, end } }).success).toBe(false); // levels are required
+  });
+
+  it("keeps its levels when sent as an update", () => {
+    const parsed = updateDrawingSchema.safeParse({ data: { start, end, levels: [0, 0.5, 1] } });
+    expect(parsed.success && "levels" in (parsed.data.data ?? {})).toBe(true);
   });
 });

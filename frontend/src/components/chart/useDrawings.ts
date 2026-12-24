@@ -3,11 +3,13 @@
 import type { IChartApi, IPriceLine, ISeriesApi, LineStyle } from "lightweight-charts";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { saveDrawingColorsAction, saveDrawingDefaultsAction } from "@/app/(app)/chart/actions";
+import { FibView } from "./fib";
 import { TrendLineView, VerticalLineView, HANDLE_GRAB_PX, pointToScreen, screenToPoint, timeToX, xToTime, type Screen } from "./trend-line";
 import type { TimeAxis } from "@/lib/chart-time";
 import { History, type Action } from "@/lib/history";
 import { createDrawing, deleteDrawing, deleteDrawings, listDrawings, restoreDrawings, updateDrawing, DrawingsError } from "@/lib/drawings-client";
 import {
+  DEFAULT_FIB_LEVELS,
   DRAWING_COLORS,
   LINE_STYLE_CODE,
   MAX_SAVED_COLORS,
@@ -35,6 +37,8 @@ const GRAB_TOUCH_PX = 14;
 /** What shows one drawing on the chart. A horizontal line is a price line; a trend line is drawn by the chart plugin. */
 interface View {
   apply(drawing: Drawing, selected: boolean, hovered?: boolean): void;
+  /** Distance, in pixels, from a spot to this drawing, when it has a shape of its own to measure. */
+  distance?(x: number, y: number): number | null;
   destroy(): void;
 }
 
@@ -116,6 +120,17 @@ function makeView(series: ISeriesApi<"Candlestick">, drawing: Drawing, getAxis: 
       destroy: () => series.detachPrimitive(vertical),
     };
   }
+  if (drawing.kind === "fib-retracement") {
+    const fib = new FibView(getAxis);
+    series.attachPrimitive(fib);
+    return {
+      apply: (next, selected, hovered) => {
+        if (next.kind === "fib-retracement") fib.set(next.data.start, next.data.end, next.style, selected, hovered, next.data.levels);
+      },
+      distance: (x, y) => fib.distanceTo(x, y),
+      destroy: () => series.detachPrimitive(fib),
+    };
+  }
   const trend = new TrendLineView(getAxis, TWO_POINT_EXTENSION[drawing.kind]);
   series.attachPrimitive(trend);
   return {
@@ -195,11 +210,11 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
 
   // The trend line tool takes two clicks. After the first, the line follows the pointer as a preview.
   const pendingRef = useRef<Point | null>(null);
-  const previewRef = useRef<TrendLineView | null>(null);
+  const previewRef = useRef<{ primitive: TrendLineView | FibView; show: (start: Point, end: Point, style: DrawingStyle) => void } | null>(null);
   const cancelPending = useCallback(() => {
     pendingRef.current = null;
     if (previewRef.current) {
-      seriesRef.current?.detachPrimitive(previewRef.current);
+      seriesRef.current?.detachPrimitive(previewRef.current.primitive);
       previewRef.current = null;
     }
   }, [seriesRef]);
@@ -209,10 +224,12 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
       if (!series) return;
       cancelPending();
       pendingRef.current = point;
-      const preview = new TrendLineView(getAxis, TWO_POINT_EXTENSION[kind]);
-      series.attachPrimitive(preview);
-      preview.set(point, point, defaultStyleRef.current, false);
-      previewRef.current = preview;
+      const primitive = kind === "fib-retracement" ? new FibView(getAxis) : new TrendLineView(getAxis, TWO_POINT_EXTENSION[kind]);
+      series.attachPrimitive(primitive);
+      const show = (start: Point, end: Point, style: DrawingStyle) =>
+        primitive instanceof FibView ? primitive.set(start, end, style, false, false, DEFAULT_FIB_LEVELS) : primitive.set(start, end, style, false);
+      show(point, point, defaultStyleRef.current);
+      previewRef.current = { primitive, show };
     },
     [seriesRef, getAxis, cancelPending],
   );
@@ -347,6 +364,26 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
       });
     },
     [addEntry, dropEntry, record, history, syncHistory],
+  );
+
+  /** Switches the Fibonacci levels of the selected retracement. One step in the undo history, saved at once. */
+  const setSelectedLevels = useCallback(
+    (levels: number[]) => {
+      const entry = selectedIdRef.current ? entries.current.get(selectedIdRef.current) : undefined;
+      if (!entry || entry.drawing.kind !== "fib-retracement" || levels.length === 0) return;
+      const id = entry.drawing.id;
+      const before = entry.drawing.data;
+      const after = { ...before, levels };
+      setData(id, after);
+      record({ type: "data", id, before, after });
+      updateDrawing(id, { data: after }).catch(() => {
+        setData(id, before);
+        history.clear();
+        syncHistory();
+        setError("Couldn't save that change. Try again.");
+      });
+    },
+    [setData, record, history, syncHistory],
   );
 
   const removeSelected = useCallback(() => {
@@ -546,7 +583,7 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
         const score = distance - bonus;
         if (!best || score < best.score) best = { id, part, score };
       };
-      for (const { drawing } of entries.current.values()) {
+      for (const { drawing, view } of entries.current.values()) {
         if (drawing.kind === "horizontal-line") {
           const lineY = series.priceToCoordinate(drawing.data.price);
           if (lineY !== null) consider(drawing.id, "line", Math.abs(lineY - y), reach);
@@ -563,7 +600,8 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
         const handle = Math.max(reach, HANDLE_GRAB_PX);
         consider(drawing.id, "start", Math.hypot(x - ends.start.x, y - ends.start.y), handle, 1000);
         consider(drawing.id, "end", Math.hypot(x - ends.end.x, y - ends.end.y), handle, 1000);
-        consider(drawing.id, "body", distanceToLine(x, y, ends.start.x, ends.start.y, ends.end.x, ends.end.y, TWO_POINT_EXTENSION[drawing.kind]), reach);
+        const shaped = view.distance?.(x, y);
+        consider(drawing.id, "body", shaped ?? distanceToLine(x, y, ends.start.x, ends.start.y, ends.end.x, ends.end.y, TWO_POINT_EXTENSION[drawing.kind]), reach);
       }
       return best ? { id: (best as { id: string }).id, part: (best as { part: Grab }).part } : null;
     };
@@ -609,7 +647,12 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
         const from = pointToScreen(chart, series, getAxis(), first);
         if (from && Math.hypot(from.x - x, from.y - y) < 4) return; // a second click on the same spot isn't a line
         cancelPending();
-        place({ id: crypto.randomUUID(), symbol: symbolRef.current, kind: twoPointTool, data: { start: first, end: point }, style: defaultStyleRef.current });
+        const base = { id: crypto.randomUUID(), symbol: symbolRef.current, style: defaultStyleRef.current };
+        place(
+          twoPointTool === "fib-retracement"
+            ? { ...base, kind: twoPointTool, data: { start: first, end: point, levels: [...DEFAULT_FIB_LEVELS] } }
+            : { ...base, kind: twoPointTool, data: { start: first, end: point } },
+        );
         if (!stayRef.current) setTool("cursor");
         return;
       }
@@ -646,7 +689,7 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
       if (!drag) {
         if (isTwoPointKind(toolRef.current) && pendingRef.current) {
           const point = screenToPoint(chart, series, getAxis(), x, y);
-          if (point) previewRef.current?.set(pendingRef.current, point, defaultStyleRef.current, false);
+          if (point) previewRef.current?.show(pendingRef.current, point, defaultStyleRef.current);
         }
         if (toolRef.current !== "cursor") {
           setHover(null);
@@ -672,13 +715,13 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
         const current = entry.drawing.data;
         if (drag.part === "start" || drag.part === "end") {
           const point = screenToPoint(chart, series, getAxis(), x, clampedY);
-          if (point) data = drag.part === "start" ? { start: point, end: current.end } : { start: current.start, end: point };
+          if (point) data = drag.part === "start" ? { ...current, start: point } : { ...current, end: point };
         } else {
           const dx = x - drag.startX;
           const dy = Math.min(Math.max(y, 0), paneBottom()) - drag.startY;
           const start = screenToPoint(chart, series, getAxis(), drag.startEnds.start.x + dx, drag.startEnds.start.y + dy);
           const end = screenToPoint(chart, series, getAxis(), drag.startEnds.end.x + dx, drag.startEnds.end.y + dy);
-          if (start && end) data = { start, end };
+          if (start && end) data = { ...current, start, end };
         }
       }
       if (!data) return;
@@ -850,6 +893,7 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
     removeMany,
     select,
     removeSelected,
+    setSelectedLevels,
     undo,
     redo,
     canUndo,

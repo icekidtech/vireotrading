@@ -426,3 +426,34 @@
   background: transparent;
   color: var(--text-muted);
 }
+
+.levels {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px 2px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.levels legend {
+  margin-bottom: 4px;
+  padding: 0;
+}
+
+.levelRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  cursor: pointer;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.levelRow input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+}

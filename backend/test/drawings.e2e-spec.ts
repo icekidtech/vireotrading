@@ -327,4 +327,26 @@ describe('drawings (e2e)', () => {
       await send('extended-line', { start: two.start }).expect(400);
     });
   });
+
+  describe('fibonacci retracement', () => {
+    const two = { start: { time: 1_700_000_000, price: 2000 }, end: { time: 1_700_864_000, price: 2100 } };
+    const fib = (levels: unknown) => ({ symbol: 'XAUUSD', kind: 'fib-retracement', data: { ...two, levels }, style });
+
+    it('saves its levels, and a change of levels is kept', async () => {
+      const rue = await app.get(AuthService).register('rue@example.com', PASSWORD);
+      const token = { token: rue.accessToken };
+      const made = (await as(token).post('/drawings', fib([0, 0.5, 0.618, 1])).expect(201)).body;
+      expect(made.data.levels).toEqual([0, 0.5, 0.618, 1]);
+      const changed = await as(token).patch(`/drawings/${made.id}`, { data: { ...two, levels: [0.382, 0.618] } }).expect(200);
+      expect(changed.body.data.levels).toEqual([0.382, 0.618]);
+      expect((await as(token).get('/drawings?symbol=XAUUSD')).body.drawings[0].data.levels).toEqual([0.382, 0.618]);
+    });
+
+    it('refuses levels that are not on offer, repeated, missing or too many', async () => {
+      const sam = await app.get(AuthService).register('sam@example.com', PASSWORD);
+      const send = (body: object) => as({ token: sam.accessToken }).post('/drawings', body);
+      for (const levels of [[], [0.5, 0.5], [0.123], [-1], '0.5', Array.from({ length: 13 }, () => 0.5)]) await send(fib(levels)).expect(400);
+      await send({ symbol: 'XAUUSD', kind: 'fib-retracement', data: two, style }).expect(400); // no levels
+    });
+  });
 });

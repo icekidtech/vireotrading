@@ -1,7 +1,8 @@
 "use client";
 
-import { DRAWING_COLORS, LINE_STYLES, LINE_WIDTHS, type Drawing, type DrawingStyle } from "@/lib/drawings";
+import { DRAWING_COLORS, FIB_LEVELS, LINE_STYLES, LINE_WIDTHS, type Drawing, type DrawingStyle } from "@/lib/drawings";
 import { useEffect, useRef, useState } from "react";
+import { FIB_COLORS } from "./fib";
 import { formatMoment } from "./trend-line";
 import type { Tool } from "./useDrawings";
 import styles from "./DrawingTools.module.css";
@@ -55,6 +56,16 @@ const TOOLS: { id: Tool; label: string; icon: React.ReactNode }[] = [
         <circle cx="9.5" cy="14.5" r="1.8" />
         <circle cx="14.5" cy="9.5" r="1.8" />
         <path d="M11 13l2-2" />
+      </>
+    ),
+  },
+  {
+    id: "fib-retracement",
+    label: "Fib retracement",
+    icon: (
+      <>
+        <path d="M3 5h18M3 10h18M3 15h18M3 20h18" />
+        <path d="M5 19L19 6" />
       </>
     ),
   },
@@ -145,6 +156,7 @@ const KIND_NAMES: Record<Drawing["kind"], string> = {
   "extended-line": "Extended line",
   ray: "Ray",
   "vertical-line": "Vertical line",
+  "fib-retracement": "Fib retracement",
 };
 const kindName = (drawing: Drawing) => KIND_NAMES[drawing.kind];
 /** A short description of where a drawing is: its price, or from which price to which. */
@@ -254,6 +266,32 @@ function StyleControls({ style, onChange, palette }: { style: DrawingStyle; onCh
   );
 }
 
+/** Which Fibonacci levels a retracement shows. At least one stays on. */
+function FibLevels({ levels, onChange }: { levels: readonly number[]; onChange: (levels: number[]) => void }) {
+  return (
+    <fieldset className={styles.levels}>
+      <legend className={styles.title}>Levels</legend>
+      {FIB_LEVELS.map((level) => {
+        const on = levels.includes(level);
+        return (
+          <label key={level} className={styles.levelRow}>
+            <input
+              type="checkbox"
+              checked={on}
+              disabled={on && levels.length === 1}
+              onChange={() => onChange(FIB_LEVELS.filter((candidate) => (candidate === level ? !on : levels.includes(candidate))))}
+            />
+            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+              <circle cx="5" cy="5" r="4.5" fill={FIB_COLORS[level]} />
+            </svg>
+            <span>{level}</span>
+          </label>
+        );
+      })}
+    </fieldset>
+  );
+}
+
 /** Keeps the drawing tool on after each line, so the next click places another (off by default, as in TradingView). */
 function StayToggle({ stay, onToggle }: { stay: boolean; onToggle: () => void }) {
   return (
@@ -272,6 +310,7 @@ function Properties({
   palette,
   onRestyle,
   onChangeDefault,
+  onChangeLevels,
   onDelete,
 }: {
   selected: Drawing | null;
@@ -280,6 +319,7 @@ function Properties({
   palette: Palette;
   onRestyle: (changes: Partial<DrawingStyle>) => void;
   onChangeDefault: (changes: Partial<DrawingStyle>) => void;
+  onChangeLevels: (levels: number[]) => void;
   onDelete: () => void;
 }) {
   if (selected) {
@@ -296,6 +336,7 @@ function Properties({
           </button>
         </div>
         <StyleControls style={selected.style} onChange={onRestyle} palette={palette} />
+        {selected.kind === "fib-retracement" ? <FibLevels levels={selected.data.levels} onChange={onChangeLevels} /> : null}
         <p className={styles.note}>New lines start with this look.</p>
       </section>
     );
@@ -322,6 +363,7 @@ export function SidePanel({
   palette,
   onRestyle,
   onChangeDefault,
+  onChangeLevels,
   onDeleteSelected,
   onSelect,
   onDelete,
@@ -335,6 +377,7 @@ export function SidePanel({
   palette: Palette;
   onRestyle: (changes: Partial<DrawingStyle>) => void;
   onChangeDefault: (changes: Partial<DrawingStyle>) => void;
+  onChangeLevels: (levels: number[]) => void;
   onDeleteSelected: () => void;
   onSelect: (id: string) => void;
   onDelete: (ids: string[]) => void;
@@ -356,7 +399,7 @@ export function SidePanel({
   return (
     <aside className={styles.manager} aria-label="Side panel">
       <StayToggle stay={stay} onToggle={onToggleStay} />
-      <Properties selected={selected} defaultStyle={defaultStyle} tool={tool} palette={palette} onRestyle={onRestyle} onChangeDefault={onChangeDefault} onDelete={onDeleteSelected} />
+      <Properties selected={selected} defaultStyle={defaultStyle} tool={tool} palette={palette} onRestyle={onRestyle} onChangeDefault={onChangeDefault} onChangeLevels={onChangeLevels} onDelete={onDeleteSelected} />
 
       <div className={styles.managerHead}>
         <label className={styles.checkRow}>
