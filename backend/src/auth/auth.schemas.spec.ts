@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { registerSchema, resetPasswordSchema } from './auth.schemas.js';
 
+const accepted = { termsVersion: '1.0', privacyVersion: '1.0' };
+
 describe('password rule', () => {
   const email = 'a@example.com';
 
   it('accepts exactly 8 characters and refuses 7, when signing up', () => {
-    expect(registerSchema.safeParse({ email, password: 'abcdefgh' }).success).toBe(true);
-    expect(registerSchema.safeParse({ email, password: 'abcdefg' }).success).toBe(false);
+    expect(registerSchema.safeParse({ ...accepted, email, password: 'abcdefgh' }).success).toBe(true);
+    expect(registerSchema.safeParse({ ...accepted, email, password: 'abcdefg' }).success).toBe(false);
   });
 
   it('applies the same length to a password reset', () => {
@@ -15,10 +17,20 @@ describe('password rule', () => {
   });
 
   it('checks only the length: no capital letter, number or symbol is required', () => {
-    expect(registerSchema.safeParse({ email, password: 'alllowercase' }).success).toBe(true);
+    expect(registerSchema.safeParse({ ...accepted, email, password: 'alllowercase' }).success).toBe(true);
   });
 
   it('still caps the length, so a huge value cannot be used to waste hashing time', () => {
-    expect(registerSchema.safeParse({ email, password: 'a'.repeat(129) }).success).toBe(false);
+    expect(registerSchema.safeParse({ ...accepted, email, password: 'a'.repeat(129) }).success).toBe(false);
+  });
+});
+
+describe('accepting the legal documents', () => {
+  const account = { email: 'a@example.com', password: 'abcdefgh' };
+
+  it('requires the current version of both', () => {
+    expect(registerSchema.safeParse(account).success).toBe(false);
+    expect(registerSchema.safeParse({ ...account, ...accepted, termsVersion: '0.9' }).success).toBe(false);
+    expect(registerSchema.safeParse({ ...account, termsVersion: '1.0' }).success).toBe(false);
   });
 });

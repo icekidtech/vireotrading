@@ -2,7 +2,7 @@ import { ConflictException, Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { Database } from '../db/database.js';
-import { users } from '../db/schema.js';
+import { legalAcceptances, users } from '../db/schema.js';
 import { savedColorsSchema, styleSchema, type DrawingStyle } from '../drawings/drawings.schemas.js';
 import { DEFAULT_THEME, isTheme, type Theme } from './themes.js';
 
@@ -70,10 +70,18 @@ function isUniqueViolation(error: unknown): boolean {
 export class UsersRepository {
   constructor(@InjectDrizzle() private readonly db: Database) {}
 
-  async create(email: string, passwordHash: string): Promise<User> {
+  /** Creates the account and records what was accepted, together: neither exists without the other. */
+  async create(email: string, passwordHash: string, accepted: { terms: string; privacy: string }): Promise<User> {
     try {
-      const [row] = await this.db.insert(users).values({ email, passwordHash }).returning(publicColumns);
-      return toUser(row!);
+      const row = await this.db.transaction(async (tx) => {
+        const [created] = await tx.insert(users).values({ email, passwordHash }).returning(publicColumns);
+        await tx.insert(legalAcceptances).values([
+          { userId: created!.id, document: 'terms', version: accepted.terms },
+          { userId: created!.id, document: 'privacy', version: accepted.privacy },
+        ]);
+        return created!;
+      });
+      return toUser(row);
     } catch (error) {
       if (isUniqueViolation(error)) throw new ConflictException('Email already registered');
       throw error;

@@ -1,0 +1,19 @@
+import Link from "next/link";
+import { Brand } from "@/components/Brand";
+import styles from "./legal.module.css";
+
+export default function LegalLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <main className={styles.page}>
+      <article className={styles.document}>
+        <Brand />
+        {children}
+        <nav className={styles.links} aria-label="Legal">
+          <Link href="/terms">Terms of Service</Link>
+          <Link href="/privacy">Privacy Policy</Link>
+          <Link href="/register">Create account</Link>
+        </nav>
+      </article>
+    </main>
+  );
+}
