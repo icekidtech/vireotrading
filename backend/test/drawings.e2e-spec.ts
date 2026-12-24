@@ -221,4 +221,52 @@ describe('drawings (e2e)', () => {
       await as({ token: '' }).post('/drawings/delete', { ids: [crypto.randomUUID()] }).expect(401);
     });
   });
+
+  describe('trend lines', () => {
+    const trend = (extra: object = {}) => ({
+      symbol: 'XAUUSD',
+      kind: 'trend-line',
+      data: { start: { time: 1_700_000_000, price: 2000 }, end: { time: 1_700_864_000, price: 2100.5 } },
+      style,
+      ...extra,
+    });
+
+    it('saves a trend line with its two points, lists it back, moves an end and keeps the other', async () => {
+      const gil = await app.get(AuthService).register('gil@example.com', PASSWORD);
+      const created = await as({ token: gil.accessToken }).post('/drawings', trend()).expect(201);
+      expect(created.body.kind).toBe('trend-line');
+      expect(created.body.data.end).toEqual({ time: 1_700_864_000, price: 2100.5 });
+
+      const moved = { start: created.body.data.start, end: { time: 1_701_000_000, price: 2200 } };
+      const patched = await as({ token: gil.accessToken }).patch(`/drawings/${created.body.id}`, { data: moved }).expect(200);
+      expect(patched.body.data).toEqual(moved);
+      const list = await as({ token: gil.accessToken }).get('/drawings?symbol=XAUUSD').expect(200);
+      expect(list.body.drawings.map((d: { kind: string }) => d.kind)).toEqual(['trend-line']);
+    });
+
+    it('refuses points that make no sense, and the data of another kind', async () => {
+      const ida = await app.get(AuthService).register('ida@example.com', PASSWORD);
+      const send = (body: object) => as({ token: ida.accessToken }).post('/drawings', body);
+      const point = { time: 1_700_000_000, price: 2000 };
+      for (const data of [
+        { start: point }, // no end
+        { start: point, end: { time: 1_700_000_000, price: -1 } },
+        { start: point, end: { time: -5, price: 10 } },
+        { start: point, end: { time: 1.5, price: 10 } },
+        { start: point, end: { time: 1_700_000_000, price: 1e10 } },
+        { price: 2000 }, // a horizontal line's data
+      ]) {
+        await send(trend({ data })).expect(400);
+      }
+      await send(trend({ kind: 'horizontal-line' })).expect(400); // trend data on a horizontal line
+    });
+
+    it('is listed with horizontal lines and counts toward the same limit of drawings per market', async () => {
+      const kit = await app.get(AuthService).register('kit@example.com', PASSWORD);
+      await as({ token: kit.accessToken }).post('/drawings', trend()).expect(201);
+      await as({ token: kit.accessToken }).post('/drawings', line(100)).expect(201);
+      const list = await as({ token: kit.accessToken }).get('/drawings?symbol=XAUUSD').expect(200);
+      expect(list.body.drawings).toHaveLength(2);
+    });
+  });
 });

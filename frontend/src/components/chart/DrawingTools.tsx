@@ -23,6 +23,17 @@ const TOOLS: { id: Tool; label: string; icon: React.ReactNode }[] = [
       </>
     ),
   },
+  {
+    id: "trend-line",
+    label: "Trend line",
+    icon: (
+      <>
+        <path d="M5.5 18.5l13-13" />
+        <circle cx="5" cy="19" r="2" />
+        <circle cx="19" cy="5" r="2" />
+      </>
+    ),
+  },
 ];
 
 /** The column of tools beside the chart. More tools join it one at a time. */
@@ -68,6 +79,12 @@ export interface Palette {
   remember: (color: string) => void;
   clear: () => void;
 }
+
+const KIND_NAMES: Record<Drawing["kind"], string> = { "horizontal-line": "Horizontal line", "trend-line": "Trend line" };
+const kindName = (drawing: Drawing) => KIND_NAMES[drawing.kind];
+/** A short description of where a drawing is: its price, or from which price to which. */
+const summary = (drawing: Drawing) =>
+  drawing.kind === "horizontal-line" ? price.format(drawing.data.price) : `${price.format(drawing.data.start.price)} → ${price.format(drawing.data.end.price)}`;
 
 const HEX = /^#[0-9a-f]{6}$/i;
 
@@ -198,10 +215,10 @@ function Properties({
 }) {
   if (selected) {
     return (
-      <section className={styles.section} aria-label="Selected line">
+      <section className={styles.section} aria-label="Selected drawing">
         <div className={styles.sectionHead}>
           <span className={styles.title}>
-            Horizontal line <span className={styles.value}>{price.format(selected.data.price)}</span>
+            {kindName(selected)} <span className={styles.value}>{summary(selected)}</span>
           </span>
           <button type="button" className={styles.delete} onClick={onDelete} aria-label="Delete line" title="Delete (Del)">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -217,7 +234,7 @@ function Properties({
   return (
     <section className={styles.section} aria-label="Style for new lines">
       <div className={styles.sectionHead}>
-        <span className={styles.title}>{tool === "horizontal-line" ? "New line" : "Style for new lines"}</span>
+        <span className={styles.title}>{tool === "cursor" ? "Style for new lines" : "New line"}</span>
       </div>
       <StyleControls style={defaultStyle} onChange={onChangeDefault} palette={palette} />
       <p className={styles.note}>Saved to your account. Select a line to change just that one.</p>
@@ -285,13 +302,13 @@ export function SidePanel({
         <ul className={styles.list}>
           {items.map((item) => (
             <li key={item.id} className={styles.row} data-selected={item.id === selectedId}>
-              <input type="checkbox" checked={checked.has(item.id)} onChange={() => toggle(item.id)} aria-label={`Tick line at ${price.format(item.data.price)}`} />
+              <input type="checkbox" checked={checked.has(item.id)} onChange={() => toggle(item.id)} aria-label={`Tick ${kindName(item).toLowerCase()} ${summary(item)}`} />
               <button type="button" className={styles.rowButton} onClick={() => onSelect(item.id)} aria-current={item.id === selectedId ? "true" : undefined}>
                 <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
                   <circle cx="7" cy="7" r="6" fill={item.style.color} />
                 </svg>
-                <span className={styles.rowName}>Horizontal line</span>
-                <span className={styles.value}>{price.format(item.data.price)}</span>
+                <span className={styles.rowName}>{kindName(item)}</span>
+                <span className={styles.value}>{summary(item)}</span>
               </button>
             </li>
           ))}

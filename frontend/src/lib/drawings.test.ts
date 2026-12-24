@@ -4,7 +4,6 @@ import {
   DEFAULT_STYLE,
   DRAWING_COLORS,
   drawingStyleSchema,
-  nearestLine,
   readableTextOn,
   roundPrice,
   updateDrawingSchema,
@@ -12,35 +11,6 @@ import {
 
 const id = "0b8b2f5e-8f0a-4a39-9c52-5a3f3a1c9e01";
 const good = { id, symbol: "XAUUSD", kind: "horizontal-line", data: { price: 3600 }, style: DEFAULT_STYLE };
-
-describe("nearestLine", () => {
-  const lines = [
-    { id: "a", y: 100 },
-    { id: "b", y: 110 },
-    { id: "c", y: 300 },
-  ];
-
-  it("finds the line the pointer is on", () => {
-    expect(nearestLine(lines, 301, 6)).toBe("c");
-    expect(nearestLine(lines, 100, 6)).toBe("a");
-  });
-
-  it("picks the closer one when two are in reach", () => {
-    expect(nearestLine(lines, 107, 6)).toBe("b");
-    expect(nearestLine(lines, 103, 6)).toBe("a");
-  });
-
-  it("finds nothing when no line is within reach, or there are none", () => {
-    expect(nearestLine(lines, 200, 6)).toBeNull();
-    expect(nearestLine([], 100, 6)).toBeNull();
-    expect(nearestLine(lines, 107, 2)).toBeNull();
-  });
-
-  it("gives a finger more reach than a mouse when asked to", () => {
-    expect(nearestLine(lines, 312, 6)).toBeNull();
-    expect(nearestLine(lines, 312, 14)).toBe("c");
-  });
-});
 
 describe("roundPrice", () => {
   it("keeps two decimals, the precision of both markets", () => {
@@ -89,5 +59,25 @@ describe("drawing schemas", () => {
     expect(updateDrawingSchema.safeParse({}).success).toBe(false);
     expect(updateDrawingSchema.safeParse({ style: {} }).success).toBe(false);
     expect(updateDrawingSchema.safeParse({ style: { color: "nope" } }).success).toBe(false);
+  });
+});
+
+describe("trend lines", () => {
+  const point = (time: number, price: number) => ({ time, price });
+  const trend = { id, symbol: "XAUUSD", kind: "trend-line", data: { start: point(1_700_000_000, 2000), end: point(1_700_864_000, 2100.5) }, style: DEFAULT_STYLE };
+
+  it("are accepted with two points, and refused with anything else", () => {
+    expect(createDrawingSchema.safeParse(trend).success).toBe(true);
+    const bad = (data: unknown) => createDrawingSchema.safeParse({ ...trend, data }).success;
+    expect(bad({ start: point(1, 2) })).toBe(false);
+    expect(bad({ start: point(1, 2), end: point(-1, 2) })).toBe(false);
+    expect(bad({ start: point(1, 2), end: point(1.5, 2) })).toBe(false);
+    expect(bad({ start: point(1, 2), end: point(1, 0) })).toBe(false);
+    expect(bad({ price: 5 })).toBe(false);
+    expect(createDrawingSchema.safeParse({ ...trend, data: { price: 5 } }).success).toBe(false);
+  });
+
+  it("can be moved with new points", () => {
+    expect(updateDrawingSchema.safeParse({ data: trend.data }).success).toBe(true);
   });
 });

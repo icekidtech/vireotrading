@@ -17,6 +17,7 @@ import {
   mergeCandles,
   nextRefreshDelayMs,
   OLDER_PAGE_CANDLES,
+  PERIOD_SECONDS,
   periodStartSeconds,
   tickSchema,
   TIMEFRAMES,
@@ -167,7 +168,9 @@ export function PriceChart({ symbols, defaultStyle, savedColors }: { symbols: Ma
   }, [loadOlder]);
 
   // ---- drawings (needs the chart above to exist) ----
-  const drawing = useDrawings({ symbol, chartRef, seriesRef, containerRef, defaultStyle, savedColors });
+  // What a moment in time is turned into a position with: the candles on the chart, and how long one lasts.
+  const getAxis = useCallback(() => ({ candles: candlesRef.current, barSeconds: PERIOD_SECONDS[currentRef.current.timeframe] }), []);
+  const drawing = useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis, defaultStyle, savedColors });
 
   // ---- load the candles for the chosen symbol and timeframe ----
   useEffect(() => {
@@ -398,6 +401,9 @@ export function PriceChart({ symbols, defaultStyle, savedColors }: { symbols: Ma
           <div ref={containerRef} className={styles.canvas} />
           {drawing.tool === "horizontal-line" ? (
             <p className={styles.hint}>{drawing.stay ? "Click the chart to place lines. Esc to stop." : "Click the chart to place a line. Esc to cancel."}</p>
+          ) : null}
+          {drawing.tool === "trend-line" ? (
+            <p className={styles.hint}>{drawing.stay ? "Click the start, then the end of each trend line. Esc to stop." : "Click the start of the line, then click where it ends. Esc to cancel."}</p>
           ) : null}
           {status === "loading" ? <div className={styles.overlay}>Loading candles…</div> : null}
           {status === "error" ? (

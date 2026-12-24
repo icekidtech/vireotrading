@@ -17,8 +17,12 @@ export const savedColorsSchema = z
   .transform((colors) => [...new Set(colors.map((color) => color.toLowerCase()))]);
 
 /** The shape of each kind of drawing. Adding a tool means adding its entry here, and nowhere else in the API. */
+/** A place on the chart: a moment (UTC seconds, so it means the same on every timeframe) and a price. */
+const pointSchema = z.object({ time: z.number().int().min(0).max(4_102_444_800), price: z.number().positive().max(1e9) });
+
 export const DATA_SCHEMAS = {
   'horizontal-line': z.object({ price: z.number().positive().max(1e9) }),
+  'trend-line': z.object({ start: pointSchema, end: pointSchema }),
 } as const;
 export type DrawingKind = keyof typeof DATA_SCHEMAS;
 export const KINDS = Object.keys(DATA_SCHEMAS) as [DrawingKind, ...DrawingKind[]];

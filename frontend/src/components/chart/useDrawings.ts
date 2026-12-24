@@ -3,28 +3,38 @@
 import type { IChartApi, IPriceLine, ISeriesApi, LineStyle } from "lightweight-charts";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { saveDrawingColorsAction, saveDrawingDefaultsAction } from "@/app/(app)/chart/actions";
+import { TrendLineView, HANDLE_GRAB_PX, pointToScreen, screenToPoint, type Screen } from "./trend-line";
+import type { TimeAxis } from "@/lib/chart-time";
 import { createDrawing, deleteDrawing, deleteDrawings, listDrawings, updateDrawing, DrawingsError } from "@/lib/drawings-client";
 import {
   DRAWING_COLORS,
   LINE_STYLE_CODE,
   MAX_SAVED_COLORS,
   MAX_DRAWINGS_PER_SYMBOL,
-  nearestLine,
+  distanceToSegment,
   readableTextOn,
   roundPrice,
   type Drawing,
   type DrawingStyle,
+  type HorizontalLine,
+  type Point,
 } from "@/lib/drawings";
 
-export type Tool = "cursor" | "horizontal-line";
+export type Tool = "cursor" | "horizontal-line" | "trend-line";
 
 /** How close, in pixels, a pointer must be to a line to grab it. Fingers need more room than a mouse. */
 const GRAB_MOUSE_PX = 6;
 const GRAB_TOUCH_PX = 14;
 
+/** What shows one drawing on the chart. A horizontal line is a price line; a trend line is drawn by the chart plugin. */
+interface View {
+  apply(drawing: Drawing, selected: boolean): void;
+  destroy(): void;
+}
+
 interface Entry {
   drawing: Drawing;
-  line: IPriceLine;
+  view: View;
   /** The look the server has, to go back to if saving a change fails. */
   saved: DrawingStyle;
   /** Style changes made but not yet sent, and the timer that will send them. */
@@ -35,11 +45,17 @@ interface Entry {
 /** Style changes are sent once the person pauses, so dragging through colours sends one save, not hundreds. */
 const SAVE_AFTER_MS = 350;
 
+type Grab = "line" | "start" | "end" | "body";
+
 interface Drag {
   id: string;
+  part: Grab;
+  startX: number;
   startY: number;
   startLineY: number;
-  startPrice: number;
+  /** Where the trend line's ends were on screen when it was grabbed. */
+  startEnds: { start: Screen; end: Screen } | null;
+  startData: Drawing["data"];
   moved: boolean;
 }
 
@@ -49,12 +65,14 @@ interface Options {
   seriesRef: RefObject<ISeriesApi<"Candlestick"> | null>;
   containerRef: RefObject<HTMLDivElement | null>;
   /** The look new lines start with: the user's own choice, or the built-in one. */
+  /** The candles on the chart and how long one lasts: what a moment in time is turned into a position with. */
+  getAxis: () => TimeAxis;
   defaultStyle: DrawingStyle;
   /** Colours the user picked themselves earlier, newest first. */
   savedColors: string[];
 }
 
-function lineOptions(drawing: Drawing, selected: boolean) {
+function lineOptions(drawing: HorizontalLine, selected: boolean) {
   const { color, width, line } = drawing.style;
   return {
     price: drawing.data.price,
@@ -69,6 +87,26 @@ function lineOptions(drawing: Drawing, selected: boolean) {
   };
 }
 
+function makeView(series: ISeriesApi<"Candlestick">, drawing: Drawing, getAxis: () => TimeAxis): View {
+  if (drawing.kind === "horizontal-line") {
+    const line: IPriceLine = series.createPriceLine(lineOptions(drawing, false));
+    return {
+      apply: (next, selected) => {
+        if (next.kind === "horizontal-line") line.applyOptions(lineOptions(next, selected));
+      },
+      destroy: () => series.removePriceLine(line),
+    };
+  }
+  const trend = new TrendLineView(getAxis);
+  series.attachPrimitive(trend);
+  return {
+    apply: (next, selected) => {
+      if (next.kind === "trend-line") trend.set(next.data.start, next.data.end, next.style, selected);
+    },
+    destroy: () => series.detachPrimitive(trend),
+  };
+}
+
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
 
@@ -78,7 +116,7 @@ const isTyping = (target: EventTarget | null) =>
  * fails, the change is undone and a message says so. Lines are anchored to a price, so they stay put when the chart is
  * scrolled, zoomed or switched to another timeframe.
  */
-export function useDrawings({ symbol, chartRef, seriesRef, containerRef, defaultStyle: initialDefault, savedColors: initialColors }: Options) {
+export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis, defaultStyle: initialDefault, savedColors: initialColors }: Options) {
   const [tool, setToolState] = useState<Tool>("cursor");
   const [selected, setSelected] = useState<Drawing | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -102,20 +140,45 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, default
   const select = useCallback((id: string | null) => {
     const previous = selectedIdRef.current ? entries.current.get(selectedIdRef.current) : undefined;
     if (previous && selectedIdRef.current !== id) flushStyleRef.current(selectedIdRef.current!);
-    if (previous) previous.line.applyOptions(lineOptions(previous.drawing, false));
+    if (previous) previous.view.apply(previous.drawing, false);
     selectedIdRef.current = id;
     const entry = id ? entries.current.get(id) : undefined;
-    if (entry) entry.line.applyOptions(lineOptions(entry.drawing, true));
+    if (entry) entry.view.apply(entry.drawing, true);
     setSelected(entry ? entry.drawing : null);
   }, []);
 
+  // The trend line tool takes two clicks. After the first, the line follows the pointer as a preview.
+  const pendingRef = useRef<Point | null>(null);
+  const previewRef = useRef<TrendLineView | null>(null);
+  const cancelPending = useCallback(() => {
+    pendingRef.current = null;
+    if (previewRef.current) {
+      seriesRef.current?.detachPrimitive(previewRef.current);
+      previewRef.current = null;
+    }
+  }, [seriesRef]);
+  const startPending = useCallback(
+    (point: Point) => {
+      const series = seriesRef.current;
+      if (!series) return;
+      cancelPending();
+      pendingRef.current = point;
+      const preview = new TrendLineView(getAxis);
+      series.attachPrimitive(preview);
+      preview.set(point, point, defaultStyleRef.current, false);
+      previewRef.current = preview;
+    },
+    [seriesRef, getAxis, cancelPending],
+  );
+
   const setTool = useCallback(
     (next: Tool) => {
+      cancelPending();
       toolRef.current = next;
       setToolState(next);
       if (next !== "cursor") select(null);
     },
-    [select],
+    [select, cancelPending],
   );
 
   // ---- changing drawings: show at once, save in the background, undo and say so if saving fails ----
@@ -123,17 +186,19 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, default
     (drawing: Drawing) => {
       const series = seriesRef.current;
       if (!series) return;
-      entries.current.set(drawing.id, { drawing, saved: drawing.style, line: series.createPriceLine(lineOptions(drawing, false)) });
+      const view = makeView(series, drawing, getAxis);
+      view.apply(drawing, false);
+      entries.current.set(drawing.id, { drawing, saved: drawing.style, view });
       syncItems();
     },
-    [seriesRef, syncItems],
+    [seriesRef, syncItems, getAxis],
   );
 
   const dropEntry = useCallback(
     (id: string) => {
       const entry = entries.current.get(id);
       if (!entry) return;
-      seriesRef.current?.removePriceLine(entry.line);
+      entry.view.destroy();
       entries.current.delete(id);
       syncItems();
       if (selectedIdRef.current === id) {
@@ -141,25 +206,29 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, default
         setSelected(null);
       }
     },
-    [seriesRef, syncItems],
+    [syncItems],
   );
 
-  const setPrice = useCallback((id: string, price: number) => {
-    const entry = entries.current.get(id);
-    if (!entry) return;
-    entry.drawing = { ...entry.drawing, data: { price } };
-    entry.line.applyOptions({ price });
-    if (selectedIdRef.current === id) setSelected(entry.drawing);
-    syncItems();
-  }, [syncItems]);
+  /** Moves a drawing: shows it at once. Used while dragging, and to put it back if the move can't be saved. */
+  const setData = useCallback(
+    (id: string, data: Drawing["data"]) => {
+      const entry = entries.current.get(id);
+      if (!entry) return;
+      entry.drawing = { ...entry.drawing, data } as Drawing;
+      entry.view.apply(entry.drawing, selectedIdRef.current === id);
+      if (selectedIdRef.current === id) setSelected(entry.drawing);
+      syncItems();
+    },
+    [syncItems],
+  );
 
+  /** Adds a finished drawing: shows it, selects it, and saves it in the background. */
   const place = useCallback(
-    (price: number) => {
+    (drawing: Drawing) => {
       if (entries.current.size >= MAX_DRAWINGS_PER_SYMBOL) {
         setError("You've reached the drawing limit for this market. Delete some to add more.");
         return;
       }
-      const drawing: Drawing = { id: crypto.randomUUID(), symbol: symbolRef.current, kind: "horizontal-line", data: { price: roundPrice(price) }, style: defaultStyleRef.current };
       addEntry(drawing);
       select(drawing.id);
       createDrawing(drawing).catch((failure: unknown) => {
@@ -246,7 +315,7 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, default
         const current = entries.current.get(id);
         if (!current) return;
         current.drawing = { ...current.drawing, style: current.saved };
-        current.line.applyOptions(lineOptions(current.drawing, selectedIdRef.current === id));
+        current.view.apply(current.drawing, selectedIdRef.current === id);
         if (selectedIdRef.current === id) setSelected(current.drawing);
         setError("Couldn't save that change. Try again.");
       });
@@ -266,7 +335,7 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, default
       const entry = id ? entries.current.get(id) : undefined;
       if (!id || !entry) return;
       entry.drawing = { ...entry.drawing, style: { ...entry.drawing.style, ...changes } };
-      entry.line.applyOptions(lineOptions(entry.drawing, true));
+      entry.view.apply(entry.drawing, true);
       setSelected(entry.drawing);
       syncItems();
       entry.pending = { ...entry.pending, ...changes };
@@ -344,9 +413,10 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, default
 
     return () => {
       controller.abort();
+      cancelPending();
       for (const [id, entry] of mine) {
         flushStyle(id);
-        series.removePriceLine(entry.line);
+        entry.view.destroy();
       }
       mine.clear();
       setItems([]);
@@ -354,7 +424,7 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, default
       setSelected(null);
       setError(null);
     };
-  }, [symbol, seriesRef, addEntry, flushStyle]);
+  }, [symbol, seriesRef, addEntry, flushStyle, cancelPending]);
 
   // ---- the pointer: place, select, drag ----
   useEffect(() => {
@@ -373,15 +443,45 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, default
     /** Inside the price area: not on the price axis at the right, nor the time axis at the bottom. */
     const inPane = (x: number, y: number) =>
       x >= 0 && y >= 0 && x <= container.clientWidth - chart.priceScale("right").width() && y <= container.clientHeight - chart.timeScale().height();
-    const linesOnScreen = () =>
-      [...entries.current.values()].flatMap(({ drawing }) => {
-        const y = series.priceToCoordinate(drawing.data.price);
-        return y === null ? [] : [{ id: drawing.id, y }];
-      });
-    const setCursor = (cursor: "crosshair" | "ns-resize" | null) => {
+    const paneBottom = () => container.clientHeight - chart.timeScale().height();
+    const setCursor = (cursor: "crosshair" | "ns-resize" | "move" | "pointer" | null) => {
       if (cursor) container.dataset.cursor = cursor;
       else delete container.dataset.cursor;
     };
+    const endsOf = (drawing: Drawing) => {
+      if (drawing.kind !== "trend-line") return null;
+      const start = pointToScreen(chart, series, getAxis(), drawing.data.start);
+      const end = pointToScreen(chart, series, getAxis(), drawing.data.end);
+      return start && end ? { start, end } : null;
+    };
+
+    /** What is under the pointer: the closest drawing (or one of its handles) within reach. A selected line's handles win. */
+    const hitTest = (x: number, y: number, reach: number): { id: string; part: Grab } | null => {
+      let best: { id: string; part: Grab; score: number } | null = null;
+      const consider = (id: string, part: Grab, distance: number, limit: number, bonus = 0) => {
+        if (distance > limit) return;
+        const score = distance - bonus;
+        if (!best || score < best.score) best = { id, part, score };
+      };
+      for (const { drawing } of entries.current.values()) {
+        if (drawing.kind === "horizontal-line") {
+          const lineY = series.priceToCoordinate(drawing.data.price);
+          if (lineY !== null) consider(drawing.id, "line", Math.abs(lineY - y), reach);
+          continue;
+        }
+        const ends = endsOf(drawing);
+        if (!ends) continue;
+        if (drawing.id === selectedIdRef.current) {
+          const handle = Math.max(reach, HANDLE_GRAB_PX);
+          consider(drawing.id, "start", Math.hypot(x - ends.start.x, y - ends.start.y), handle, 1000);
+          consider(drawing.id, "end", Math.hypot(x - ends.end.x, y - ends.end.y), handle, 1000);
+        }
+        consider(drawing.id, "body", distanceToSegment(x, y, ends.start.x, ends.start.y, ends.end.x, ends.end.y), reach);
+      }
+      return best ? { id: (best as { id: string }).id, part: (best as { part: Grab }).part } : null;
+    };
+    const cursorFor = (part: Grab) => (part === "line" ? "ns-resize" : part === "body" ? "move" : "pointer");
+    const toolCursor = () => (toolRef.current === "cursor" ? null : "crosshair");
 
     const onDown = (event: PointerEvent) => {
       if (event.button !== 0) return;
@@ -393,13 +493,31 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, default
         if (price === null || price <= 0) return;
         event.preventDefault();
         event.stopPropagation();
-        place(price);
+        place({ id: crypto.randomUUID(), symbol: symbolRef.current, kind: "horizontal-line", data: { price: roundPrice(price) }, style: defaultStyleRef.current });
         if (!stayRef.current) setTool("cursor"); // like TradingView: one line per pick, unless "stay in drawing mode" is on
         return;
       }
 
-      const grabbed = nearestLine(linesOnScreen(), y, event.pointerType === "touch" ? GRAB_TOUCH_PX : GRAB_MOUSE_PX);
-      const entry = grabbed ? entries.current.get(grabbed) : undefined;
+      if (toolRef.current === "trend-line") {
+        const point = screenToPoint(chart, series, getAxis(), x, y);
+        if (!point) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const first = pendingRef.current;
+        if (!first) {
+          startPending(point); // the first click: the start of the line follows the pointer from here
+          return;
+        }
+        const from = pointToScreen(chart, series, getAxis(), first);
+        if (from && Math.hypot(from.x - x, from.y - y) < 4) return; // a second click on the same spot isn't a line
+        cancelPending();
+        place({ id: crypto.randomUUID(), symbol: symbolRef.current, kind: "trend-line", data: { start: first, end: point }, style: defaultStyleRef.current });
+        if (!stayRef.current) setTool("cursor");
+        return;
+      }
+
+      const grabbed = hitTest(x, y, event.pointerType === "touch" ? GRAB_TOUCH_PX : GRAB_MOUSE_PX);
+      const entry = grabbed ? entries.current.get(grabbed.id) : undefined;
       if (!grabbed || !entry) {
         select(null); // a click on empty chart just clears the selection; the chart still pans
         return;
@@ -407,34 +525,63 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, default
 
       event.preventDefault();
       event.stopPropagation(); // the chart must not start panning
-      select(grabbed);
-      drag = { id: grabbed, startY: y, startLineY: series.priceToCoordinate(entry.drawing.data.price) ?? y, startPrice: entry.drawing.data.price, moved: false };
+      select(grabbed.id);
+      drag = {
+        id: grabbed.id,
+        part: grabbed.part,
+        startX: x,
+        startY: y,
+        startLineY: entry.drawing.kind === "horizontal-line" ? (series.priceToCoordinate(entry.drawing.data.price) ?? y) : y,
+        startEnds: endsOf(entry.drawing),
+        startData: entry.drawing.data,
+        moved: false,
+      };
       chart.applyOptions({ handleScroll: false, handleScale: false });
       container.setPointerCapture(event.pointerId);
-      setCursor("ns-resize");
+      setCursor(cursorFor(grabbed.part));
     };
 
     const onMove = (event: PointerEvent) => {
       const { x, y } = local(event);
       if (!drag) {
-        if (toolRef.current === "horizontal-line") return setCursor("crosshair");
-        const over = inPane(x, y) && nearestLine(linesOnScreen(), y, GRAB_MOUSE_PX) !== null;
-        return setCursor(over ? "ns-resize" : null);
+        if (toolRef.current === "trend-line" && pendingRef.current) {
+          const point = screenToPoint(chart, series, getAxis(), x, y);
+          if (point) previewRef.current?.set(pendingRef.current, point, defaultStyleRef.current, false);
+        }
+        if (toolRef.current !== "cursor") return setCursor("crosshair");
+        const over = inPane(x, y) ? hitTest(x, y, GRAB_MOUSE_PX) : null;
+        return setCursor(over ? cursorFor(over.part) : toolCursor());
       }
-      const limit = container.clientHeight - chart.timeScale().height();
-      const price = series.coordinateToPrice(Math.min(Math.max(drag.startLineY + (y - drag.startY), 0), limit));
-      if (price === null || price <= 0) return;
-      drag.moved = true;
-      const rounded = roundPrice(price);
+
       const entry = entries.current.get(drag.id);
-      if (entry) {
-        entry.drawing = { ...entry.drawing, data: { price: rounded } };
-        entry.line.applyOptions({ price: rounded });
-        readout ??= window.requestAnimationFrame(() => {
-          readout = undefined;
-          if (selectedIdRef.current === entry.drawing.id) setSelected(entry.drawing);
-        });
+      if (!entry) return;
+      const clampedY = Math.min(Math.max(y, 0), paneBottom());
+      let data: Drawing["data"] | null = null;
+
+      if (drag.part === "line") {
+        const price = series.coordinateToPrice(Math.min(Math.max(drag.startLineY + (y - drag.startY), 0), paneBottom()));
+        if (price !== null && price > 0) data = { price: roundPrice(price) };
+      } else if (drag.startEnds && entry.drawing.kind === "trend-line") {
+        const current = entry.drawing.data;
+        if (drag.part === "start" || drag.part === "end") {
+          const point = screenToPoint(chart, series, getAxis(), x, clampedY);
+          if (point) data = drag.part === "start" ? { start: point, end: current.end } : { start: current.start, end: point };
+        } else {
+          const dx = x - drag.startX;
+          const dy = Math.min(Math.max(y, 0), paneBottom()) - drag.startY;
+          const start = screenToPoint(chart, series, getAxis(), drag.startEnds.start.x + dx, drag.startEnds.start.y + dy);
+          const end = screenToPoint(chart, series, getAxis(), drag.startEnds.end.x + dx, drag.startEnds.end.y + dy);
+          if (start && end) data = { start, end };
+        }
       }
+      if (!data) return;
+      drag.moved = true;
+      entry.drawing = { ...entry.drawing, data } as Drawing;
+      entry.view.apply(entry.drawing, true);
+      readout ??= window.requestAnimationFrame(() => {
+        readout = undefined;
+        if (selectedIdRef.current === entry.drawing.id) setSelected(entry.drawing);
+      });
     };
 
     const finish = (event: PointerEvent) => {
@@ -443,13 +590,13 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, default
       drag = null;
       chart.applyOptions({ handleScroll: true, handleScale: true });
       if (container.hasPointerCapture(event.pointerId)) container.releasePointerCapture(event.pointerId);
-      setCursor(toolRef.current === "horizontal-line" ? "crosshair" : null);
+      setCursor(toolCursor());
 
       const entry = entries.current.get(done.id);
       if (!done.moved || !entry) return;
-      const price = entry.drawing.data.price;
-      updateDrawing(done.id, { data: { price } }).catch(() => {
-        setPrice(done.id, done.startPrice); // not saved: back where it was
+      syncItems();
+      updateDrawing(done.id, { data: entry.drawing.data }).catch(() => {
+        setData(done.id, done.startData); // not saved: back where it was
         setError("Couldn't save that move. Try again.");
       });
     };
@@ -467,13 +614,13 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, default
       delete container.dataset.cursor;
       chart.applyOptions({ handleScroll: true, handleScale: true });
     };
-  }, [containerRef, chartRef, seriesRef, place, select, setTool, setPrice]);
+  }, [containerRef, chartRef, seriesRef, getAxis, place, select, setTool, setData, syncItems, startPending, cancelPending]);
 
   // The cursor follows the active tool.
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
-    if (tool === "horizontal-line") container.dataset.cursor = "crosshair";
+    if (tool !== "cursor") container.dataset.cursor = "crosshair";
     else if (container.dataset.cursor === "crosshair") delete container.dataset.cursor;
   }, [tool, containerRef]);
 

@@ -240,10 +240,12 @@
 .rowButton {
   display: flex;
   flex: 1;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 0 8px;
   min-width: 0;
-  height: 34px;
+  min-height: 34px;
+  padding: 4px 0;
   border: 0;
   background: none;
   color: var(--text);
@@ -253,10 +255,8 @@
 }
 
 .rowName {
-  flex: 1;
-  overflow: hidden;
+  flex: 1 0 96px;
   color: var(--text-muted);
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -405,4 +405,14 @@
 
 .linkButton:hover {
   color: var(--text);
+}
+
+.row .value {
+  font-size: 12px;
+}
+
+.sectionHead .title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }

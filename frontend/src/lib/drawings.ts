@@ -27,27 +27,32 @@ export const DEFAULT_STYLE: DrawingStyle = { color: DRAWING_COLORS[0], width: 2,
 
 export const horizontalLineDataSchema = z.object({ price: z.number().positive().max(1e9) });
 
-export const drawingSchema = z.object({
-  id: z.uuid(),
-  symbol: z.string(),
-  kind: z.literal("horizontal-line"),
-  data: horizontalLineDataSchema,
-  style: drawingStyleSchema,
-});
+/** A place on the chart: a moment (UTC seconds, so it means the same on every timeframe) and a price. */
+export const pointSchema = z.object({ time: z.number().int().min(0).max(4_102_444_800), price: z.number().positive().max(1e9) });
+export type Point = z.infer<typeof pointSchema>;
+export const trendLineDataSchema = z.object({ start: pointSchema, end: pointSchema });
+
+const SYMBOL = /^[A-Za-z0-9]{3,20}$/;
+const common = { id: z.uuid(), style: drawingStyleSchema };
+
+export const drawingSchema = z.discriminatedUnion("kind", [
+  z.object({ ...common, symbol: z.string(), kind: z.literal("horizontal-line"), data: horizontalLineDataSchema }),
+  z.object({ ...common, symbol: z.string(), kind: z.literal("trend-line"), data: trendLineDataSchema }),
+]);
 export type Drawing = z.infer<typeof drawingSchema>;
+export type HorizontalLine = Extract<Drawing, { kind: "horizontal-line" }>;
+export type TrendLine = Extract<Drawing, { kind: "trend-line" }>;
+export type DrawingKind = Drawing["kind"];
 
 export const drawingListSchema = z.object({ drawings: z.array(drawingSchema) });
 
 /** What the page may ask the app's server to create or change. The backend validates it again. */
-export const createDrawingSchema = z.object({
-  id: z.uuid(),
-  symbol: z.string().regex(/^[A-Za-z0-9]{3,20}$/),
-  kind: z.literal("horizontal-line"),
-  data: horizontalLineDataSchema,
-  style: drawingStyleSchema,
-});
+export const createDrawingSchema = z.discriminatedUnion("kind", [
+  z.object({ ...common, symbol: z.string().regex(SYMBOL), kind: z.literal("horizontal-line"), data: horizontalLineDataSchema }),
+  z.object({ ...common, symbol: z.string().regex(SYMBOL), kind: z.literal("trend-line"), data: trendLineDataSchema }),
+]);
 export const updateDrawingSchema = z
-  .object({ data: horizontalLineDataSchema.optional(), style: drawingStyleSchema.partial().optional() })
+  .object({ data: z.union([horizontalLineDataSchema, trendLineDataSchema]).optional(), style: drawingStyleSchema.partial().optional() })
   .refine((value) => value.data !== undefined || (value.style !== undefined && Object.keys(value.style).length > 0));
 
 export const MAX_DRAWINGS_PER_SYMBOL = 200;
@@ -68,12 +73,11 @@ export function readableTextOn(hex: string): "#0b1114" | "#ffffff" {
   return 0.2126 * r! + 0.7152 * g! + 0.0722 * b! > 0.4 ? "#0b1114" : "#ffffff";
 }
 
-/** The id of the line closest to the pointer, if any is within `threshold` pixels. Lines are given with their screen position. */
-export function nearestLine(lines: { id: string; y: number }[], pointerY: number, threshold: number): string | null {
-  let best: { id: string; distance: number } | null = null;
-  for (const line of lines) {
-    const distance = Math.abs(line.y - pointerY);
-    if (distance <= threshold && (!best || distance < best.distance)) best = { id: line.id, distance };
-  }
-  return best?.id ?? null;
+/** Shortest distance, in pixels, from a point to the segment between two others. */
+export function distanceToSegment(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const lengthSquared = dx * dx + dy * dy;
+  const t = lengthSquared === 0 ? 0 : Math.min(1, Math.max(0, ((px - ax) * dx + (py - ay) * dy) / lengthSquared));
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 }
