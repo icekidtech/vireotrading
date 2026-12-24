@@ -1,4 +1,4 @@
-import { index, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, index, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 export const users = pgTable('users', {
   id: uuid().primaryKey().defaultRandom(),
@@ -101,6 +101,30 @@ export const drawings = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('drawings_user_symbol_idx').on(t.userId, t.symbol, t.createdAt)],
+);
+
+/**
+ * Indicators a user has switched on for their charts (a moving average, and later others). They belong to the user, not
+ * to a market: the same ones show on every chart. `kind` says which indicator it is, `params` holds its settings (a
+ * moving average's type, period and price used) and `style` its look. The line itself is worked out from the candles
+ * in the browser, so nothing about prices is stored here.
+ */
+export const indicators = pgTable(
+  'indicators',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kind: text().notNull(),
+    params: jsonb().$type<Record<string, unknown>>().notNull(),
+    style: jsonb().$type<Record<string, unknown>>().notNull(),
+    /** Switched off, but kept: the settings are still there to switch back on. */
+    visible: boolean().notNull().default(true),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('indicators_user_idx').on(t.userId, t.createdAt)],
 );
 
 /**

@@ -3,6 +3,8 @@
 import { isThreePoint, type Bias, BOX_NAMES, DEFAULT_FILL_OPACITY, isBoxDrawing, DRAWING_COLORS, FIB_CHANNEL_LEVELS, FIB_CIRCLE_LEVELS, FIB_EXTENSION_LEVELS, FIB_FAN_LEVELS, FIB_LEVELS, FIB_TIME_ZONE_NUMBERS, LINE_STYLES, LINE_WIDTHS, type Drawing, type DrawingStyle } from "@/lib/drawings";
 import { memo, useEffect, useRef, useState } from "react";
 import { FIB_COLORS } from "./fib";
+import type { IndicatorsApi } from "./useIndicators";
+import { MA_SOURCES, MA_SOURCE_NAMES, MA_TYPES, MA_TYPE_NAMES, MAX_INDICATORS, MAX_MA_PERIOD, maLabel, type Indicator } from "@/lib/indicators";
 import { isPositionDrawing, positionStats, type PositionData } from "@/lib/position";
 import { formatMoment } from "./trend-line";
 import type { Tool } from "./useDrawings";
@@ -333,6 +335,99 @@ const summary = (drawing: Drawing) =>
         ? `${price.format(drawing.data.a.price)} → ${price.format(drawing.data.b.price)} → ${price.format(drawing.data.c.price)}`
         : `${price.format(drawing.data.start.price)} → ${price.format(drawing.data.end.price)}`;
 
+/** The indicators on the charts: switch each on or off, change its settings and look, add another, or remove it. */
+function IndicatorsSection({ indicators, palette }: { indicators: IndicatorsApi; palette: Palette }) {
+  const [open, setOpen] = useState<string | null>(null);
+  return (
+    <details className={styles.indicators} open>
+      <summary className={styles.indicatorsHead}>
+        <span className={styles.title}>Indicators ({indicators.items.length})</span>
+      </summary>
+      {indicators.items.length === 0 ? <p className={styles.note}>None yet. A moving average smooths the price so the trend is easier to see.</p> : null}
+      <ul className={styles.list}>
+        {indicators.items.map((indicator) => (
+          <li key={indicator.id} className={styles.indicatorItem}>
+            <div className={styles.indicatorRow}>
+              <button
+                type="button"
+                className={styles.eye}
+                aria-pressed={indicator.visible}
+                aria-label={`${indicator.visible ? "Hide" : "Show"} ${maLabel(indicator.params)}`}
+                title={indicator.visible ? "Hide on the chart" : "Show on the chart"}
+                onClick={() => indicators.change(indicator.id, { visible: !indicator.visible })}
+              >
+                <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                  <circle cx="7" cy="7" r="6" fill={indicator.visible ? indicator.style.color : "none"} stroke={indicator.style.color} strokeWidth="1.5" />
+                </svg>
+              </button>
+              <button type="button" className={styles.indicatorName} aria-expanded={open === indicator.id} onClick={() => setOpen(open === indicator.id ? null : indicator.id)}>
+                {maLabel(indicator.params)}
+              </button>
+              <button type="button" className={styles.delete} aria-label={`Remove ${maLabel(indicator.params)}`} title="Remove" onClick={() => indicators.remove(indicator.id)}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12h10l1-12M9 7V4h6v3" />
+                </svg>
+              </button>
+            </div>
+            {open === indicator.id ? <IndicatorSettings indicator={indicator} palette={palette} onChange={(changes) => indicators.change(indicator.id, changes)} /> : null}
+          </li>
+        ))}
+      </ul>
+      <button type="button" className={styles.textButton} disabled={indicators.items.length >= MAX_INDICATORS} onClick={indicators.add}>
+        Add moving average
+      </button>
+    </details>
+  );
+}
+
+/** One moving average's settings: which kind, how many candles, what price it follows, and its look. */
+function IndicatorSettings({ indicator, palette, onChange }: { indicator: Indicator; palette: Palette; onChange: (changes: Parameters<IndicatorsApi["change"]>[1]) => void }) {
+  const [period, setPeriod] = useState<string | null>(null);
+  const { params } = indicator;
+  const commitPeriod = () => {
+    const typed = Number(period);
+    if (period !== null && Number.isInteger(typed) && typed >= 1 && typed <= MAX_MA_PERIOD && typed !== params.period) onChange({ params: { ...params, period: typed } });
+    setPeriod(null);
+  };
+  return (
+    <div className={styles.fillBox}>
+      <div className={styles.group} role="radiogroup" aria-label="Kind of average">
+        {MA_TYPES.map((type) => (
+          <button key={type} type="button" role="radio" aria-checked={params.type === type} className={styles.biasChoice} title={`${MA_TYPE_NAMES[type]} moving average`} onClick={() => onChange({ params: { ...params, type } })}>
+            {type.toUpperCase()}
+          </button>
+        ))}
+      </div>
+      <label className={styles.priceRow}>
+        <span>Period</span>
+        <input
+          className={styles.hex}
+          type="text"
+          inputMode="numeric"
+          value={period ?? String(params.period)}
+          aria-label="Period"
+          title={`How many candles, 1 to ${MAX_MA_PERIOD}`}
+          onChange={(event) => setPeriod(event.target.value)}
+          onFocus={(event) => event.target.select()}
+          onBlur={commitPeriod}
+          onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
+        />
+      </label>
+      <label className={styles.priceRow}>
+        <span>Price</span>
+        <select className={styles.select} value={params.source} aria-label="Price used" onChange={(event) => onChange({ params: { ...params, source: event.target.value as Indicator["params"]["source"] } })}>
+          {MA_SOURCES.map((source) => (
+            <option key={source} value={source}>
+              {MA_SOURCE_NAMES[source]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <StyleControls style={indicator.style} onChange={(changes) => onChange({ style: changes })} palette={palette} />
+    </div>
+  );
+}
+
 /** One price in a box: typed, and applied when you press Enter or leave the box. A price that can't be used is put back. */
 function PriceField({ label, value, onCommit }: { label: string; value: number; onCommit: (price: number) => void }) {
   const [draft, setDraft] = useState<string | null>(null);
@@ -457,7 +552,7 @@ function ColorField({ color, onChange, palette, label = "Colour" }: { color: str
 }
 
 /** Colour, thickness and line style: the same controls for a selected line and for the default look of new ones. */
-function StyleControls({ style, onChange, palette }: { style: DrawingStyle; onChange: (changes: Partial<DrawingStyle>) => void; palette: Palette }) {
+export function StyleControls({ style, onChange, palette }: { style: DrawingStyle; onChange: (changes: Partial<DrawingStyle>) => void; palette: Palette }) {
   const { color, width, line } = style;
   return (
     <>
@@ -662,6 +757,7 @@ function Properties({
 
 /** Every line on this market, to pick any of them and delete the picked ones, or all, with one click. */
 function SidePanelView({
+  indicators,
   items,
   selected,
   tool,
@@ -680,6 +776,7 @@ function SidePanelView({
   onSelect,
   onDelete,
 }: {
+  indicators: IndicatorsApi;
   items: Drawing[];
   selected: Drawing | null;
   tool: Tool;
@@ -716,6 +813,7 @@ function SidePanelView({
     <aside className={styles.manager} aria-label="Side panel">
       <StayToggle stay={stay} onToggle={onToggleStay} />
       <Properties selected={selected} defaultStyle={defaultStyle} tool={tool} palette={palette} onRestyle={onRestyle} onChangeDefault={onChangeDefault} onChangeLevels={onChangeLevels} onChangeExtendRight={onChangeExtendRight} onChangeBias={onChangeBias} onChangeClockwise={onChangeClockwise} onChangePosition={onChangePosition} onDelete={onDeleteSelected} />
+      <IndicatorsSection indicators={indicators} palette={palette} />
 
       <div className={styles.managerHead}>
         <label className={styles.checkRow}>

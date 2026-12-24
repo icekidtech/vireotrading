@@ -30,6 +30,8 @@ export interface ForwardOptions {
   path: string;
   /** For POST and PATCH: the shape the body must have. */
   schema?: ZodType;
+  /** Wording for answers that mean something particular here (the limit reached, not found), instead of the drawings wording. */
+  messages?: Partial<Record<number, string>>;
 }
 
 /** Messages in the app's own words for what the backend can answer. Nothing the backend said is repeated. */
@@ -40,7 +42,7 @@ const FAILURES: Record<number, string> = {
   429: "Too many requests. Wait a moment.",
 };
 
-export async function forward(request: NextRequest, { method, path, schema }: ForwardOptions): Promise<NextResponse> {
+export async function forward(request: NextRequest, { method, path, schema, messages }: ForwardOptions): Promise<NextResponse> {
   const accessToken = (await cookies()).get(ACCESS_COOKIE)?.value;
   if (!accessToken) return reply({ message: "Unauthorized" }, 401);
 
@@ -61,6 +63,6 @@ export async function forward(request: NextRequest, { method, path, schema }: Fo
     return response.status === 204 ? new NextResponse(null, { status: 204, headers: NO_STORE }) : reply(response.data, response.status);
   }
   if (response.status === 400) return reply({ message: "Invalid request" }, 400);
-  const message = FAILURES[response.status];
+  const message = messages?.[response.status] ?? FAILURES[response.status];
   return message ? reply({ message }, response.status) : reply({ message: "Drawings are not available right now." }, 503);
 }

@@ -13,6 +13,7 @@ import { DatabaseModule } from './db/database.module.js';
 import { LoggingModule } from './logging/logging.module.js';
 import { HealthModule } from './health/health.module.js';
 import { DrawingsModule } from './drawings/drawings.module.js';
+import { IndicatorsModule } from './indicators/indicators.module.js';
 import { MarketDataModule } from './market-data/market-data.module.js';
 import { UsersModule } from './users/users.module.js';
 
@@ -83,6 +84,7 @@ const requestPath = (context: ExecutionContext) => context.switchToHttp().getReq
     AccountModule,
     MarketDataModule,
     DrawingsModule,
+    IndicatorsModule,
     HealthModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

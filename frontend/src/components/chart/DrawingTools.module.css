@@ -531,3 +531,87 @@
   width: 120px;
   text-align: right;
 }
+
+/* ---- indicators ---- */
+
+.indicators {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.indicatorsHead {
+  cursor: pointer;
+  list-style: none;
+}
+
+.indicatorsHead::-webkit-details-marker {
+  display: none;
+}
+
+.indicatorItem {
+  list-style: none;
+}
+
+.indicatorRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.eye {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  cursor: pointer;
+}
+
+.eye:hover {
+  background: var(--surface);
+}
+
+.eye[aria-pressed="false"] {
+  opacity: 0.55;
+}
+
+.indicatorName {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.indicatorName:hover,
+.indicatorName[aria-expanded="true"] {
+  background: var(--surface);
+}
+
+.select {
+  height: 30px;
+  max-width: 150px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.indicatorItem .fillBox {
+  padding: 8px 0 4px 8px;
+}

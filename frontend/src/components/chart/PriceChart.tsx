@@ -30,6 +30,7 @@ import { candleOptions, chartOptions, readChartColors } from "./chart-theme";
 import { SidePanel, ToolRail } from "./DrawingTools";
 import type { DrawingStyle } from "@/lib/drawings";
 import { useDrawings, type Tool } from "./useDrawings";
+import { useIndicators } from "./useIndicators";
 import styles from "./PriceChart.module.css";
 
 const LOAD_OLDER_WHEN_WITHIN = 30; // candles from the left edge
@@ -139,6 +140,9 @@ export function PriceChart({ symbols, defaultStyle, savedColors }: { symbols: Ma
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const candlesRef = useRef<Candle[]>([]);
+  // Moving averages and the like, worked out from the candles above: told whenever those change.
+  const indicators = useIndicators({ chartRef, candlesRef });
+  const { refresh: refreshIndicators } = indicators;
   const olderRef = useRef({ loading: false, exhausted: false });
   /** Which symbol and timeframe are shown now, so a slow answer for an earlier choice is ignored. */
   const currentRef = useRef({ symbol, timeframe, epoch: 0 });
@@ -167,6 +171,7 @@ export function PriceChart({ symbols, defaultStyle, savedColors }: { symbols: Ma
       const added = merged.length - candlesRef.current.length;
       candlesRef.current = merged;
       series.setData(merged.map(toBar));
+      refreshIndicators();
       // Adding candles on the left shifts every position: keep the view where the user was.
       if (range && added > 0) chart.timeScale().setVisibleLogicalRange({ from: range.from + added, to: range.to + added });
     } catch {
@@ -174,7 +179,7 @@ export function PriceChart({ symbols, defaultStyle, savedColors }: { symbols: Ma
     } finally {
       olderRef.current.loading = false;
     }
-  }, []);
+  }, [refreshIndicators]);
 
   // ---- create the chart once ----
   useEffect(() => {
@@ -281,6 +286,7 @@ export function PriceChart({ symbols, defaultStyle, savedColors }: { symbols: Ma
         candlesRef.current = result.candles;
         chart.applyOptions({ timeScale: { timeVisible: timeframe !== "1d" && timeframe !== "1w", secondsVisible: false } });
         series.setData(result.candles.map(toBar));
+        refreshIndicators();
         const total = result.candles.length;
         chart.timeScale().setVisibleLogicalRange({ from: Math.max(total - SHOW_ON_OPEN, 0), to: total + 4 });
 
@@ -297,7 +303,7 @@ export function PriceChart({ symbols, defaultStyle, savedColors }: { symbols: Ma
       });
 
     return () => controller.abort();
-  }, [symbol, timeframe, attempt]);
+  }, [symbol, timeframe, attempt, refreshIndicators]);
 
   // ---- live prices ----
   // One stream per market, through the app's server. Each price moves the candle being formed straight away.
@@ -327,6 +333,7 @@ export function PriceChart({ symbols, defaultStyle, savedColors }: { symbols: Ma
       candlesRef.current = applied.candles;
       lastTickAtRef.current = Date.now();
       series.update(toBar(applied.candle));
+      refreshIndicators();
       readout ??= window.setTimeout(showReadout, READOUT_MS);
     });
     source.addEventListener("status", (event) => {
@@ -345,7 +352,7 @@ export function PriceChart({ symbols, defaultStyle, savedColors }: { symbols: Ma
       // Resetting the indicator when the stream is replaced is the point of this cleanup.
       setLive(false);
     };
-  }, [symbol]);
+  }, [symbol, refreshIndicators]);
 
   // ---- keep the chart current ----
   // Refreshes run on the candle clock: on a regular schedule (15 s for 1-minute candles, up to 60 s for longer ones) and
@@ -381,6 +388,7 @@ export function PriceChart({ symbols, defaultStyle, savedColors }: { symbols: Ma
         if (corrected) series.setData(merged.map(toBar));
         else for (const candle of candlesToApply(held, usable)) series.update(toBar(candle));
         candlesRef.current = merged;
+        refreshIndicators();
         setSummary(changeFromPrevious(candlesRef.current));
         setLatest(candlesRef.current.at(-1) ?? null);
         setStale(result.stale);
@@ -416,7 +424,7 @@ export function PriceChart({ symbols, defaultStyle, savedColors }: { symbols: Ma
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [status, symbol, timeframe]);
+  }, [status, symbol, timeframe, refreshIndicators]);
 
   const shown = legend ?? latest;
   const up = summary ? summary.percent >= 0 : true;
@@ -512,6 +520,7 @@ export function PriceChart({ symbols, defaultStyle, savedColors }: { symbols: Ma
         </div>
         {managerOpen ? (
           <SidePanel
+            indicators={indicators.api}
             items={drawing.items}
             selected={drawing.selected}
             tool={drawing.tool}
@@ -535,6 +544,14 @@ export function PriceChart({ symbols, defaultStyle, savedColors }: { symbols: Ma
 
       <p className={styles.footnote}>
         {stale ? <span className={styles.warn}>Showing saved prices: the data provider is not responding. </span> : null}
+        {indicators.error ? (
+          <span className={styles.warn} role="alert">
+            {indicators.error}{" "}
+            <button type="button" className={styles.dismiss} onClick={indicators.clearError}>
+              Dismiss
+            </button>{" "}
+          </span>
+        ) : null}
         {drawing.error ? (
           <span className={styles.warn} role="alert">
             {drawing.error}{" "}
