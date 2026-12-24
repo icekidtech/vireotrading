@@ -83,6 +83,16 @@ function toolHint(tool: Tool, stay: boolean): string | null {
       return "Click where the ray starts, then click a point it passes through." + end;
     case "extended-line":
       return "Click two points; the line continues past both." + end;
+    case "fib-channel":
+      return "Click A and B for the direction, then C to set how wide the channel is." + end;
+    case "fib-fan":
+      return "Click where the fan starts, then a point that sets its size." + end;
+    case "fib-time-zones":
+      return "Click two points: the gap between them is one unit; the lines follow the Fibonacci numbers." + end;
+    case "fib-circles":
+      return "Click two points: the circles are drawn around the middle between them." + end;
+    case "fib-spiral":
+      return "Click the centre, then a point the spiral passes through." + end;
     case "fib-extension":
       return "Click A and B (the move), then C (where it pulled back to): the targets are drawn from C." + end;
     case "fvg":
@@ -458,6 +468,7 @@ export function PriceChart({ symbols, defaultStyle, savedColors }: { symbols: Ma
             onChangeLevels={drawing.setSelectedLevels}
             onChangeExtendRight={drawing.setSelectedExtendRight}
             onChangeBias={drawing.setSelectedBias}
+            onChangeClockwise={drawing.setSelectedClockwise}
             onDeleteSelected={drawing.removeSelected}
             onSelect={drawing.select}
             onDelete={drawing.removeMany}

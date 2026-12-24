@@ -219,3 +219,43 @@ describe("fibonacci extension", () => {
     expect(retracement.success && (retracement.data.data as { extendRight?: boolean }).extendRight).toBe(true);
   });
 });
+
+describe("the other Fibonacci tools", () => {
+  const a = { time: 1_700_000_000, price: 2000 };
+  const b = { time: 1_700_300_000, price: 2100 };
+  const c = { time: 1_700_500_000, price: 2060 };
+  const make = (kind: string, data: unknown) => ({ id, symbol: "XAUUSD", kind, data, style: DEFAULT_STYLE });
+
+  it("a channel takes three points and its own levels", () => {
+    expect(createDrawingSchema.safeParse(make("fib-channel", { a, b, c, levels: [0, 0.5, 1, 4.236] })).success).toBe(true);
+    expect(createDrawingSchema.safeParse(make("fib-channel", { a, b, levels: [0, 1] })).success).toBe(false);
+    expect(createDrawingSchema.safeParse(make("fib-channel", { a, b, c, levels: [0.65] })).success).toBe(false); // a retracement level, not a channel one
+  });
+
+  it("a fan takes two points, levels and may extend", () => {
+    expect(createDrawingSchema.safeParse(make("fib-fan", { start: a, end: b, levels: [0, 0.25, 0.75, 1], extendRight: false })).success).toBe(true);
+    expect(createDrawingSchema.safeParse(make("fib-fan", { start: a, end: b, levels: [0.4] })).success).toBe(false);
+    expect(createDrawingSchema.safeParse(make("fib-fan", { start: a, end: b, levels: [] })).success).toBe(false);
+  });
+
+  it("time zones count in Fibonacci numbers and circles in ratios", () => {
+    expect(createDrawingSchema.safeParse(make("fib-time-zones", { start: a, end: b, levels: [0, 1, 2, 3, 5, 8, 144] })).success).toBe(true);
+    expect(createDrawingSchema.safeParse(make("fib-time-zones", { start: a, end: b, levels: [4] })).success).toBe(false);
+    expect(createDrawingSchema.safeParse(make("fib-circles", { start: a, end: b, levels: [0.236, 1, 4.236] })).success).toBe(true);
+    expect(createDrawingSchema.safeParse(make("fib-circles", { start: a, end: b, levels: [0] })).success).toBe(false);
+  });
+
+  it("a spiral takes two points and may be turned clockwise", () => {
+    expect(createDrawingSchema.safeParse(make("fib-spiral", { start: a, end: b })).success).toBe(true);
+    expect(createDrawingSchema.safeParse(make("fib-spiral", { start: a, end: b, clockwise: true })).success).toBe(true);
+    expect(createDrawingSchema.safeParse(make("fib-spiral", { start: a, end: b, clockwise: "yes" })).success).toBe(false);
+  });
+
+  it("an update keeps every kind of data it is sent", () => {
+    for (const data of [{ a, b, c, levels: [0, 1] }, { start: a, end: b, levels: [0, 1], extendRight: true }, { start: a, end: b, clockwise: true }, { time: 1_700_000_000 }, { price: 5 }]) {
+      const parsed = updateDrawingSchema.safeParse({ data });
+      expect(parsed.success && JSON.stringify(parsed.data.data)).toBe(JSON.stringify(data));
+    }
+    expect(updateDrawingSchema.safeParse({ data: { start: { time: -1, price: 5 } } }).success).toBe(false);
+  });
+});

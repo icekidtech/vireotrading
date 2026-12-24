@@ -30,6 +30,21 @@ const fibLevelSchema = z.number().refine((level) => (FIB_LEVELS as readonly numb
 export const FIB_EXTENSION_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.272, 1.414, 1.618, 2, 2.618, 3.618, 4.236] as const;
 const fibExtensionLevelSchema = z.number().refine((level) => (FIB_EXTENSION_LEVELS as readonly number[]).includes(level), { message: 'Not an available level' });
 
+/** A list of levels, each one of those on offer, none twice. */
+const levelList = (allowed: readonly number[]) =>
+  z
+    .array(z.number().refine((level) => allowed.includes(level), { message: 'Not an available level' }))
+    .min(1)
+    .max(allowed.length)
+    .refine((levels) => new Set(levels).size === levels.length, { message: 'Levels must not repeat' });
+
+/** The levels each Fibonacci tool offers. Fixed, so a request can't ask for a thousand lines. */
+export const FIB_CHANNEL_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.272, 1.618, 2, 2.618, 3.618, 4.236] as const;
+export const FIB_FAN_LEVELS = [0, 0.236, 0.25, 0.382, 0.5, 0.618, 0.75, 0.786, 1] as const;
+/** The Fibonacci numbers a time zones drawing marks, counted in candles from the first point. */
+export const FIB_TIME_ZONE_NUMBERS = [0, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144] as const;
+export const FIB_CIRCLE_LEVELS = [0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.272, 1.618, 2, 2.618, 3.618, 4.236] as const;
+
 /** A box between two corners; shared by the rectangle, the fair value gap and the breaker block. */
 const boxSchema = z.object({
   start: pointSchema,
@@ -72,6 +87,16 @@ export const DATA_SCHEMAS = {
       .refine((levels) => new Set(levels).size === levels.length, { message: 'Levels must not repeat' }),
     extendRight: z.boolean().optional(),
   }),
+  /** Fibonacci channel: a line through A and B, and parallel lines beside it, spaced by how far C is from the line. */
+  'fib-channel': z.object({ a: pointSchema, b: pointSchema, c: pointSchema, levels: levelList(FIB_CHANNEL_LEVELS), extendRight: z.boolean().optional() }),
+  /** Fibonacci speed resistance fan: lines from the first point through levels of the move to the second. */
+  'fib-fan': z.object({ start: pointSchema, end: pointSchema, levels: levelList(FIB_FAN_LEVELS), extendRight: z.boolean().optional() }),
+  /** Fibonacci time zones: vertical lines at Fibonacci multiples of the distance between two points. */
+  'fib-time-zones': z.object({ start: pointSchema, end: pointSchema, levels: levelList(FIB_TIME_ZONE_NUMBERS) }),
+  /** Fibonacci circles: circles around the middle of two points, at Fibonacci ratios of their distance. */
+  'fib-circles': z.object({ start: pointSchema, end: pointSchema, levels: levelList(FIB_CIRCLE_LEVELS) }),
+  /** Fibonacci spiral: a golden spiral from the first point, through the second. */
+  'fib-spiral': z.object({ start: pointSchema, end: pointSchema, clockwise: z.boolean().optional() }),
   /** A box between two opposite corners. */
   rectangle: boxSchema,
   /** A fair value gap: a box, marked as one, with the direction it points. */

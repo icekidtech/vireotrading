@@ -95,6 +95,45 @@ export function boxLook(kind: BoxKind, bias: Bias): DrawingStyle {
 /** How opaque a new rectangle's fill is. */
 export const DEFAULT_FILL_OPACITY = 0.15;
 
+/** A list of levels, each one of those on offer, none twice. */
+const levelList = (allowed: readonly number[]) =>
+  z
+    .array(z.number().refine((level) => allowed.includes(level)))
+    .min(1)
+    .max(allowed.length)
+    .refine((levels) => new Set(levels).size === levels.length);
+
+/** The levels each of the other Fibonacci tools offers, and the ones a new drawing starts with. */
+export const FIB_CHANNEL_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.272, 1.618, 2, 2.618, 3.618, 4.236] as const;
+export const DEFAULT_FIB_CHANNEL_LEVELS: readonly number[] = [0, 0.382, 0.5, 0.618, 0.786, 1, 1.618, 2.618];
+export const FIB_FAN_LEVELS = [0, 0.236, 0.25, 0.382, 0.5, 0.618, 0.75, 0.786, 1] as const;
+export const DEFAULT_FIB_FAN_LEVELS: readonly number[] = [0, 0.25, 0.382, 0.5, 0.618, 0.75, 1];
+/** The Fibonacci numbers a time zones drawing marks, counted in candles from the first point. */
+export const FIB_TIME_ZONE_NUMBERS = [0, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144] as const;
+export const DEFAULT_FIB_TIME_ZONE_NUMBERS: readonly number[] = [0, 1, 2, 3, 5, 8, 13, 21, 34, 55];
+export const FIB_CIRCLE_LEVELS = [0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.272, 1.618, 2, 2.618, 3.618, 4.236] as const;
+export const DEFAULT_FIB_CIRCLE_LEVELS: readonly number[] = [0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618];
+export const fibChannelDataSchema = z.object({ a: pointSchema, b: pointSchema, c: pointSchema, levels: levelList(FIB_CHANNEL_LEVELS), extendRight: z.boolean().optional() });
+export const fibFanDataSchema = z.object({ start: pointSchema, end: pointSchema, levels: levelList(FIB_FAN_LEVELS), extendRight: z.boolean().optional() });
+export const fibTimeZonesDataSchema = z.object({ start: pointSchema, end: pointSchema, levels: levelList(FIB_TIME_ZONE_NUMBERS) });
+export const fibCirclesDataSchema = z.object({ start: pointSchema, end: pointSchema, levels: levelList(FIB_CIRCLE_LEVELS) });
+export const fibSpiralDataSchema = z.object({ start: pointSchema, end: pointSchema, clockwise: z.boolean().optional() });
+
+/** What a request to change a drawing's data may look like. Each kind's exact shape is checked again by the server. */
+export const anyDrawingDataSchema = z.object({
+  price: z.number().positive().max(1e9).optional(),
+  time: pointSchema.shape.time.optional(),
+  start: pointSchema.optional(),
+  end: pointSchema.optional(),
+  a: pointSchema.optional(),
+  b: pointSchema.optional(),
+  c: pointSchema.optional(),
+  levels: z.array(z.number()).max(20).optional(),
+  extendRight: z.boolean().optional(),
+  clockwise: z.boolean().optional(),
+  bias: z.enum(["bullish", "bearish"]).optional(),
+});
+
 export const verticalLineDataSchema = z.object({ time: pointSchema.shape.time });
 
 const SYMBOL = /^[A-Za-z0-9]{3,20}$/;
@@ -112,6 +151,11 @@ const variants = (symbol: z.ZodString) =>
     variant("ray", trendLineDataSchema, symbol),
     variant("fib-retracement", fibDataSchema, symbol),
     variant("fib-extension", fibExtensionDataSchema, symbol),
+    variant("fib-channel", fibChannelDataSchema, symbol),
+    variant("fib-fan", fibFanDataSchema, symbol),
+    variant("fib-time-zones", fibTimeZonesDataSchema, symbol),
+    variant("fib-circles", fibCirclesDataSchema, symbol),
+    variant("fib-spiral", fibSpiralDataSchema, symbol),
     variant("rectangle", rectangleDataSchema, symbol),
     variant("fvg", rectangleDataSchema, symbol),
     variant("breaker-block", rectangleDataSchema, symbol),
@@ -125,19 +169,27 @@ export type HorizontalLine = Extract<Drawing, { kind: "horizontal-line" }>;
 export type VerticalLine = Extract<Drawing, { kind: "vertical-line" }>;
 
 /** The drawings made of two points, and how far each continues past them. */
-export const TWO_POINT_EXTENSION = { "trend-line": "none", "extended-line": "both", ray: "end", "fib-retracement": "none", rectangle: "none", fvg: "none", "breaker-block": "none" } as const;
+export const TWO_POINT_EXTENSION = { "trend-line": "none", "extended-line": "both", ray: "end", "fib-retracement": "none", rectangle: "none", fvg: "none", "breaker-block": "none", "fib-fan": "none", "fib-time-zones": "none", "fib-circles": "none", "fib-spiral": "none" } as const;
 export type TwoPointKind = keyof typeof TWO_POINT_EXTENSION;
 export type Extension = (typeof TWO_POINT_EXTENSION)[TwoPointKind];
 export type TwoPointDrawing = Extract<Drawing, { kind: TwoPointKind }>;
 export const isTwoPoint = (drawing: Drawing): drawing is TwoPointDrawing => drawing.kind in TWO_POINT_EXTENSION;
 export const isTwoPointKind = (kind: string): kind is TwoPointKind => kind in TWO_POINT_EXTENSION;
 
+/** The drawings made of three points, labelled A, B and C. */
+export const THREE_POINT_KINDS = ["fib-extension", "fib-channel"] as const;
+export type ThreePointKind = (typeof THREE_POINT_KINDS)[number];
+export type ThreePointDrawing = Extract<Drawing, { kind: ThreePointKind }>;
+export const isThreePoint = (drawing: Drawing): drawing is ThreePointDrawing => (THREE_POINT_KINDS as readonly string[]).includes(drawing.kind);
+/** The drawings that can carry on to the right edge of the chart. */
+export const EXTEND_RIGHT_KINDS = ["rectangle", "fvg", "breaker-block", "fib-retracement", "fib-extension", "fib-channel", "fib-fan"] as const;
+
 export const drawingListSchema = z.object({ drawings: z.array(drawingSchema) });
 
 /** What the page may ask the app's server to create or change. The backend validates it again. */
 export const createDrawingSchema = z.discriminatedUnion("kind", variants(z.string().regex(SYMBOL)));
 export const updateDrawingSchema = z
-  .object({ data: z.union([fibExtensionDataSchema, fibDataSchema, rectangleDataSchema, trendLineDataSchema, horizontalLineDataSchema, verticalLineDataSchema]).optional(), style: drawingStyleSchema.partial().optional() })
+  .object({ data: anyDrawingDataSchema.optional(), style: drawingStyleSchema.partial().optional() })
   .refine((value) => value.data !== undefined || (value.style !== undefined && Object.keys(value.style).length > 0));
 
 /** Bring back deleted drawings (undo): the same ids and looks, one market at a time. */

@@ -1,6 +1,6 @@
 "use client";
 
-import { type Bias, BOX_NAMES, DEFAULT_FILL_OPACITY, isBoxDrawing, DRAWING_COLORS, FIB_EXTENSION_LEVELS, FIB_LEVELS, LINE_STYLES, LINE_WIDTHS, type Drawing, type DrawingStyle } from "@/lib/drawings";
+import { type Bias, BOX_NAMES, DEFAULT_FILL_OPACITY, isBoxDrawing, DRAWING_COLORS, FIB_CHANNEL_LEVELS, FIB_CIRCLE_LEVELS, FIB_EXTENSION_LEVELS, FIB_FAN_LEVELS, FIB_LEVELS, FIB_TIME_ZONE_NUMBERS, LINE_STYLES, LINE_WIDTHS, type Drawing, type DrawingStyle } from "@/lib/drawings";
 import { useEffect, useRef, useState } from "react";
 import { FIB_COLORS } from "./fib";
 import { formatMoment } from "./trend-line";
@@ -66,6 +66,53 @@ const TOOLS: { id: Tool; label: string; icon: React.ReactNode }[] = [
       <>
         <path d="M3 5h18M3 10h18M3 15h18M3 20h18" />
         <path d="M5 19L19 6" />
+      </>
+    ),
+  },
+  {
+    id: "fib-channel",
+    label: "Fib channel",
+    icon: (
+      <>
+        <path d="M3 17l16-9M5 21l16-9M3 13l16-9" />
+      </>
+    ),
+  },
+  {
+    id: "fib-fan",
+    label: "Fib speed fan",
+    icon: (
+      <>
+        <path d="M4 20L20 5M4 20L20 10M4 20L20 15M4 20h16" />
+      </>
+    ),
+  },
+  {
+    id: "fib-time-zones",
+    label: "Fib time zones",
+    icon: (
+      <>
+        <path d="M5 4v16M8 4v16M12 4v16M19 4v16" />
+      </>
+    ),
+  },
+  {
+    id: "fib-circles",
+    label: "Fib circles",
+    icon: (
+      <>
+        <circle cx="12" cy="12" r="3" />
+        <circle cx="12" cy="12" r="6" />
+        <circle cx="12" cy="12" r="9.5" />
+      </>
+    ),
+  },
+  {
+    id: "fib-spiral",
+    label: "Fib spiral",
+    icon: (
+      <>
+        <path d="M12 12c0-1 1-1.5 1.5-1s0 2-1.5 2.5c-2 .5-3.5-1-3-3 .7-2.5 3.5-3.5 6-2.5 3 1.2 4 5 2.5 7.5-2 3.5-7 4.5-10.5 2.5" />
       </>
     ),
   },
@@ -197,6 +244,11 @@ const KIND_NAMES: Record<Drawing["kind"], string> = {
   "vertical-line": "Vertical line",
   "fib-retracement": "Fib retracement",
   "fib-extension": "Fib extension",
+  "fib-channel": "Fib channel",
+  "fib-fan": "Fib speed fan",
+  "fib-time-zones": "Fib time zones",
+  "fib-circles": "Fib circles",
+  "fib-spiral": "Fib spiral",
   ...BOX_NAMES,
 };
 const kindName = (drawing: Drawing) => KIND_NAMES[drawing.kind];
@@ -206,9 +258,22 @@ const summary = (drawing: Drawing) =>
     ? price.format(drawing.data.price)
     : drawing.kind === "vertical-line"
       ? formatMoment(drawing.data.time)
-      : drawing.kind === "fib-extension"
+      : drawing.kind === "fib-extension" || drawing.kind === "fib-channel"
         ? `${price.format(drawing.data.a.price)} → ${price.format(drawing.data.b.price)} → ${price.format(drawing.data.c.price)}`
         : `${price.format(drawing.data.start.price)} → ${price.format(drawing.data.end.price)}`;
+
+/** The levels each Fibonacci tool offers (`plain`: numbers, not ratios with colours). */
+const LEVEL_SETS: Partial<Record<Drawing["kind"], { available: readonly number[]; plain?: boolean }>> = {
+  "fib-retracement": { available: FIB_LEVELS },
+  "fib-extension": { available: FIB_EXTENSION_LEVELS },
+  "fib-channel": { available: FIB_CHANNEL_LEVELS },
+  "fib-fan": { available: FIB_FAN_LEVELS },
+  "fib-time-zones": { available: FIB_TIME_ZONE_NUMBERS, plain: true },
+  "fib-circles": { available: FIB_CIRCLE_LEVELS },
+};
+
+/** The Fibonacci drawings whose lines can carry on to the right (a retracement starts off; the others start on). */
+const FIB_EXTEND_KINDS: readonly string[] = ["fib-retracement", "fib-extension", "fib-channel", "fib-fan"];
 
 const HEX = /^#[0-9a-f]{6}$/i;
 
@@ -356,7 +421,7 @@ function RectangleControls({
 }
 
 /** Which Fibonacci levels a retracement shows. At least one stays on. */
-function FibLevels({ available, levels, onChange }: { available: readonly number[]; levels: readonly number[]; onChange: (levels: number[]) => void }) {
+function FibLevels({ available, levels, plain = false, onChange }: { available: readonly number[]; levels: readonly number[]; plain?: boolean; onChange: (levels: number[]) => void }) {
   return (
     <fieldset className={styles.levels}>
       <legend className={styles.title}>Levels</legend>
@@ -370,9 +435,11 @@ function FibLevels({ available, levels, onChange }: { available: readonly number
               disabled={on && levels.length === 1}
               onChange={() => onChange(available.filter((candidate) => (candidate === level ? !on : levels.includes(candidate))))}
             />
-            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-              <circle cx="5" cy="5" r="4.5" fill={FIB_COLORS[level]} />
-            </svg>
+            {plain ? null : (
+              <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+                <circle cx="5" cy="5" r="4.5" fill={FIB_COLORS[level] ?? "#8a98a2"} />
+              </svg>
+            )}
             <span>{level}</span>
           </label>
         );
@@ -402,6 +469,7 @@ function Properties({
   onChangeLevels,
   onChangeExtendRight,
   onChangeBias,
+  onChangeClockwise,
   onDelete,
 }: {
   selected: Drawing | null;
@@ -413,6 +481,7 @@ function Properties({
   onChangeLevels: (levels: number[]) => void;
   onChangeExtendRight: (extend: boolean) => void;
   onChangeBias: (bias: Bias) => void;
+  onChangeClockwise: (clockwise: boolean) => void;
   onDelete: () => void;
 }) {
   if (selected) {
@@ -429,20 +498,26 @@ function Properties({
           </button>
         </div>
         <StyleControls style={selected.style} onChange={onRestyle} palette={palette} />
-        {selected.kind === "fib-retracement" || selected.kind === "fib-extension" ? (
-          <>
-            <FibLevels available={selected.kind === "fib-extension" ? FIB_EXTENSION_LEVELS : FIB_LEVELS} levels={selected.data.levels} onChange={onChangeLevels} />
-            <label className={styles.switchRow}>
-              <span>Extend lines to the right</span>
-              <input
-                type="checkbox"
-                role="switch"
-                checked={selected.data.extendRight ?? selected.kind === "fib-extension"}
-                onChange={() => onChangeExtendRight(!(selected.data.extendRight ?? selected.kind === "fib-extension"))}
-                aria-label="Extend lines to the right"
-              />
-            </label>
-          </>
+        {LEVEL_SETS[selected.kind] && "levels" in selected.data ? (
+          <FibLevels available={LEVEL_SETS[selected.kind]!.available} plain={LEVEL_SETS[selected.kind]!.plain} levels={selected.data.levels} onChange={onChangeLevels} />
+        ) : null}
+        {FIB_EXTEND_KINDS.includes(selected.kind) ? (
+          <label className={styles.switchRow}>
+            <span>Extend lines to the right</span>
+            <input
+              type="checkbox"
+              role="switch"
+              checked={(selected.data as { extendRight?: boolean }).extendRight ?? selected.kind !== "fib-retracement"}
+              onChange={() => onChangeExtendRight(!((selected.data as { extendRight?: boolean }).extendRight ?? selected.kind !== "fib-retracement"))}
+              aria-label="Extend lines to the right"
+            />
+          </label>
+        ) : null}
+        {selected.kind === "fib-spiral" ? (
+          <label className={styles.switchRow}>
+            <span>Clockwise</span>
+            <input type="checkbox" role="switch" checked={selected.data.clockwise ?? false} onChange={() => onChangeClockwise(!(selected.data.clockwise ?? false))} aria-label="Clockwise" />
+          </label>
         ) : null}
         {isBoxDrawing(selected) ? (
           <RectangleControls
@@ -484,6 +559,7 @@ export function SidePanel({
   onChangeLevels,
   onChangeExtendRight,
   onChangeBias,
+  onChangeClockwise,
   onDeleteSelected,
   onSelect,
   onDelete,
@@ -500,6 +576,7 @@ export function SidePanel({
   onChangeLevels: (levels: number[]) => void;
   onChangeExtendRight: (extend: boolean) => void;
   onChangeBias: (bias: Bias) => void;
+  onChangeClockwise: (clockwise: boolean) => void;
   onDeleteSelected: () => void;
   onSelect: (id: string) => void;
   onDelete: (ids: string[]) => void;
@@ -521,7 +598,7 @@ export function SidePanel({
   return (
     <aside className={styles.manager} aria-label="Side panel">
       <StayToggle stay={stay} onToggle={onToggleStay} />
-      <Properties selected={selected} defaultStyle={defaultStyle} tool={tool} palette={palette} onRestyle={onRestyle} onChangeDefault={onChangeDefault} onChangeLevels={onChangeLevels} onChangeExtendRight={onChangeExtendRight} onChangeBias={onChangeBias} onDelete={onDeleteSelected} />
+      <Properties selected={selected} defaultStyle={defaultStyle} tool={tool} palette={palette} onRestyle={onRestyle} onChangeDefault={onChangeDefault} onChangeLevels={onChangeLevels} onChangeExtendRight={onChangeExtendRight} onChangeBias={onChangeBias} onChangeClockwise={onChangeClockwise} onDelete={onDeleteSelected} />
 
       <div className={styles.managerHead}>
         <label className={styles.checkRow}>

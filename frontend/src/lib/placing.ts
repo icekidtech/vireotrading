@@ -1,0 +1,79 @@
+import {
+  boxLook,
+  DEFAULT_FIB_CHANNEL_LEVELS,
+  DEFAULT_FIB_CIRCLE_LEVELS,
+  DEFAULT_FIB_EXTENSION_LEVELS,
+  DEFAULT_FIB_FAN_LEVELS,
+  DEFAULT_FIB_LEVELS,
+  DEFAULT_FIB_TIME_ZONE_NUMBERS,
+  DEFAULT_FILL_OPACITY,
+  type Drawing,
+  type DrawingKind,
+  type DrawingStyle,
+  type Point,
+} from "./drawings";
+
+// How a drawing that takes several clicks is made from the spots clicked.
+
+/** The drawings made with more than one click, and how many clicks they take. */
+export const CLICKS = {
+  "trend-line": 2,
+  "extended-line": 2,
+  ray: 2,
+  "fib-retracement": 2,
+  "fib-extension": 3,
+  "fib-channel": 3,
+  "fib-fan": 2,
+  "fib-time-zones": 2,
+  "fib-circles": 2,
+  "fib-spiral": 2,
+  rectangle: 2,
+  fvg: 2,
+  "breaker-block": 2,
+} as const satisfies Partial<Record<DrawingKind, number>>;
+export type MultiClickKind = keyof typeof CLICKS;
+export const isMultiClickKind = (kind: string): kind is MultiClickKind => kind in CLICKS;
+export const clicksFor = (kind: MultiClickKind): number => CLICKS[kind];
+
+interface Base {
+  id: string;
+  symbol: string;
+  style: DrawingStyle;
+}
+
+/**
+ * The drawing for the spots clicked so far. With fewer spots than the tool needs (while it is being placed, with the
+ * pointer as the last one), the last spot stands in for the rest and the levels are left out, so only its outline shows.
+ */
+export function buildDrawing(kind: MultiClickKind, spots: Point[], base: Base, preview = false): Drawing {
+  const needed = clicksFor(kind);
+  const filled = [...spots];
+  while (filled.length < needed) filled.push(filled.at(-1)!);
+  const [first, second, third] = filled as [Point, Point, Point];
+  const unfinished = preview && spots.length < needed;
+  const levels = (defaults: readonly number[]) => (unfinished ? [] : [...defaults]);
+
+  switch (kind) {
+    case "fib-extension":
+      return { ...base, kind, data: { a: first, b: second, c: third, levels: levels(DEFAULT_FIB_EXTENSION_LEVELS), extendRight: true } };
+    case "fib-channel":
+      return { ...base, kind, data: { a: first, b: second, c: third, levels: levels(DEFAULT_FIB_CHANNEL_LEVELS), extendRight: true } };
+    case "fib-retracement":
+      return { ...base, kind, data: { start: first, end: second, levels: [...DEFAULT_FIB_LEVELS] } };
+    case "fib-fan":
+      return { ...base, kind, data: { start: first, end: second, levels: [...DEFAULT_FIB_FAN_LEVELS], extendRight: true } };
+    case "fib-time-zones":
+      return { ...base, kind, data: { start: first, end: second, levels: [...DEFAULT_FIB_TIME_ZONE_NUMBERS] } };
+    case "fib-circles":
+      return { ...base, kind, data: { start: first, end: second, levels: [...DEFAULT_FIB_CIRCLE_LEVELS] } };
+    case "fib-spiral":
+      return { ...base, kind, data: { start: first, end: second } };
+    case "rectangle":
+      return { ...base, kind, style: { ...base.style, fill: base.style.color, fillOpacity: DEFAULT_FILL_OPACITY }, data: { start: first, end: second } };
+    case "fvg":
+    case "breaker-block":
+      return { ...base, kind, style: boxLook(kind, "bullish"), data: { start: first, end: second, extendRight: true, bias: "bullish" } };
+    default:
+      return { ...base, kind, data: { start: first, end: second } };
+  }
+}

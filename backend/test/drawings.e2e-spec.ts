@@ -426,4 +426,45 @@ describe('drawings (e2e)', () => {
       await send({ symbol: 'XAUUSD', kind: 'fib-extension', data: { a: pts.a, b: pts.b, levels: [1] }, style }).expect(400);
     });
   });
+
+  describe('the other Fibonacci tools', () => {
+    const a = { time: 1_700_000_000, price: 2000 };
+    const b = { time: 1_700_300_000, price: 2100 };
+    const c = { time: 1_700_500_000, price: 2060 };
+    const kinds: [string, object][] = [
+      ['fib-channel', { a, b, c, levels: [0, 0.5, 1, 4.236], extendRight: true }],
+      ['fib-fan', { start: a, end: b, levels: [0, 0.25, 0.75, 1], extendRight: true }],
+      ['fib-time-zones', { start: a, end: b, levels: [0, 1, 2, 3, 5, 8, 144] }],
+      ['fib-circles', { start: a, end: b, levels: [0.236, 1, 4.236] }],
+      ['fib-spiral', { start: a, end: b, clockwise: true }],
+    ];
+
+    it('save with their own shape of data, list back, and take a change of data', async () => {
+      const zed = await app.get(AuthService).register('zed@example.com', PASSWORD);
+      const token = { token: zed.accessToken };
+      for (const [kind, data] of kinds) {
+        const made = (await as(token).post('/drawings', { symbol: 'XAUUSD', kind, data, style }).expect(201)).body;
+        expect(made.kind).toBe(kind);
+        expect(made.data).toMatchObject(data);
+        const moved = { ...data, ...('start' in data ? { end: { ...b, price: 2222 } } : { c: { ...c, price: 2222 } }) };
+        const changed = await as(token).patch(`/drawings/${made.id}`, { data: moved }).expect(200);
+        expect(changed.body.data).toMatchObject(moved);
+      }
+      expect((await as(token).get('/drawings?symbol=XAUUSD')).body.drawings.map((d: { kind: string }) => d.kind)).toEqual(kinds.map(([kind]) => kind));
+    });
+
+    it('refuse levels that are not on offer for that tool, repeats, none, and missing points', async () => {
+      const ada = await app.get(AuthService).register('ada@example.com', PASSWORD);
+      const send = (kind: string, data: object) => as({ token: ada.accessToken }).post('/drawings', { symbol: 'XAUUSD', kind, data, style });
+      await send('fib-channel', { a, b, c, levels: [0.65] }).expect(400); // a retracement level
+      await send('fib-channel', { a, b, levels: [0, 1] }).expect(400);
+      await send('fib-fan', { start: a, end: b, levels: [0.4] }).expect(400);
+      await send('fib-fan', { start: a, end: b, levels: [] }).expect(400);
+      await send('fib-time-zones', { start: a, end: b, levels: [4] }).expect(400);
+      await send('fib-time-zones', { start: a, end: b, levels: [1, 1] }).expect(400);
+      await send('fib-circles', { start: a, end: b, levels: [0] }).expect(400);
+      await send('fib-spiral', { start: a, end: b, clockwise: 'yes' }).expect(400);
+      await send('fib-spiral', { start: a }).expect(400);
+    });
+  });
 });

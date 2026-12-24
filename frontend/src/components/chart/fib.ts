@@ -19,11 +19,13 @@ type Series = ISeriesApi<"Candlestick">;
 export const FIB_COLORS: Record<number, string> = {
   0: "#8a98a2",
   0.236: "#f6465d",
+  0.25: "#f6465d",
   0.382: "#ff9f43",
   0.5: "#2ebd85",
   0.618: "#0f969c",
   0.65: "#0f969c",
   0.705: "#4a90ff",
+  0.75: "#4a90ff",
   0.786: "#4a90ff",
   0.886: "#a56bff",
   1: "#8a98a2",
@@ -35,12 +37,12 @@ export const FIB_COLORS: Record<number, string> = {
   3.618: "#4a90ff",
   4.236: "#2ebd85",
 };
-const colorOf = (level: number) => FIB_COLORS[level] ?? "#8a98a2";
+export const colorOf = (level: number) => FIB_COLORS[level] ?? "#8a98a2";
 
 const priceFormat = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const DASH: Record<DrawingStyle["line"], number[]> = { solid: [], dashed: [8, 6], dotted: [2, 5] };
 const HANDLE_RADIUS = 5;
-const HANDLE_GRAB_PX = 9;
+export const HANDLE_GRAB_PX = 9;
 
 interface Surface {
   useMediaCoordinateSpace<T>(callback: (scope: { context: CanvasRenderingContext2D; mediaSize: { width: number; height: number } }) => T): T;
@@ -77,7 +79,7 @@ function drawLevels(context: CanvasRenderingContext2D, rows: Row[], left: number
   }
 }
 
-function drawHandles(context: CanvasRenderingContext2D, spots: { at: Screen; name?: string }[]) {
+export function drawHandles(context: CanvasRenderingContext2D, spots: { at: Screen; name?: string }[]) {
   context.setLineDash([]);
   context.lineWidth = 2;
   for (const { at, name } of spots) {
