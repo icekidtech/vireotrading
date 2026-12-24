@@ -1,7 +1,7 @@
 "use client";
 
 import type { IChartApi, IPriceLine, ISeriesApi, LineStyle } from "lightweight-charts";
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { saveDrawingColorsAction, saveDrawingDefaultsAction } from "@/app/(app)/chart/actions";
 import { FibExtensionView, FibView, isExtensionPoint, type ExtensionPart } from "./fib";
 import { CurveView } from "./curve";
@@ -336,9 +336,13 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
 
   // Tools that take several clicks (two for most, three for the Fibonacci extension and channel). After the first, a preview follows the pointer.
   const pendingRef = useRef<Point[]>([]);
+  /** The zoom tool, when it was clicked rather than dragged: the first corner and the box that follows the pointer to the second. */
+  const zoomCornerRef = useRef<{ x: number; y: number; box: HTMLDivElement } | null>(null);
   const previewRef = useRef<{ view: View; kind: MultiClickKind } | null>(null);
   const cancelPending = useCallback(() => {
     pendingRef.current = [];
+    zoomCornerRef.current?.box.remove();
+    zoomCornerRef.current = null;
     previewRef.current?.view.destroy();
     previewRef.current = null;
   }, []);
@@ -722,7 +726,7 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
     [storeColors],
   );
   const forgetColors = useCallback(() => storeColors([]), [storeColors]);
-  const palette = { saved: savedColors, remember: rememberColor, clear: forgetColors };
+  const palette = useMemo(() => ({ saved: savedColors, remember: rememberColor, clear: forgetColors }), [savedColors, rememberColor, forgetColors]);
 
   const toggleStay = useCallback(() => {
     stayRef.current = !stayRef.current;
@@ -884,6 +888,38 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
       if (entry) entry.view.apply(entry.drawing, false, true);
     };
 
+    /** The dashed box shown while choosing what to zoom into. */
+    const makeZoomBox = () => {
+      const box = document.createElement("div");
+      box.style.cssText = "position:absolute;z-index:5;pointer-events:none;box-sizing:border-box;border:1px dashed rgba(109,165,192,0.95);background:rgba(109,165,192,0.16);";
+      container.appendChild(box);
+      return box;
+    };
+    const drawZoomBox = (box: HTMLDivElement, fromX: number, fromY: number, x: number, y: number) => {
+      const right = container.clientWidth - chart.priceScale("right").width();
+      const cx = Math.min(Math.max(x, 0), right);
+      const cy = Math.min(Math.max(y, 0), paneBottom());
+      Object.assign(box.style, { left: `${Math.min(fromX, cx)}px`, top: `${Math.min(fromY, cy)}px`, width: `${Math.abs(cx - fromX)}px`, height: `${Math.abs(cy - fromY)}px` });
+    };
+    /** Zooms the chart into the box between two corners, in time and in price. Too small a box (a stray click) does nothing. */
+    const applyZoom = (x0: number, y0: number, x1: number, y1: number) => {
+      const right = container.clientWidth - chart.priceScale("right").width();
+      const [left, rightEdge] = [Math.min(x0, x1), Math.max(x0, x1)].map((value) => Math.min(Math.max(value, 0), right));
+      const [top, bottom] = [Math.min(y0, y1), Math.max(y0, y1)].map((value) => Math.min(Math.max(value, 0), paneBottom()));
+      if (rightEdge! - left! < 12 || bottom! - top! < 12) return false;
+      const from = chart.timeScale().coordinateToLogical(left as never);
+      const to = chart.timeScale().coordinateToLogical(rightEdge as never);
+      const high = series.coordinateToPrice(top as never);
+      const low = series.coordinateToPrice(bottom as never);
+      if (from === null || to === null || high === null || low === null || high <= low) return false;
+      chart.timeScale().setVisibleLogicalRange({ from, to });
+      series.priceScale().setAutoScale(false);
+      series.priceScale().setVisibleRange({ from: low, to: high });
+      setZoomed(true);
+      setTool("cursor"); // one box per pick, like TradingView
+      return true;
+    };
+
     const onDown = (event: PointerEvent) => {
       if (event.button !== 0) return;
       const { x, y } = local(event);
@@ -904,10 +940,15 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
       if (toolRef.current === "zoom") {
         event.preventDefault();
         event.stopPropagation();
-        const box = document.createElement("div");
-        box.style.cssText = "position:absolute;z-index:5;pointer-events:none;border:1px dashed var(--accent);background:color-mix(in srgb, var(--accent) 14%, transparent);";
-        container.appendChild(box);
-        zooming = { x, y, box };
+        const corner = zoomCornerRef.current;
+        if (corner) {
+          // The second click of a click-click zoom: zoom into the box between the two corners.
+          zoomCornerRef.current = null;
+          corner.box.remove();
+          applyZoom(corner.x, corner.y, x, y);
+          return;
+        }
+        zooming = { x, y, box: makeZoomBox() };
         chart.applyOptions({ handleScroll: false, handleScale: false });
         container.setPointerCapture(event.pointerId);
         return;
@@ -986,18 +1027,8 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
     const onMove = (event: PointerEvent) => {
       const { x, y } = local(event);
       if (erasing) return eraseAt(x, y);
-      if (zooming) {
-        const right = container.clientWidth - chart.priceScale("right").width();
-        const cx = Math.min(Math.max(x, 0), right);
-        const cy = Math.min(Math.max(y, 0), paneBottom());
-        Object.assign(zooming.box.style, {
-          left: `${Math.min(zooming.x, cx)}px`,
-          top: `${Math.min(zooming.y, cy)}px`,
-          width: `${Math.abs(cx - zooming.x)}px`,
-          height: `${Math.abs(cy - zooming.y)}px`,
-        });
-        return;
-      }
+      if (zooming) return drawZoomBox(zooming.box, zooming.x, zooming.y, x, y);
+      if (zoomCornerRef.current && toolRef.current === "zoom") return drawZoomBox(zoomCornerRef.current.box, zoomCornerRef.current.x, zoomCornerRef.current.y, x, y);
       if (!drag && toolRef.current === "eraser") {
         const over = inPane(x, y) ? hitTest(x, y, GRAB_MOUSE_PX + 2, true) : null;
         setHover(over ? over.id : null);
@@ -1118,24 +1149,17 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
       if (zooming) {
         const done = zooming;
         zooming = null;
-        done.box.remove();
         chart.applyOptions({ handleScroll: true, handleScale: true });
         if (container.hasPointerCapture(event.pointerId)) container.releasePointerCapture(event.pointerId);
         const { x, y } = local(event);
-        const right = container.clientWidth - chart.priceScale("right").width();
-        const [left, rightEdge] = [Math.min(done.x, x), Math.max(done.x, x)].map((value) => Math.min(Math.max(value, 0), right));
-        const [top, bottom] = [Math.min(done.y, y), Math.max(done.y, y)].map((value) => Math.min(Math.max(value, 0), paneBottom()));
-        if (rightEdge - left < 12 || bottom - top < 12) return; // a click, or a box too small to mean anything: nothing happens
-        const from = chart.timeScale().coordinateToLogical(left as never);
-        const to = chart.timeScale().coordinateToLogical(rightEdge as never);
-        const high = series.coordinateToPrice(top as never);
-        const low = series.coordinateToPrice(bottom as never);
-        if (from === null || to === null || high === null || low === null || high <= low) return;
-        chart.timeScale().setVisibleLogicalRange({ from, to });
-        series.priceScale().setAutoScale(false);
-        series.priceScale().setVisibleRange({ from: low, to: high });
-        setZoomed(true);
-        setTool("cursor"); // one box per pick, like TradingView
+        if (Math.abs(x - done.x) < 12 && Math.abs(y - done.y) < 12) {
+          // A click, not a drag: that was the first corner. The box now follows the pointer until the second click.
+          zoomCornerRef.current = { x: done.x, y: done.y, box: done.box };
+          drawZoomBox(done.box, done.x, done.y, x, y);
+          return;
+        }
+        done.box.remove();
+        applyZoom(done.x, done.y, x, y);
         return;
       }
       if (!drag) return;

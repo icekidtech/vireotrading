@@ -1,7 +1,7 @@
 "use client";
 
 import { isThreePoint, type Bias, BOX_NAMES, DEFAULT_FILL_OPACITY, isBoxDrawing, DRAWING_COLORS, FIB_CHANNEL_LEVELS, FIB_CIRCLE_LEVELS, FIB_EXTENSION_LEVELS, FIB_FAN_LEVELS, FIB_LEVELS, FIB_TIME_ZONE_NUMBERS, LINE_STYLES, LINE_WIDTHS, type Drawing, type DrawingStyle } from "@/lib/drawings";
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { FIB_COLORS } from "./fib";
 import { isPositionDrawing, positionStats, type PositionData } from "@/lib/position";
 import { formatMoment } from "./trend-line";
@@ -222,7 +222,7 @@ const TOOLS: { id: Tool; label: string; icon: React.ReactNode }[] = [
 ];
 
 /** The column of tools beside the chart. More tools join it one at a time. */
-export function ToolRail({
+function ToolRailView({
   tool,
   onTool,
   managerOpen,
@@ -661,7 +661,7 @@ function Properties({
 }
 
 /** Every line on this market, to pick any of them and delete the picked ones, or all, with one click. */
-export function SidePanel({
+function SidePanelView({
   items,
   selected,
   tool,
@@ -782,3 +782,7 @@ export function SidePanel({
     </aside>
   );
 }
+
+// The chart redraws its price readout on every pointer move; these two need not be drawn again unless something they show changed.
+export const ToolRail = memo(ToolRailView);
+export const SidePanel = memo(SidePanelView);

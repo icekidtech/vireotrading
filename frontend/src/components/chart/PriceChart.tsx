@@ -88,7 +88,7 @@ function toolHint(tool: Tool, stay: boolean): string | null {
     case "eraser":
       return "Click a drawing to delete it, or drag across several. Esc to stop.";
     case "zoom":
-      return "Drag a box over the part of the chart to zoom into. Esc to cancel.";
+      return "Drag a box over the part of the chart to zoom into (or click one corner, then the opposite corner). Esc to cancel.";
     case "long-position":
       return "Click the entry, then where the stop goes (below it). The target is set at twice the risk." + end;
     case "short-position":
@@ -223,6 +223,16 @@ export function PriceChart({ symbols, defaultStyle, savedColors }: { symbols: Ma
   const getAxis = useCallback(() => ({ candles: candlesRef.current, barSeconds: PERIOD_SECONDS[currentRef.current.timeframe] }), []);
   const drawing = useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis, defaultStyle, savedColors });
   const hint = toolHint(drawing.tool, drawing.stay);
+  // Steady functions, so the tool rail and the side panel are not drawn again on every pointer move.
+  const { setTool } = drawing;
+  const chooseTool = useCallback(
+    (next: Tool) => {
+      if (next !== "cursor") setManagerOpen(true); // the line's settings live in the side panel
+      setTool(next);
+    },
+    [setTool],
+  );
+  const toggleManager = useCallback(() => setManagerOpen((open) => !open), []);
 
   // A new market or timeframe starts at the normal view, whatever the last one was zoomed to.
   const { resetZoom } = drawing;
@@ -477,12 +487,9 @@ export function PriceChart({ symbols, defaultStyle, savedColors }: { symbols: Ma
       <div className={styles.stage}>
         <ToolRail
           tool={drawing.tool}
-          onTool={(next) => {
-            if (next !== "cursor") setManagerOpen(true); // the line's settings live in the side panel
-            drawing.setTool(next);
-          }}
+          onTool={chooseTool}
           managerOpen={managerOpen}
-          onToggleManager={() => setManagerOpen((open) => !open)}
+          onToggleManager={toggleManager}
           canUndo={drawing.canUndo}
           canRedo={drawing.canRedo}
           onUndo={drawing.undo}
