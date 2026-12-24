@@ -94,9 +94,9 @@ export class FibChannelView extends Shape {
   private b: Point | null = null;
   private c: Point | null = null;
   private levels: readonly number[] = [];
-  private extendRight = true;
+  private extendRight = false;
 
-  set(a: Point, b: Point, c: Point, style: DrawingStyle, selected: boolean, hovered = false, levels: readonly number[] = [], extendRight = true): void {
+  set(a: Point, b: Point, c: Point, style: DrawingStyle, selected: boolean, hovered = false, levels: readonly number[] = [], extendRight = false): void {
     this.a = a;
     this.b = b;
     this.c = c;
@@ -202,9 +202,9 @@ export class FibFanView extends Shape {
   private start: Point | null = null;
   private end: Point | null = null;
   private levels: readonly number[] = [];
-  private extendRight = true;
+  private extendRight = false;
 
-  set(start: Point, end: Point, style: DrawingStyle, selected: boolean, hovered = false, levels: readonly number[] = [], extendRight = true): void {
+  set(start: Point, end: Point, style: DrawingStyle, selected: boolean, hovered = false, levels: readonly number[] = [], extendRight = false): void {
     this.start = start;
     this.end = end;
     this.style = style;

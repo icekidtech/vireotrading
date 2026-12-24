@@ -4,6 +4,7 @@ import type { IChartApi, IPriceLine, ISeriesApi, LineStyle } from "lightweight-c
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { saveDrawingColorsAction, saveDrawingDefaultsAction } from "@/app/(app)/chart/actions";
 import { FibExtensionView, FibView, isExtensionPoint, type ExtensionPart } from "./fib";
+import { CurveView } from "./curve";
 import { FibChannelView, FibCirclesView, FibFanView, FibSpiralView, FibTimeZonesView } from "./fib-shapes";
 import { PositionView, isPositionPart, type PositionPart } from "./position-view";
 import { clampEntry, clampStop, clampTarget, isOrdered, isPositionDrawing, round, sideOf } from "@/lib/position";
@@ -37,7 +38,8 @@ import {
   type Point,
 } from "@/lib/drawings";
 
-export type Tool = "cursor" | DrawingKind;
+/** The cursor, one of the drawing tools, the eraser (click or sweep across drawings to delete them) or zoom (drag a box to zoom into it). */
+export type Tool = "cursor" | DrawingKind | "eraser" | "zoom";
 
 /** How close, in pixels, a pointer must be to a line to grab it. Fingers need more room than a mouse. */
 const GRAB_MOUSE_PX = 6;
@@ -151,6 +153,17 @@ function makeView(series: ISeriesApi<"Candlestick">, drawing: Drawing, getAxis: 
       destroy: () => series.detachPrimitive(fib),
     };
   }
+  if (drawing.kind === "curve") {
+    const curve = new CurveView(getAxis);
+    series.attachPrimitive(curve);
+    return {
+      apply: (next, selected, hovered) => {
+        if (next.kind === "curve") curve.set(next.data.a, next.data.b, next.data.c, next.style, selected, hovered);
+      },
+      hit: (x, y, reach) => curve.hit(x, y, reach),
+      destroy: () => series.detachPrimitive(curve),
+    };
+  }
   if (isPositionDrawing(drawing)) {
     const position = new PositionView(getAxis);
     series.attachPrimitive(position);
@@ -167,7 +180,7 @@ function makeView(series: ISeriesApi<"Candlestick">, drawing: Drawing, getAxis: 
     series.attachPrimitive(channel);
     return {
       apply: (next, selected, hovered) => {
-        if (next.kind === "fib-channel") channel.set(next.data.a, next.data.b, next.data.c, next.style, selected, hovered, next.data.levels, next.data.extendRight ?? true);
+        if (next.kind === "fib-channel") channel.set(next.data.a, next.data.b, next.data.c, next.style, selected, hovered, next.data.levels, next.data.extendRight ?? false);
       },
       hit: (x, y, reach, _selected, paneWidth) => channel.hit(x, y, reach, paneWidth),
       destroy: () => series.detachPrimitive(channel),
@@ -178,7 +191,7 @@ function makeView(series: ISeriesApi<"Candlestick">, drawing: Drawing, getAxis: 
     series.attachPrimitive(fan);
     return {
       apply: (next, selected, hovered) => {
-        if (next.kind === "fib-fan") fan.set(next.data.start, next.data.end, next.style, selected, hovered, next.data.levels, next.data.extendRight ?? true);
+        if (next.kind === "fib-fan") fan.set(next.data.start, next.data.end, next.style, selected, hovered, next.data.levels, next.data.extendRight ?? false);
       },
       distance: (x, y) => fan.distanceTo(x, y),
       destroy: () => series.detachPrimitive(fan),
@@ -222,7 +235,7 @@ function makeView(series: ISeriesApi<"Candlestick">, drawing: Drawing, getAxis: 
     series.attachPrimitive(extension);
     return {
       apply: (next, selected, hovered) => {
-        if (next.kind === "fib-extension") extension.set(next.data.a, next.data.b, next.data.c, next.style, selected, hovered, next.data.levels, next.data.extendRight ?? true);
+        if (next.kind === "fib-extension") extension.set(next.data.a, next.data.b, next.data.c, next.style, selected, hovered, next.data.levels, next.data.extendRight ?? false);
       },
       hit: (x, y, reach, _selected, paneWidth) => extension.hit(x, y, reach, paneWidth),
       destroy: () => series.detachPrimitive(extension),
@@ -267,6 +280,8 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
   const [error, setError] = useState<string | null>(null);
   /** Keep the line tool on after placing a line, so the next click places another. */
   const [stay, setStay] = useState(false);
+  /** The chart was zoomed with the zoom tool: the price scale no longer fits itself to the candles. */
+  const [zoomed, setZoomed] = useState(false);
   const [defaultStyle, setDefaultStyleState] = useState<DrawingStyle>(initialDefault);
 
   const entries = useRef(new Map<string, Entry>());
@@ -749,6 +764,13 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
     };
   }, [symbol, seriesRef, addEntry, flushStyle, cancelPending, history, syncHistory]);
 
+  /** Back to the normal view: the price scale fits the candles again, and the time scale returns to its usual spacing. */
+  const resetZoom = useCallback(() => {
+    seriesRef.current?.priceScale().setAutoScale(true);
+    chartRef.current?.timeScale().resetTimeScale();
+    setZoomed(false);
+  }, [seriesRef, chartRef]);
+
   // ---- the pointer: place, select, drag ----
   useEffect(() => {
     const container = containerRef.current;
@@ -757,6 +779,10 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
     if (!container || !chart || !series) return;
 
     let drag: Drag | null = null;
+    /** The eraser, while the button is down: the drawings swept across so far. They go in one request when it is let go. */
+    let erasing: Set<string> | null = null;
+    /** The zoom tool, while the button is down: where the box started, and the box drawn over the chart. */
+    let zooming: { x: number; y: number; box: HTMLDivElement } | null = null;
     let readout: number | undefined;
 
     const local = (event: PointerEvent) => {
@@ -786,7 +812,7 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
     };
 
     /** What is under the pointer: the closest drawing (or one of its handles) within reach. A selected line's handles win. */
-    const hitTest = (x: number, y: number, reach: number): { id: string; part: Grab } | null => {
+    const hitTest = (x: number, y: number, reach: number, inside = false): { id: string; part: Grab } | null => {
       let best: { id: string; part: Grab; score: number } | null = null;
       const consider = (id: string, part: Grab, distance: number, limit: number, bonus = 0) => {
         if (distance > limit) return;
@@ -805,7 +831,7 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
           continue;
         }
         if (isBoxKind(drawing.kind) || isThreePoint(drawing) || isPositionDrawing(drawing)) {
-          const found = view.hit?.(x, y, reach, drawing.id === selectedIdRef.current, container.clientWidth - chart.priceScale("right").width());
+          const found = view.hit?.(x, y, reach, inside || drawing.id === selectedIdRef.current, container.clientWidth - chart.priceScale("right").width());
           if (found) consider(drawing.id, found.part, found.distance, reach + 1e4, found.bonus);
           continue;
         }
@@ -848,10 +874,44 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
     };
     const toolCursor = () => (toolRef.current === "cursor" ? null : "crosshair");
 
+    /** Marks whatever is under the pointer for erasing (it lights up with its handles). */
+    const eraseAt = (x: number, y: number) => {
+      if (!erasing || !inPane(x, y)) return;
+      const found = hitTest(x, y, GRAB_MOUSE_PX + 2, true);
+      if (!found || erasing.has(found.id)) return;
+      erasing.add(found.id);
+      const entry = entries.current.get(found.id);
+      if (entry) entry.view.apply(entry.drawing, false, true);
+    };
+
     const onDown = (event: PointerEvent) => {
       if (event.button !== 0) return;
       const { x, y } = local(event);
       if (!inPane(x, y)) return;
+
+      if (toolRef.current === "eraser") {
+        event.preventDefault();
+        event.stopPropagation();
+        select(null);
+        setHover(null);
+        erasing = new Set();
+        chart.applyOptions({ handleScroll: false, handleScale: false });
+        container.setPointerCapture(event.pointerId);
+        eraseAt(x, y);
+        return;
+      }
+
+      if (toolRef.current === "zoom") {
+        event.preventDefault();
+        event.stopPropagation();
+        const box = document.createElement("div");
+        box.style.cssText = "position:absolute;z-index:5;pointer-events:none;border:1px dashed var(--accent);background:color-mix(in srgb, var(--accent) 14%, transparent);";
+        container.appendChild(box);
+        zooming = { x, y, box };
+        chart.applyOptions({ handleScroll: false, handleScale: false });
+        container.setPointerCapture(event.pointerId);
+        return;
+      }
 
       if (toolRef.current === "horizontal-line") {
         const price = series.coordinateToPrice(y);
@@ -925,6 +985,24 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
 
     const onMove = (event: PointerEvent) => {
       const { x, y } = local(event);
+      if (erasing) return eraseAt(x, y);
+      if (zooming) {
+        const right = container.clientWidth - chart.priceScale("right").width();
+        const cx = Math.min(Math.max(x, 0), right);
+        const cy = Math.min(Math.max(y, 0), paneBottom());
+        Object.assign(zooming.box.style, {
+          left: `${Math.min(zooming.x, cx)}px`,
+          top: `${Math.min(zooming.y, cy)}px`,
+          width: `${Math.abs(cx - zooming.x)}px`,
+          height: `${Math.abs(cy - zooming.y)}px`,
+        });
+        return;
+      }
+      if (!drag && toolRef.current === "eraser") {
+        const over = inPane(x, y) ? hitTest(x, y, GRAB_MOUSE_PX + 2, true) : null;
+        setHover(over ? over.id : null);
+        return setCursor(over ? "pointer" : null);
+      }
       if (!drag) {
         if (isMultiClickKind(toolRef.current) && pendingRef.current.length > 0) {
           const point = screenToPoint(chart, series, getAxis(), x, y);
@@ -1025,6 +1103,41 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
     };
 
     const finish = (event: PointerEvent) => {
+      if (erasing) {
+        const marked = [...erasing];
+        erasing = null;
+        chart.applyOptions({ handleScroll: true, handleScale: true });
+        if (container.hasPointerCapture(event.pointerId)) container.releasePointerCapture(event.pointerId);
+        for (const id of marked) {
+          const entry = entries.current.get(id);
+          if (entry) entry.view.apply(entry.drawing, false, false);
+        }
+        removeMany(marked); // one request, and one step to undo, however many were swept
+        return;
+      }
+      if (zooming) {
+        const done = zooming;
+        zooming = null;
+        done.box.remove();
+        chart.applyOptions({ handleScroll: true, handleScale: true });
+        if (container.hasPointerCapture(event.pointerId)) container.releasePointerCapture(event.pointerId);
+        const { x, y } = local(event);
+        const right = container.clientWidth - chart.priceScale("right").width();
+        const [left, rightEdge] = [Math.min(done.x, x), Math.max(done.x, x)].map((value) => Math.min(Math.max(value, 0), right));
+        const [top, bottom] = [Math.min(done.y, y), Math.max(done.y, y)].map((value) => Math.min(Math.max(value, 0), paneBottom()));
+        if (rightEdge - left < 12 || bottom - top < 12) return; // a click, or a box too small to mean anything: nothing happens
+        const from = chart.timeScale().coordinateToLogical(left as never);
+        const to = chart.timeScale().coordinateToLogical(rightEdge as never);
+        const high = series.coordinateToPrice(top as never);
+        const low = series.coordinateToPrice(bottom as never);
+        if (from === null || to === null || high === null || low === null || high <= low) return;
+        chart.timeScale().setVisibleLogicalRange({ from, to });
+        series.priceScale().setAutoScale(false);
+        series.priceScale().setVisibleRange({ from: low, to: high });
+        setZoomed(true);
+        setTool("cursor"); // one box per pick, like TradingView
+        return;
+      }
       if (!drag) return;
       const done = drag;
       drag = null;
@@ -1057,16 +1170,17 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
       container.removeEventListener("pointerup", finish);
       container.removeEventListener("pointercancel", finish);
       window.cancelAnimationFrame(readout ?? 0);
+      zooming?.box.remove();
       delete container.dataset.cursor;
       chart.applyOptions({ handleScroll: true, handleScale: true });
     };
-  }, [containerRef, chartRef, seriesRef, getAxis, place, select, setTool, setData, syncItems, addPending, showPreview, cancelPending, record, history, syncHistory, setHover]);
+  }, [containerRef, chartRef, seriesRef, getAxis, place, select, setTool, setData, syncItems, addPending, showPreview, cancelPending, record, history, syncHistory, setHover, removeMany]);
 
   // The cursor follows the active tool.
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
-    if (tool !== "cursor") container.dataset.cursor = "crosshair";
+    if (tool !== "cursor" && tool !== "eraser") container.dataset.cursor = "crosshair";
     else if (container.dataset.cursor === "crosshair") delete container.dataset.cursor;
   }, [tool, containerRef]);
 
@@ -1190,6 +1304,8 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
     setSelectedBias,
     setSelectedClockwise,
     setSelectedPosition,
+    zoomed,
+    resetZoom,
     undo,
     redo,
     canUndo,

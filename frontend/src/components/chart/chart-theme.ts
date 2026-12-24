@@ -37,7 +37,8 @@ export function chartOptions(colors: ChartColors, fontFamily: string): DeepParti
     // The TradingView logo is off; the page shows their notice and link as text instead (see PriceChart), as the licence allows.
     layout: { background: { type: ColorType.Solid, color: colors.surface }, textColor: colors.muted, fontFamily, fontSize: 12, attributionLogo: false },
     grid: { vertLines: { color: withAlpha(colors.border, 0.45) }, horzLines: { color: withAlpha(colors.border, 0.45) } },
-    rightPriceScale: { borderColor: colors.border },
+    // Wide enough for the labels drawings add ("4,942.99"), so the candles don't shift sideways when one appears.
+    rightPriceScale: { borderColor: colors.border, minimumWidth: 84 },
     timeScale: { borderColor: colors.border },
     crosshair: { vertLine: { color: colors.muted, labelBackgroundColor: colors.border }, horzLine: { color: colors.muted, labelBackgroundColor: colors.border } },
   };

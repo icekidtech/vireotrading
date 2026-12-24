@@ -225,4 +225,28 @@ describe('drawing kinds (e2e)', () => {
       await as(token).patch(`/drawings/${made.id}`, { data: { ...long, stopPrice: 2100 } }).expect(400); // stop moved above the entry
     });
   });
+
+  describe('curves', () => {
+    const a = { time: 1_700_000_000, price: 2000 };
+    const b = { time: 1_700_300_000, price: 2100 };
+    const c = { time: 1_700_150_000, price: 2090 };
+
+    it('save three points, and bending the curve (moving C) is kept', async () => {
+      const dot = await app.get(AuthService).register('dot@example.com', PASSWORD);
+      const token = { token: dot.accessToken };
+      const made = (await as(token).post('/drawings', { symbol: 'XAUUSD', kind: 'curve', data: { a, b, c }, style }).expect(201)).body;
+      expect(made.data).toEqual({ a, b, c });
+      const bent = await as(token).patch(`/drawings/${made.id}`, { data: { a, b, c: { ...c, price: 2150 } } }).expect(200);
+      expect(bent.body.data.c.price).toBe(2150);
+    });
+
+    it('refuse a missing point or a bad one', async () => {
+      const eli = await app.get(AuthService).register('eli@example.com', PASSWORD);
+      const send = (data: object) => as({ token: eli.accessToken }).post('/drawings', { symbol: 'XAUUSD', kind: 'curve', data, style });
+      await send({ a, b }).expect(400);
+      await send({ a, b, c: { time: -1, price: 5 } }).expect(400);
+      await send({ a, b, c: { time: 1, price: 0 } }).expect(400);
+      await send({ start: a, end: b }).expect(400);
+    });
+  });
 });

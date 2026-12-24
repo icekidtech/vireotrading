@@ -24,6 +24,7 @@ export const CLICKS = {
   "fib-retracement": 2,
   "fib-extension": 3,
   "fib-channel": 3,
+  curve: 3,
   "fib-fan": 2,
   "fib-time-zones": 2,
   "fib-circles": 2,
@@ -68,13 +69,18 @@ export function buildDrawing(kind: MultiClickKind, spots: Point[], base: Base, p
       return { ...base, kind, data: { entry: first, stopPrice, targetPrice, endTime } };
     }
     case "fib-extension":
-      return { ...base, kind, data: { a: first, b: second, c: third, levels: levels(DEFAULT_FIB_EXTENSION_LEVELS), extendRight: true } };
+      return { ...base, kind, data: { a: first, b: second, c: third, levels: levels(DEFAULT_FIB_EXTENSION_LEVELS), extendRight: false } };
+    case "curve": {
+      // Start, end, then a point the curve passes through. Until the third click it is straight: the middle point is halfway.
+      const middle = spots.length >= 3 ? third : { time: Math.round((first.time + second.time) / 2), price: round((first.price + second.price) / 2) };
+      return { ...base, kind, data: { a: first, b: second, c: middle } };
+    }
     case "fib-channel":
-      return { ...base, kind, data: { a: first, b: second, c: third, levels: levels(DEFAULT_FIB_CHANNEL_LEVELS), extendRight: true } };
+      return { ...base, kind, data: { a: first, b: second, c: third, levels: levels(DEFAULT_FIB_CHANNEL_LEVELS), extendRight: false } };
     case "fib-retracement":
       return { ...base, kind, data: { start: first, end: second, levels: [...DEFAULT_FIB_LEVELS] } };
     case "fib-fan":
-      return { ...base, kind, data: { start: first, end: second, levels: [...DEFAULT_FIB_FAN_LEVELS], extendRight: true } };
+      return { ...base, kind, data: { start: first, end: second, levels: [...DEFAULT_FIB_FAN_LEVELS], extendRight: false } };
     case "fib-time-zones":
       return { ...base, kind, data: { start: first, end: second, levels: [...DEFAULT_FIB_TIME_ZONE_NUMBERS] } };
     case "fib-circles":
@@ -85,7 +91,7 @@ export function buildDrawing(kind: MultiClickKind, spots: Point[], base: Base, p
       return { ...base, kind, style: { ...base.style, fill: base.style.color, fillOpacity: DEFAULT_FILL_OPACITY }, data: { start: first, end: second } };
     case "fvg":
     case "breaker-block":
-      return { ...base, kind, style: boxLook(kind, "bullish"), data: { start: first, end: second, extendRight: true, bias: "bullish" } };
+      return { ...base, kind, style: boxLook(kind, "bullish"), data: { start: first, end: second, extendRight: false, bias: "bullish" } };
     default:
       return { ...base, kind, data: { start: first, end: second } };
   }

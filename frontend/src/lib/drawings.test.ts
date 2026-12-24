@@ -259,3 +259,22 @@ describe("the other Fibonacci tools", () => {
     expect(updateDrawingSchema.safeParse({ data: { start: { time: -1, price: 5 } } }).success).toBe(false);
   });
 });
+
+describe("curves", () => {
+  const a = { time: 1_700_000_000, price: 2000 };
+  const b = { time: 1_700_300_000, price: 2100 };
+  const c = { time: 1_700_150_000, price: 2090 };
+  const make = (data: unknown) => ({ id, symbol: "XAUUSD", kind: "curve", data, style: DEFAULT_STYLE });
+
+  it("take a start, an end and a point on the curve", () => {
+    expect(createDrawingSchema.safeParse(make({ a, b, c })).success).toBe(true);
+    expect(createDrawingSchema.safeParse(make({ a, b })).success).toBe(false);
+    expect(createDrawingSchema.safeParse(make({ a, b, c: { time: -1, price: 5 } })).success).toBe(false);
+    expect(createDrawingSchema.safeParse(make({ start: a, end: b })).success).toBe(false);
+  });
+
+  it("keep all three points when sent as an update", () => {
+    const parsed = updateDrawingSchema.safeParse({ data: { a, b, c } });
+    expect(parsed.success && JSON.stringify(parsed.data.data)).toBe(JSON.stringify({ a, b, c }));
+  });
+});

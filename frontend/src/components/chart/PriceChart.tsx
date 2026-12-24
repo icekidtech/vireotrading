@@ -83,6 +83,12 @@ function toolHint(tool: Tool, stay: boolean): string | null {
       return "Click where the ray starts, then click a point it passes through." + end;
     case "extended-line":
       return "Click two points; the line continues past both." + end;
+    case "curve":
+      return "Click where the curve starts, where it ends, then a point it passes through." + end;
+    case "eraser":
+      return "Click a drawing to delete it, or drag across several. Esc to stop.";
+    case "zoom":
+      return "Drag a box over the part of the chart to zoom into. Esc to cancel.";
     case "long-position":
       return "Click the entry, then where the stop goes (below it). The target is set at twice the risk." + end;
     case "short-position":
@@ -217,6 +223,12 @@ export function PriceChart({ symbols, defaultStyle, savedColors }: { symbols: Ma
   const getAxis = useCallback(() => ({ candles: candlesRef.current, barSeconds: PERIOD_SECONDS[currentRef.current.timeframe] }), []);
   const drawing = useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis, defaultStyle, savedColors });
   const hint = toolHint(drawing.tool, drawing.stay);
+
+  // A new market or timeframe starts at the normal view, whatever the last one was zoomed to.
+  const { resetZoom } = drawing;
+  useEffect(() => {
+    resetZoom();
+  }, [symbol, timeframe, resetZoom]);
 
   // Full view covers the page, so the page behind must not scroll; Esc leaves it once there is nothing else for Esc to cancel.
   useEffect(() => {
@@ -475,6 +487,8 @@ export function PriceChart({ symbols, defaultStyle, savedColors }: { symbols: Ma
           canRedo={drawing.canRedo}
           onUndo={drawing.undo}
           onRedo={drawing.redo}
+          zoomed={drawing.zoomed}
+          onResetZoom={drawing.resetZoom}
         />
         <div className={styles.plot}>
           <div ref={containerRef} className={styles.canvas} />
