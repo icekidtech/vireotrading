@@ -4,10 +4,12 @@ import type { z } from 'zod';
 import type { User } from '../users/users.repository.js';
 import {
   createDrawingSchema,
+  deleteManySchema,
   drawingIdSchema,
   listDrawingsQuerySchema,
   updateDrawingSchema,
   type CreateDrawingBody,
+  type DeleteManyBody,
   type UpdateDrawingBody,
 } from './drawings.schemas.js';
 import { DrawingsService } from './drawings.service.js';
@@ -25,6 +27,12 @@ export class DrawingsController {
   @Post()
   create(@CurrentUser() user: User, @Body({ schema: createDrawingSchema }) body: CreateDrawingBody) {
     return this.drawings.create(user.id, body);
+  }
+
+  @Post('delete')
+  @HttpCode(200)
+  removeMany(@CurrentUser() user: User, @Body({ schema: deleteManySchema }) body: DeleteManyBody) {
+    return this.drawings.removeMany(user.id, body.ids);
   }
 
   @Patch(':id')

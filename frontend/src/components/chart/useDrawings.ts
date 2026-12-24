@@ -3,7 +3,7 @@
 import type { IChartApi, IPriceLine, ISeriesApi, LineStyle } from "lightweight-charts";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { saveDrawingDefaultsAction } from "@/app/(app)/chart/actions";
-import { createDrawing, deleteDrawing, listDrawings, updateDrawing, DrawingsError } from "@/lib/drawings-client";
+import { createDrawing, deleteDrawing, deleteDrawings, listDrawings, updateDrawing, DrawingsError } from "@/lib/drawings-client";
 import {
   LINE_STYLE_CODE,
   MAX_DRAWINGS_PER_SYMBOL,
@@ -23,7 +23,15 @@ const GRAB_TOUCH_PX = 14;
 interface Entry {
   drawing: Drawing;
   line: IPriceLine;
+  /** The look the server has, to go back to if saving a change fails. */
+  saved: DrawingStyle;
+  /** Style changes made but not yet sent, and the timer that will send them. */
+  pending?: Partial<DrawingStyle>;
+  timer?: ReturnType<typeof setTimeout>;
 }
+
+/** Style changes are sent once the person pauses, so dragging through colours sends one save, not hundreds. */
+const SAVE_AFTER_MS = 350;
 
 interface Drag {
   id: string;
@@ -76,15 +84,21 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, default
   const [defaultsOpen, setDefaultsOpen] = useState(false);
 
   const entries = useRef(new Map<string, Entry>());
+  /** The drawings on this market, for the list beside the chart. Refreshed whenever one is added, changed or removed. */
+  const [items, setItems] = useState<Drawing[]>([]);
+  const syncItems = useCallback(() => setItems(Array.from(entries.current.values(), (entry) => entry.drawing)), []);
   const toolRef = useRef<Tool>("cursor");
   const selectedIdRef = useRef<string | null>(null);
   const symbolRef = useRef(symbol);
   const stayRef = useRef(false);
   const defaultStyleRef = useRef(initialDefault);
 
+  const flushStyleRef = useRef<(id: string) => void>(() => undefined);
+
   // ---- selection and tool ----
   const select = useCallback((id: string | null) => {
     const previous = selectedIdRef.current ? entries.current.get(selectedIdRef.current) : undefined;
+    if (previous && selectedIdRef.current !== id) flushStyleRef.current(selectedIdRef.current!);
     if (previous) previous.line.applyOptions(lineOptions(previous.drawing, false));
     selectedIdRef.current = id;
     const entry = id ? entries.current.get(id) : undefined;
@@ -106,9 +120,10 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, default
     (drawing: Drawing) => {
       const series = seriesRef.current;
       if (!series) return;
-      entries.current.set(drawing.id, { drawing, line: series.createPriceLine(lineOptions(drawing, false)) });
+      entries.current.set(drawing.id, { drawing, saved: drawing.style, line: series.createPriceLine(lineOptions(drawing, false)) });
+      syncItems();
     },
-    [seriesRef],
+    [seriesRef, syncItems],
   );
 
   const dropEntry = useCallback(
@@ -117,12 +132,13 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, default
       if (!entry) return;
       seriesRef.current?.removePriceLine(entry.line);
       entries.current.delete(id);
+      syncItems();
       if (selectedIdRef.current === id) {
         selectedIdRef.current = null;
         setSelected(null);
       }
     },
-    [seriesRef],
+    [seriesRef, syncItems],
   );
 
   const setPrice = useCallback((id: string, price: number) => {
@@ -131,7 +147,8 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, default
     entry.drawing = { ...entry.drawing, data: { price } };
     entry.line.applyOptions({ price });
     if (selectedIdRef.current === id) setSelected(entry.drawing);
-  }, []);
+    syncItems();
+  }, [syncItems]);
 
   const place = useCallback(
     (price: number) => {
@@ -166,37 +183,39 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, default
     [addEntry, dropEntry],
   );
 
+  /** Deletes several lines at once, with one request. Not deleted after all: they all come back. */
+  const removeMany = useCallback(
+    (ids: string[]) => {
+      const gone = ids.map((id) => entries.current.get(id)?.drawing).filter((drawing): drawing is Drawing => drawing !== undefined);
+      if (gone.length === 0) return;
+      for (const drawing of gone) {
+        const entry = entries.current.get(drawing.id);
+        if (entry) clearTimeout(entry.timer);
+        dropEntry(drawing.id);
+      }
+      deleteDrawings(gone.map((drawing) => drawing.id)).catch(() => {
+        if (symbolRef.current !== gone[0]!.symbol) return;
+        for (const drawing of gone) addEntry(drawing);
+        setError("Couldn't delete those lines. Try again.");
+      });
+    },
+    [addEntry, dropEntry],
+  );
+
   const removeSelected = useCallback(() => {
     if (selectedIdRef.current) remove(selectedIdRef.current);
   }, [remove]);
 
-  const restyle = useCallback((changes: Partial<DrawingStyle>) => {
-    const id = selectedIdRef.current;
-    const entry = id ? entries.current.get(id) : undefined;
-    if (!id || !entry) return;
-    const before = entry.drawing;
-    entry.drawing = { ...before, style: { ...before.style, ...changes } };
-    entry.line.applyOptions(lineOptions(entry.drawing, true));
-    setSelected(entry.drawing);
-    updateDrawing(id, { style: changes }).catch(() => {
-      const current = entries.current.get(id);
-      if (!current) return;
-      current.drawing = before;
-      current.line.applyOptions(lineOptions(before, selectedIdRef.current === id));
-      if (selectedIdRef.current === id) setSelected(before);
-      setError("Couldn't save that change. Try again.");
-    });
-  }, []);
-
   // ---- the look new lines start with, saved to the account ----
+  const savedDefaultRef = useRef(initialDefault);
   const saveDefault = useCallback((next: DrawingStyle) => {
-    const before = defaultStyleRef.current;
+    const before = savedDefaultRef.current;
     defaultStyleRef.current = next;
     setDefaultStyleState(next);
     saveDrawingDefaultsAction(next)
       .then((saved) => {
-        if (saved) return;
-        throw new Error("not saved");
+        if (!saved) throw new Error("not saved");
+        savedDefaultRef.current = next;
       })
       .catch(() => {
         defaultStyleRef.current = before;
@@ -205,12 +224,67 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, default
       });
   }, []);
 
-  const changeDefault = useCallback((changes: Partial<DrawingStyle>) => saveDefault({ ...defaultStyleRef.current, ...changes }), [saveDefault]);
+  const defaultTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  /** Makes the selected line's look the one new lines start with. */
-  const useSelectedAsDefault = useCallback(() => {
-    const entry = selectedIdRef.current ? entries.current.get(selectedIdRef.current) : undefined;
-    if (entry) saveDefault(entry.drawing.style);
+  /** Sends the style changes waiting for one line. Not saved: the line goes back to the look the server has. */
+  const flushStyle = useCallback((id: string) => {
+    const entry = entries.current.get(id);
+    if (!entry?.pending) return;
+    clearTimeout(entry.timer);
+    const changes = entry.pending;
+    entry.pending = undefined;
+    entry.timer = undefined;
+    updateDrawing(id, { style: changes })
+      .then(() => {
+        const current = entries.current.get(id);
+        if (current) current.saved = { ...current.saved, ...changes };
+      })
+      .catch(() => {
+        const current = entries.current.get(id);
+        if (!current) return;
+        current.drawing = { ...current.drawing, style: current.saved };
+        current.line.applyOptions(lineOptions(current.drawing, selectedIdRef.current === id));
+        if (selectedIdRef.current === id) setSelected(current.drawing);
+        setError("Couldn't save that change. Try again.");
+      });
+  }, []);
+
+  useEffect(() => {
+    flushStyleRef.current = flushStyle;
+  }, [flushStyle]);
+
+  /**
+   * Changes the selected line at once. The same look becomes the one new lines start with (as in TradingView), so
+   * the next line comes out the way this one was just set. Both are saved after a short pause.
+   */
+  const restyle = useCallback(
+    (changes: Partial<DrawingStyle>) => {
+      const id = selectedIdRef.current;
+      const entry = id ? entries.current.get(id) : undefined;
+      if (!id || !entry) return;
+      entry.drawing = { ...entry.drawing, style: { ...entry.drawing.style, ...changes } };
+      entry.line.applyOptions(lineOptions(entry.drawing, true));
+      setSelected(entry.drawing);
+      syncItems();
+      entry.pending = { ...entry.pending, ...changes };
+      clearTimeout(entry.timer);
+      entry.timer = setTimeout(() => flushStyle(id), SAVE_AFTER_MS);
+
+      const next = { ...defaultStyleRef.current, ...changes };
+      defaultStyleRef.current = next;
+      setDefaultStyleState(next);
+      clearTimeout(defaultTimer.current);
+      defaultTimer.current = setTimeout(() => saveDefault(next), SAVE_AFTER_MS);
+    },
+    [flushStyle, saveDefault, syncItems],
+  );
+
+  const changeDefault = useCallback((changes: Partial<DrawingStyle>) => {
+    const next = { ...defaultStyleRef.current, ...changes };
+    defaultStyleRef.current = next;
+    setDefaultStyleState(next);
+    clearTimeout(defaultTimer.current);
+    defaultTimer.current = setTimeout(() => saveDefault(next), SAVE_AFTER_MS);
   }, [saveDefault]);
 
   const toggleStay = useCallback(() => {
@@ -238,13 +312,17 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, default
 
     return () => {
       controller.abort();
-      for (const entry of mine.values()) series.removePriceLine(entry.line);
+      for (const [id, entry] of mine) {
+        flushStyle(id);
+        series.removePriceLine(entry.line);
+      }
       mine.clear();
+      setItems([]);
       selectedIdRef.current = null;
       setSelected(null);
       setError(null);
     };
-  }, [symbol, seriesRef, addEntry]);
+  }, [symbol, seriesRef, addEntry, flushStyle]);
 
   // ---- the pointer: place, select, drag ----
   useEffect(() => {
@@ -391,6 +469,9 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, default
     },
     selected,
     restyle,
+    items,
+    removeMany,
+    select,
     removeSelected,
     error,
     clearError: () => setError(null),
@@ -398,7 +479,6 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, default
     toggleStay,
     defaultStyle,
     changeDefault,
-    useSelectedAsDefault,
     defaultsOpen,
     toggleDefaults: () => setDefaultsOpen((open) => !open),
   };

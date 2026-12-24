@@ -16,6 +16,10 @@ import { relations } from './relations.js';
         const pool = new Pool({
           connectionString: config.get('DATABASE_URL', { infer: true }),
           max: config.get('DATABASE_POOL_MAX', { infer: true }),
+          // One stuck or slow query must not hold a connection (and make everyone else wait) for long.
+          connectionTimeoutMillis: 5_000,
+          statement_timeout: 10_000,
+          idleTimeoutMillis: 30_000,
           ssl: config.get('DATABASE_SSL', { infer: true }) ? { rejectUnauthorized: true } : undefined,
         });
         watchPool(pool, new Logger('DatabasePool'));

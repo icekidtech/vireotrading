@@ -37,3 +37,7 @@ export type UpdateDrawingBody = z.infer<typeof updateDrawingSchema>;
 
 export const listDrawingsQuerySchema = z.object({ symbol: z.string().regex(/^[A-Za-z0-9]{3,20}$/) });
 export const drawingIdSchema = z.uuid();
+
+/** Delete several drawings in one request: one database statement and one count against the write limit. */
+export const deleteManySchema = z.object({ ids: z.array(z.uuid()).min(1).max(200) });
+export type DeleteManyBody = z.infer<typeof deleteManySchema>;

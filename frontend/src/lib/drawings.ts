@@ -13,6 +13,8 @@ export const drawingStyleSchema = z.object({
 });
 export type DrawingStyle = z.infer<typeof drawingStyleSchema>;
 
+export const deleteManySchema = z.object({ ids: z.array(z.uuid()).min(1).max(200) });
+
 export const DEFAULT_STYLE: DrawingStyle = { color: DRAWING_COLORS[0], width: 2, line: "solid" };
 
 export const horizontalLineDataSchema = z.object({ price: z.number().positive().max(1e9) });

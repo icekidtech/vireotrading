@@ -198,4 +198,27 @@ describe('drawings (e2e)', () => {
       expect(list.body.drawings).toHaveLength(1);
     });
   });
+
+  describe('delete several', () => {
+    it('deletes the ticked drawings in one request, and only the caller\'s own', async () => {
+      const fay = await app.get(AuthService).register('fay@example.com', PASSWORD);
+      const gus = await app.get(AuthService).register('gus@example.com', PASSWORD);
+      const mine = await Promise.all([1, 2, 3].map(async (n) => (await as({ token: fay.accessToken }).post('/drawings', line(100 + n, { id: crypto.randomUUID() })).expect(201)).body.id as string));
+      const theirs = (await as({ token: gus.accessToken }).post('/drawings', line(500, { id: crypto.randomUUID() })).expect(201)).body.id as string;
+
+      const result = await as({ token: fay.accessToken }).post('/drawings/delete', { ids: [mine[0], mine[1], theirs] }).expect(200);
+      expect(result.body).toEqual({ deleted: 2 }); // Gus's line is not Fay's to delete
+      expect((await as({ token: fay.accessToken }).get('/drawings?symbol=XAUUSD').expect(200)).body.drawings.map((d: { id: string }) => d.id)).toEqual([mine[2]]);
+      expect((await as({ token: gus.accessToken }).get('/drawings?symbol=XAUUSD').expect(200)).body.drawings).toHaveLength(1);
+    });
+
+    it('refuses an empty list, a list that is too long, and bad ids', async () => {
+      const hal = await app.get(AuthService).register('hal@example.com', PASSWORD);
+      const send = (body: object) => as({ token: hal.accessToken }).post('/drawings/delete', body);
+      await send({ ids: [] }).expect(400);
+      await send({ ids: ['nope'] }).expect(400);
+      await send({ ids: Array.from({ length: 201 }, () => crypto.randomUUID()) }).expect(400);
+      await as({ token: '' }).post('/drawings/delete', { ids: [crypto.randomUUID()] }).expect(401);
+    });
+  });
 });

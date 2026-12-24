@@ -26,7 +26,7 @@ import {
   type Timeframe,
 } from "@/lib/market";
 import { candleOptions, chartOptions, readChartColors } from "./chart-theme";
-import { DefaultsPanel, SelectionPanel, ToolRail } from "./DrawingTools";
+import { DefaultsPanel, LineManager, SelectionPanel, ToolRail } from "./DrawingTools";
 import type { DrawingStyle } from "@/lib/drawings";
 import { useDrawings } from "./useDrawings";
 import styles from "./PriceChart.module.css";
@@ -70,6 +70,7 @@ function errorText(error: unknown): string {
 
 export function PriceChart({ symbols, defaultStyle }: { symbols: MarketSymbol[]; defaultStyle: DrawingStyle }) {
   const [symbol, setSymbol] = useState(symbols[0]?.id ?? "");
+  const [managerOpen, setManagerOpen] = useState(true);
   const [timeframe, setTimeframe] = useState<Timeframe>("1d");
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [message, setMessage] = useState("");
@@ -335,7 +336,7 @@ export function PriceChart({ symbols, defaultStyle }: { symbols: MarketSymbol[];
   const up = summary ? summary.percent >= 0 : true;
 
   return (
-    <section className={styles.wrap} aria-label="Price chart">
+    <section className={styles.wrap} aria-label="Price chart" data-wide>
       <div className={styles.toolbar}>
         <div className={styles.segment} role="radiogroup" aria-label="Market">
           {symbols.map((s) => (
@@ -391,6 +392,8 @@ export function PriceChart({ symbols, defaultStyle }: { symbols: MarketSymbol[];
           onToggleStay={drawing.toggleStay}
           defaultsOpen={drawing.defaultsOpen}
           onToggleDefaults={drawing.toggleDefaults}
+          managerOpen={managerOpen}
+          onToggleManager={() => setManagerOpen((open) => !open)}
         />
         <div className={styles.plot}>
           <div ref={containerRef} className={styles.canvas} />
@@ -398,8 +401,8 @@ export function PriceChart({ symbols, defaultStyle }: { symbols: MarketSymbol[];
             <p className={styles.hint}>{drawing.stay ? "Click the chart to place lines. Esc to stop." : "Click the chart to place a line. Esc to cancel."}</p>
           ) : null}
           {drawing.selected ? (
-            <SelectionPanel drawing={drawing.selected} onRestyle={drawing.restyle} onUseAsDefault={drawing.useSelectedAsDefault} onDelete={drawing.removeSelected} />
-          ) : drawing.defaultsOpen && drawing.tool === "cursor" ? (
+            <SelectionPanel drawing={drawing.selected} onRestyle={drawing.restyle} onDelete={drawing.removeSelected} />
+          ) : drawing.tool === "horizontal-line" || drawing.defaultsOpen ? (
             <DefaultsPanel style={drawing.defaultStyle} onChange={drawing.changeDefault} />
           ) : null}
           {status === "loading" ? <div className={styles.overlay}>Loading candles…</div> : null}
@@ -412,6 +415,7 @@ export function PriceChart({ symbols, defaultStyle }: { symbols: MarketSymbol[];
             </div>
           ) : null}
         </div>
+        {managerOpen ? <LineManager items={drawing.items} selectedId={drawing.selected?.id ?? null} onSelect={drawing.select} onDelete={drawing.removeMany} /> : null}
       </div>
 
       <p className={styles.footnote}>

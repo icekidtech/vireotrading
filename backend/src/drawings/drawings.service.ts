@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, HttpException, HttpStatus, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { CACHE_STORE, type CacheStore } from '../cache/cache.store.js';
 import type { Database } from '../db/database.js';
 import { drawings } from '../db/schema.js';
@@ -117,6 +117,13 @@ export class DrawingsService {
     await this.countWrite(userId);
     const rows = await this.db.delete(drawings).where(and(eq(drawings.id, id), eq(drawings.userId, userId))).returning({ id: drawings.id });
     if (rows.length === 0) throw new NotFoundException('Drawing not found');
+  }
+
+  /** Deletes the person's own drawings among `ids` in one go. Ids that are not theirs, or are already gone, are skipped. */
+  async removeMany(userId: string, ids: string[]): Promise<{ deleted: number }> {
+    await this.countWrite(userId);
+    const rows = await this.db.delete(drawings).where(and(eq(drawings.userId, userId), inArray(drawings.id, ids))).returning({ id: drawings.id });
+    return { deleted: rows.length };
   }
 
   private parseData(kind: DrawingKind, data: Record<string, unknown>): Record<string, unknown> {

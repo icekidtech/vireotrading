@@ -51,3 +51,8 @@ export async function deleteDrawing(id: string): Promise<void> {
     throw error;
   }
 }
+
+/** Deletes several drawings with one request. */
+export async function deleteDrawings(ids: string[]): Promise<void> {
+  await call("/api/drawings/delete", { method: "POST", body: JSON.stringify({ ids }) });
+}

@@ -5,7 +5,7 @@ export function Brand() {
   return (
     <span className={styles.brand}>
       <Image src="/brand/vireo-mark.png" alt="" width={311} height={275} className={styles.mark} priority />
-      <span>Vireo Trading</span>
+      <span className={styles.name}>Vireo Trading</span>
     </span>
   );
 }

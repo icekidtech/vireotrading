@@ -58,6 +58,7 @@ export function NavLinks({ items, variant }: { items: NavKey[]; variant: "sideba
             href={item.href}
             className={variant === "bottom" ? styles.bottomItem : styles.sidebarItem}
             aria-current={current ? "page" : undefined}
+            title={item.label}
           >
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               {item.icon}
