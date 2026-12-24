@@ -45,7 +45,26 @@ export const fibDataSchema = z.object({
     .min(1)
     .max(FIB_LEVELS.length)
     .refine((levels) => new Set(levels).size === levels.length),
+  /** Carry the level lines on to the right edge of the chart. */
+  extendRight: z.boolean().optional(),
 });
+
+/** The levels a Fibonacci extension offers, and the ones a new one starts with. Level 1 is a move the same size as the first. */
+export const FIB_EXTENSION_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.272, 1.414, 1.618, 2, 2.618, 3.618, 4.236] as const;
+export const DEFAULT_FIB_EXTENSION_LEVELS: readonly number[] = [0, 0.618, 1, 1.272, 1.618, 2, 2.618];
+export const fibExtensionDataSchema = z.object({
+  a: pointSchema,
+  b: pointSchema,
+  c: pointSchema,
+  levels: z
+    .array(z.number().refine((level) => (FIB_EXTENSION_LEVELS as readonly number[]).includes(level)))
+    .min(1)
+    .max(FIB_EXTENSION_LEVELS.length)
+    .refine((levels) => new Set(levels).size === levels.length),
+  extendRight: z.boolean().optional(),
+});
+/** The price of an extension level: the move from A to B, repeated from C. Level 0 is C itself and 1 is a move the same size as A to B. */
+export const fibExtensionPrice = (a: Point, b: Point, c: Point, level: number) => c.price + (b.price - a.price) * level;
 /** The price of a level: 0 is at the end point and 1 at the start point (the move you are measuring retraces from 0 towards 1). */
 export const fibPrice = (start: Point, end: Point, level: number) => end.price + (start.price - end.price) * level;
 
@@ -92,6 +111,7 @@ const variants = (symbol: z.ZodString) =>
     variant("extended-line", trendLineDataSchema, symbol),
     variant("ray", trendLineDataSchema, symbol),
     variant("fib-retracement", fibDataSchema, symbol),
+    variant("fib-extension", fibExtensionDataSchema, symbol),
     variant("rectangle", rectangleDataSchema, symbol),
     variant("fvg", rectangleDataSchema, symbol),
     variant("breaker-block", rectangleDataSchema, symbol),
@@ -117,7 +137,7 @@ export const drawingListSchema = z.object({ drawings: z.array(drawingSchema) });
 /** What the page may ask the app's server to create or change. The backend validates it again. */
 export const createDrawingSchema = z.discriminatedUnion("kind", variants(z.string().regex(SYMBOL)));
 export const updateDrawingSchema = z
-  .object({ data: z.union([fibDataSchema, rectangleDataSchema, trendLineDataSchema, horizontalLineDataSchema, verticalLineDataSchema]).optional(), style: drawingStyleSchema.partial().optional() })
+  .object({ data: z.union([fibExtensionDataSchema, fibDataSchema, rectangleDataSchema, trendLineDataSchema, horizontalLineDataSchema, verticalLineDataSchema]).optional(), style: drawingStyleSchema.partial().optional() })
   .refine((value) => value.data !== undefined || (value.style !== undefined && Object.keys(value.style).length > 0));
 
 /** Bring back deleted drawings (undo): the same ids and looks, one market at a time. */

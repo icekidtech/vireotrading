@@ -26,6 +26,9 @@ const pointSchema = z.object({ time: z.number().int().min(0).max(4_102_444_800),
 /** The Fibonacci levels a person can switch on. Fixed, so a request can't ask for a thousand lines. */
 export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.65, 0.705, 0.786, 0.886, 1, 1.272, 1.618] as const;
 const fibLevelSchema = z.number().refine((level) => (FIB_LEVELS as readonly number[]).includes(level), { message: 'Not an available level' });
+/** The levels a Fibonacci extension offers: how far past the first move (1 is a move of the same size) to look. */
+export const FIB_EXTENSION_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.272, 1.414, 1.618, 2, 2.618, 3.618, 4.236] as const;
+const fibExtensionLevelSchema = z.number().refine((level) => (FIB_EXTENSION_LEVELS as readonly number[]).includes(level), { message: 'Not an available level' });
 
 /** A box between two corners; shared by the rectangle, the fair value gap and the breaker block. */
 const boxSchema = z.object({
@@ -54,6 +57,20 @@ export const DATA_SCHEMAS = {
       .min(1)
       .max(FIB_LEVELS.length)
       .refine((levels) => new Set(levels).size === levels.length, { message: 'Levels must not repeat' }),
+    /** Carry the level lines on to the right edge of the chart. */
+    extendRight: z.boolean().optional(),
+  }),
+  /** Fibonacci extension: three points (the move A to B, then where it pulled back to, C) and levels projected from C. */
+  'fib-extension': z.object({
+    a: pointSchema,
+    b: pointSchema,
+    c: pointSchema,
+    levels: z
+      .array(fibExtensionLevelSchema)
+      .min(1)
+      .max(FIB_EXTENSION_LEVELS.length)
+      .refine((levels) => new Set(levels).size === levels.length, { message: 'Levels must not repeat' }),
+    extendRight: z.boolean().optional(),
   }),
   /** A box between two opposite corners. */
   rectangle: boxSchema,

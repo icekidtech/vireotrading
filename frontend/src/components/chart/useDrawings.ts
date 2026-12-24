@@ -3,13 +3,14 @@
 import type { IChartApi, IPriceLine, ISeriesApi, LineStyle } from "lightweight-charts";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { saveDrawingColorsAction, saveDrawingDefaultsAction } from "@/app/(app)/chart/actions";
-import { FibView } from "./fib";
+import { FibExtensionView, FibView, isExtensionPoint, type ExtensionPart } from "./fib";
 import { RectangleView, isRectPart, type RectPart } from "./rectangle";
 import { TrendLineView, VerticalLineView, HANDLE_GRAB_PX, pointToScreen, screenToPoint, timeToX, xToTime, type Screen } from "./trend-line";
 import type { TimeAxis } from "@/lib/chart-time";
 import { History, type Action } from "@/lib/history";
 import { createDrawing, deleteDrawing, deleteDrawings, listDrawings, restoreDrawings, updateDrawing, DrawingsError } from "@/lib/drawings-client";
 import {
+  DEFAULT_FIB_EXTENSION_LEVELS,
   DEFAULT_FIB_LEVELS,
   boxLook,
   isBoxDrawing,
@@ -45,9 +46,9 @@ const GRAB_TOUCH_PX = 14;
 interface View {
   apply(drawing: Drawing, selected: boolean, hovered?: boolean): void;
   /** Distance, in pixels, from a spot to this drawing, when it has a shape of its own to measure. */
-  distance?(x: number, y: number): number | null;
-  /** For a rectangle: which part (corner, side, inside) is under a spot, with how far away it is. */
-  hit?(x: number, y: number, reach: number, selected: boolean, paneWidth: number): { part: RectPart; distance: number; bonus: number } | null;
+  distance?(x: number, y: number, paneWidth: number): number | null;
+  /** For a rectangle or a Fibonacci extension: which part (a corner, a side, a point, the inside) is under a spot, with how far away it is. */
+  hit?(x: number, y: number, reach: number, selected: boolean, paneWidth: number): { part: Grab; distance: number; bonus: number } | null;
   destroy(): void;
 }
 
@@ -66,7 +67,7 @@ interface Entry {
 /** Style changes are sent once the person pauses, so dragging through colours sends one save, not hundreds. */
 const SAVE_AFTER_MS = 350;
 
-type Grab = "line" | "vline" | "start" | "end" | RectPart;
+type Grab = "line" | "vline" | "start" | "end" | RectPart | ExtensionPart;
 
 interface Drag {
   id: string;
@@ -77,6 +78,8 @@ interface Drag {
   startLineX: number;
   /** Where the trend line's ends were on screen when it was grabbed. */
   startEnds: { start: Screen; end: Screen } | null;
+  /** Where a Fibonacci extension's three points were on screen when it was grabbed. */
+  startThree: { a: Screen; b: Screen; c: Screen } | null;
   startData: Drawing["data"];
   moved: boolean;
 }
@@ -141,10 +144,21 @@ function makeView(series: ISeriesApi<"Candlestick">, drawing: Drawing, getAxis: 
     series.attachPrimitive(fib);
     return {
       apply: (next, selected, hovered) => {
-        if (next.kind === "fib-retracement") fib.set(next.data.start, next.data.end, next.style, selected, hovered, next.data.levels);
+        if (next.kind === "fib-retracement") fib.set(next.data.start, next.data.end, next.style, selected, hovered, next.data.levels, next.data.extendRight ?? false);
       },
-      distance: (x, y) => fib.distanceTo(x, y),
+      distance: (x, y, paneWidth) => fib.distanceTo(x, y, paneWidth),
       destroy: () => series.detachPrimitive(fib),
+    };
+  }
+  if (drawing.kind === "fib-extension") {
+    const extension = new FibExtensionView(getAxis);
+    series.attachPrimitive(extension);
+    return {
+      apply: (next, selected, hovered) => {
+        if (next.kind === "fib-extension") extension.set(next.data.a, next.data.b, next.data.c, next.style, selected, hovered, next.data.levels, next.data.extendRight ?? true);
+      },
+      hit: (x, y, reach, _selected, paneWidth) => extension.hit(x, y, reach, paneWidth),
+      destroy: () => series.detachPrimitive(extension),
     };
   }
   if (isBoxKind(drawing.kind)) {
@@ -238,37 +252,48 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
     setSelected(entry ? entry.drawing : null);
   }, []);
 
-  // The trend line tool takes two clicks. After the first, the line follows the pointer as a preview.
-  const pendingRef = useRef<Point | null>(null);
-  const previewRef = useRef<{ primitive: TrendLineView | FibView | RectangleView; show: (start: Point, end: Point, style: DrawingStyle) => void } | null>(null);
+  // Tools that take several clicks (two for most, three for the Fibonacci extension). After the first, a preview follows the pointer.
+  const pendingRef = useRef<Point[]>([]);
+  const previewRef = useRef<{ primitive: TrendLineView | FibView | FibExtensionView | RectangleView; show: (placed: Point[], cursor: Point, style: DrawingStyle) => void } | null>(null);
   const cancelPending = useCallback(() => {
-    pendingRef.current = null;
+    pendingRef.current = [];
     if (previewRef.current) {
       seriesRef.current?.detachPrimitive(previewRef.current.primitive);
       previewRef.current = null;
     }
   }, [seriesRef]);
-  const startPending = useCallback(
-    (point: Point, kind: TwoPointKind) => {
+  /** Records a click of a multi-click tool, and shows the drawing so far with its next point at the pointer. */
+  const addPending = useCallback(
+    (point: Point, kind: TwoPointKind | "fib-extension") => {
       const series = seriesRef.current;
       if (!series) return;
-      cancelPending();
-      pendingRef.current = point;
-      const primitive =
-        kind === "fib-retracement" ? new FibView(getAxis) : isBoxKind(kind) ? new RectangleView(getAxis) : new TrendLineView(getAxis, TWO_POINT_EXTENSION[kind]);
-      series.attachPrimitive(primitive);
-      const show = (start: Point, end: Point, given: DrawingStyle) => {
-        const style = kind === "fvg" || kind === "breaker-block" ? boxLook(kind, "bullish") : given; // gaps and blocks have their own colours
-        return primitive instanceof FibView
-          ? primitive.set(start, end, style, false, false, DEFAULT_FIB_LEVELS)
-          : primitive instanceof RectangleView
-            ? primitive.set(start, end, style, false, false, kind !== "rectangle", boxLabel(kind as BoxKind, "bullish"))
-            : primitive.set(start, end, style, false);
-      };
-      show(point, point, defaultStyleRef.current);
-      previewRef.current = { primitive, show };
+      pendingRef.current = [...pendingRef.current, point];
+      if (!previewRef.current) {
+        const primitive =
+          kind === "fib-extension"
+            ? new FibExtensionView(getAxis)
+            : kind === "fib-retracement"
+              ? new FibView(getAxis)
+              : isBoxKind(kind)
+                ? new RectangleView(getAxis)
+                : new TrendLineView(getAxis, TWO_POINT_EXTENSION[kind]);
+        series.attachPrimitive(primitive);
+        const show = (placed: Point[], cursor: Point, given: DrawingStyle) => {
+          const style = kind === "fvg" || kind === "breaker-block" ? boxLook(kind, "bullish") : given; // gaps and blocks have their own colours
+          const first = placed[0]!;
+          if (primitive instanceof FibExtensionView) {
+            // With only A placed, just the line to where B will go; with A and B, the levels already move with C.
+            if (placed.length === 1) primitive.set(first, cursor, cursor, style, false, false, [], true);
+            else primitive.set(first, placed[1]!, cursor, style, false, false, DEFAULT_FIB_EXTENSION_LEVELS, true);
+          } else if (primitive instanceof FibView) primitive.set(first, cursor, style, false, false, DEFAULT_FIB_LEVELS);
+          else if (primitive instanceof RectangleView) primitive.set(first, cursor, style, false, false, kind !== "rectangle", boxLabel(kind as BoxKind, "bullish"));
+          else primitive.set(first, cursor, style, false);
+        };
+        previewRef.current = { primitive, show };
+      }
+      previewRef.current.show(pendingRef.current, point, defaultStyleRef.current);
     },
-    [seriesRef, getAxis, cancelPending],
+    [seriesRef, getAxis],
   );
 
   const setTool = useCallback(
@@ -443,7 +468,7 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
 
   /** Switches the Fibonacci levels of the selected retracement. */
   const setSelectedLevels = useCallback(
-    (levels: number[]) => changeSelectedData((data, kind) => (kind === "fib-retracement" && levels.length > 0 ? { ...(data as object), levels } as Drawing["data"] : null)),
+    (levels: number[]) => changeSelectedData((data, kind) => ((kind === "fib-retracement" || kind === "fib-extension") && levels.length > 0 ? { ...(data as object), levels } as Drawing["data"] : null)),
     [changeSelectedData],
   );
 
@@ -476,7 +501,7 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
 
   /** Makes the selected rectangle carry on to the right edge of the chart, or stop at its corner. */
   const setSelectedExtendRight = useCallback(
-    (extendRight: boolean) => changeSelectedData((data, kind) => (isBoxKind(kind) ? { ...(data as object), extendRight } as Drawing["data"] : null)),
+    (extendRight: boolean) => changeSelectedData((data, kind) => (isBoxKind(kind) || kind === "fib-retracement" || kind === "fib-extension" ? { ...(data as object), extendRight } as Drawing["data"] : null)),
     [changeSelectedData],
   );
 
@@ -664,6 +689,13 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
       if (cursor) container.dataset.cursor = cursor;
       else delete container.dataset.cursor;
     };
+    const threeOf = (drawing: Drawing) => {
+      if (drawing.kind !== "fib-extension") return null;
+      const a = pointToScreen(chart, series, getAxis(), drawing.data.a);
+      const b = pointToScreen(chart, series, getAxis(), drawing.data.b);
+      const c = pointToScreen(chart, series, getAxis(), drawing.data.c);
+      return a && b && c ? { a, b, c } : null;
+    };
     const endsOf = (drawing: Drawing) => {
       if (!isTwoPoint(drawing)) return null;
       const start = pointToScreen(chart, series, getAxis(), drawing.data.start);
@@ -690,7 +722,7 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
           if (lineX !== null) consider(drawing.id, "vline", Math.abs(lineX - x), reach);
           continue;
         }
-        if (isBoxKind(drawing.kind)) {
+        if (isBoxKind(drawing.kind) || drawing.kind === "fib-extension") {
           const found = view.hit?.(x, y, reach, drawing.id === selectedIdRef.current, container.clientWidth - chart.priceScale("right").width());
           if (found) consider(drawing.id, found.part, found.distance, reach + 1e4, found.bonus);
           continue;
@@ -701,7 +733,7 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
         const handle = Math.max(reach, HANDLE_GRAB_PX);
         consider(drawing.id, "start", Math.hypot(x - ends.start.x, y - ends.start.y), handle, 1000);
         consider(drawing.id, "end", Math.hypot(x - ends.end.x, y - ends.end.y), handle, 1000);
-        const shaped = view.distance?.(x, y);
+        const shaped = view.distance?.(x, y, container.clientWidth - chart.priceScale("right").width());
         consider(drawing.id, "body", shaped ?? distanceToLine(x, y, ends.start.x, ends.start.y, ends.end.x, ends.end.y, TWO_POINT_EXTENSION[drawing.kind]), reach);
       }
       return best ? { id: (best as { id: string }).id, part: (best as { part: Grab }).part } : null;
@@ -755,30 +787,37 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
         return;
       }
 
-      const twoPointTool = toolRef.current;
-      if (isTwoPointKind(twoPointTool)) {
+      const placing = toolRef.current;
+      if (isTwoPointKind(placing) || placing === "fib-extension") {
         const point = screenToPoint(chart, series, getAxis(), x, y);
         if (!point) return;
         event.preventDefault();
         event.stopPropagation();
-        const first = pendingRef.current;
-        if (!first) {
-          startPending(point, twoPointTool); // the first click: the start of the line follows the pointer from here
+        const placed = pendingRef.current;
+        const clicks = placing === "fib-extension" ? 3 : 2;
+        const last = placed.at(-1);
+        const from = last ? pointToScreen(chart, series, getAxis(), last) : null;
+        if (from && Math.hypot(from.x - x, from.y - y) < 4) return; // a second click on the same spot adds nothing
+        if (placed.length + 1 < clicks) {
+          addPending(point, placing); // not the last click: the drawing so far stays, and follows the pointer
           return;
         }
-        const from = pointToScreen(chart, series, getAxis(), first);
-        if (from && Math.hypot(from.x - x, from.y - y) < 4) return; // a second click on the same spot isn't a line
         cancelPending();
+        const [first] = placed;
         const base = { id: crypto.randomUUID(), symbol: symbolRef.current, style: defaultStyleRef.current };
-        place(
-          twoPointTool === "fib-retracement"
-            ? { ...base, kind: twoPointTool, data: { start: first, end: point, levels: [...DEFAULT_FIB_LEVELS] } }
-            : twoPointTool === "rectangle"
-              ? { ...base, kind: twoPointTool, style: { ...base.style, fill: base.style.color, fillOpacity: DEFAULT_FILL_OPACITY }, data: { start: first, end: point } }
-              : twoPointTool === "fvg" || twoPointTool === "breaker-block"
-                ? { ...base, kind: twoPointTool, style: boxLook(twoPointTool, "bullish"), data: { start: first, end: point, extendRight: true, bias: "bullish" as const } }
-              : { ...base, kind: twoPointTool, data: { start: first, end: point } },
-        );
+        if (placing === "fib-extension") {
+          place({ ...base, kind: placing, data: { a: placed[0]!, b: placed[1]!, c: point, levels: [...DEFAULT_FIB_EXTENSION_LEVELS], extendRight: true } });
+        } else if (first) {
+          place(
+            placing === "fib-retracement"
+              ? { ...base, kind: placing, data: { start: first, end: point, levels: [...DEFAULT_FIB_LEVELS] } }
+              : placing === "rectangle"
+                ? { ...base, kind: placing, style: { ...base.style, fill: base.style.color, fillOpacity: DEFAULT_FILL_OPACITY }, data: { start: first, end: point } }
+                : placing === "fvg" || placing === "breaker-block"
+                  ? { ...base, kind: placing, style: boxLook(placing, "bullish"), data: { start: first, end: point, extendRight: true, bias: "bullish" as const } }
+                  : { ...base, kind: placing, data: { start: first, end: point } },
+          );
+        }
         if (!stayRef.current) setTool("cursor");
         return;
       }
@@ -802,6 +841,7 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
         startLineY: entry.drawing.kind === "horizontal-line" ? (series.priceToCoordinate(entry.drawing.data.price) ?? y) : y,
         startLineX: entry.drawing.kind === "vertical-line" ? (timeToX(chart, getAxis(), entry.drawing.data.time) ?? x) : x,
         startEnds: endsOf(entry.drawing),
+        startThree: entry.drawing.kind === "fib-extension" ? threeOf(entry.drawing) : null,
         startData: entry.drawing.data,
         moved: false,
       };
@@ -813,7 +853,7 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
     const onMove = (event: PointerEvent) => {
       const { x, y } = local(event);
       if (!drag) {
-        if (isTwoPointKind(toolRef.current) && pendingRef.current) {
+        if ((isTwoPointKind(toolRef.current) || toolRef.current === "fib-extension") && pendingRef.current.length > 0) {
           const point = screenToPoint(chart, series, getAxis(), x, y);
           if (point) previewRef.current?.show(pendingRef.current, point, defaultStyleRef.current);
         }
@@ -837,6 +877,18 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
       } else if (drag.part === "vline") {
         const time = xToTime(chart, getAxis(), drag.startLineX + (x - drag.startX));
         if (time !== null) data = { time };
+      } else if (entry.drawing.kind === "fib-extension" && drag.startThree) {
+        // Redirecting: one of the three points follows the pointer. Moving: all three keep their places relative to each other.
+        const current = entry.drawing.data;
+        if (isExtensionPoint(drag.part)) {
+          const point = screenToPoint(chart, series, getAxis(), x, clampedY);
+          if (point) data = { ...current, [drag.part]: point };
+        } else {
+          const dx = x - drag.startX;
+          const dy = clampedY - drag.startY;
+          const [a, b, c] = (["a", "b", "c"] as const).map((name) => screenToPoint(chart, series, getAxis(), drag!.startThree![name].x + dx, drag!.startThree![name].y + dy));
+          if (a && b && c) data = { ...current, a, b, c };
+        }
       } else if (drag.startEnds && isBoxKind(entry.drawing.kind) && isRectPart(drag.part) && drag.part !== "body") {
         // Resizing: the sides being dragged follow the pointer, the others stay where they were.
         const first = drag.startEnds;
@@ -910,7 +962,7 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
       delete container.dataset.cursor;
       chart.applyOptions({ handleScroll: true, handleScale: true });
     };
-  }, [containerRef, chartRef, seriesRef, getAxis, place, select, setTool, setData, syncItems, startPending, cancelPending, record, history, syncHistory, setHover]);
+  }, [containerRef, chartRef, seriesRef, getAxis, place, select, setTool, setData, syncItems, addPending, cancelPending, record, history, syncHistory, setHover]);
 
   // The cursor follows the active tool.
   useEffect(() => {

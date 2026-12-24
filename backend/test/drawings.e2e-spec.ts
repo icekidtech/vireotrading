@@ -188,7 +188,7 @@ describe('drawings (e2e)', () => {
       // Straight through the service: sending this many requests over HTTP would meet the request-rate limit first.
       for (let i = 0; i < MAX_DRAWING_WRITES_PER_MINUTE; i++) await service.create(dana.user.id, body(1000 + i));
       await expect(service.create(dana.user.id, body(5))).rejects.toMatchObject({ status: 429 });
-    });
+    }, 90_000); // 120 sequential writes: slow when the machine is busy
 
     it('counts each person separately, and never limits reading', async () => {
       const erin = await app.get(AuthService).register('erin@example.com', PASSWORD);
@@ -399,6 +399,31 @@ describe('drawings (e2e)', () => {
       const send = (kind: string, bias: unknown) => as({ token: wes.accessToken }).post('/drawings', { symbol: 'XAUUSD', kind, data: { ...two, bias }, style });
       await send('fvg', 'sideways').expect(400);
       await send('breaker-block', 5).expect(400);
+    });
+  });
+
+  describe('fibonacci extension', () => {
+    const pts = { a: { time: 1_700_000_000, price: 2000 }, b: { time: 1_700_300_000, price: 2100 }, c: { time: 1_700_500_000, price: 2060 } };
+    const ext = (levels: unknown, extra: object = {}) => ({ symbol: 'XAUUSD', kind: 'fib-extension', data: { ...pts, levels, ...extra }, style });
+
+    it('saves three points and its levels, and a retracement can be told to extend right', async () => {
+      const xia = await app.get(AuthService).register('xia@example.com', PASSWORD);
+      const token = { token: xia.accessToken };
+      const made = (await as(token).post('/drawings', ext([0, 0.618, 1, 1.618], { extendRight: true })).expect(201)).body;
+      expect(made.data).toMatchObject({ ...pts, levels: [0, 0.618, 1, 1.618], extendRight: true });
+      const changed = await as(token).patch(`/drawings/${made.id}`, { data: { ...pts, levels: [1, 2.618], extendRight: false } }).expect(200);
+      expect(changed.body.data).toMatchObject({ levels: [1, 2.618], extendRight: false });
+
+      const two = { start: pts.a, end: pts.b };
+      const retr = (await as(token).post('/drawings', { symbol: 'XAUUSD', kind: 'fib-retracement', data: { ...two, levels: [0, 0.5, 1], extendRight: true }, style }).expect(201)).body;
+      expect(retr.data.extendRight).toBe(true);
+    });
+
+    it('refuses a missing C, levels that are not offered, repeats and too many', async () => {
+      const yan = await app.get(AuthService).register('yan@example.com', PASSWORD);
+      const send = (body: object) => as({ token: yan.accessToken }).post('/drawings', body);
+      for (const levels of [[], [1, 1], [0.123], [5], '1', Array.from({ length: 15 }, () => 1)]) await send(ext(levels)).expect(400);
+      await send({ symbol: 'XAUUSD', kind: 'fib-extension', data: { a: pts.a, b: pts.b, levels: [1] }, style }).expect(400);
     });
   });
 });

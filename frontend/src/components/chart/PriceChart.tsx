@@ -83,6 +83,8 @@ function toolHint(tool: Tool, stay: boolean): string | null {
       return "Click where the ray starts, then click a point it passes through." + end;
     case "extended-line":
       return "Click two points; the line continues past both." + end;
+    case "fib-extension":
+      return "Click A and B (the move), then C (where it pulled back to): the targets are drawn from C." + end;
     case "fvg":
       return "Click one edge of the gap, then the other." + end;
     case "breaker-block":

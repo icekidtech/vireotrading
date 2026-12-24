@@ -1,6 +1,6 @@
 "use client";
 
-import { type Bias, BOX_NAMES, DEFAULT_FILL_OPACITY, isBoxDrawing, DRAWING_COLORS, FIB_LEVELS, LINE_STYLES, LINE_WIDTHS, type Drawing, type DrawingStyle } from "@/lib/drawings";
+import { type Bias, BOX_NAMES, DEFAULT_FILL_OPACITY, isBoxDrawing, DRAWING_COLORS, FIB_EXTENSION_LEVELS, FIB_LEVELS, LINE_STYLES, LINE_WIDTHS, type Drawing, type DrawingStyle } from "@/lib/drawings";
 import { useEffect, useRef, useState } from "react";
 import { FIB_COLORS } from "./fib";
 import { formatMoment } from "./trend-line";
@@ -66,6 +66,16 @@ const TOOLS: { id: Tool; label: string; icon: React.ReactNode }[] = [
       <>
         <path d="M3 5h18M3 10h18M3 15h18M3 20h18" />
         <path d="M5 19L19 6" />
+      </>
+    ),
+  },
+  {
+    id: "fib-extension",
+    label: "Fib extension",
+    icon: (
+      <>
+        <path d="M3 4h18M3 9h18M3 14h18" />
+        <path d="M4 20l5-9 4 5 7-12" />
       </>
     ),
   },
@@ -186,6 +196,7 @@ const KIND_NAMES: Record<Drawing["kind"], string> = {
   ray: "Ray",
   "vertical-line": "Vertical line",
   "fib-retracement": "Fib retracement",
+  "fib-extension": "Fib extension",
   ...BOX_NAMES,
 };
 const kindName = (drawing: Drawing) => KIND_NAMES[drawing.kind];
@@ -195,7 +206,9 @@ const summary = (drawing: Drawing) =>
     ? price.format(drawing.data.price)
     : drawing.kind === "vertical-line"
       ? formatMoment(drawing.data.time)
-      : `${price.format(drawing.data.start.price)} → ${price.format(drawing.data.end.price)}`;
+      : drawing.kind === "fib-extension"
+        ? `${price.format(drawing.data.a.price)} → ${price.format(drawing.data.b.price)} → ${price.format(drawing.data.c.price)}`
+        : `${price.format(drawing.data.start.price)} → ${price.format(drawing.data.end.price)}`;
 
 const HEX = /^#[0-9a-f]{6}$/i;
 
@@ -343,11 +356,11 @@ function RectangleControls({
 }
 
 /** Which Fibonacci levels a retracement shows. At least one stays on. */
-function FibLevels({ levels, onChange }: { levels: readonly number[]; onChange: (levels: number[]) => void }) {
+function FibLevels({ available, levels, onChange }: { available: readonly number[]; levels: readonly number[]; onChange: (levels: number[]) => void }) {
   return (
     <fieldset className={styles.levels}>
       <legend className={styles.title}>Levels</legend>
-      {FIB_LEVELS.map((level) => {
+      {available.map((level) => {
         const on = levels.includes(level);
         return (
           <label key={level} className={styles.levelRow}>
@@ -355,7 +368,7 @@ function FibLevels({ levels, onChange }: { levels: readonly number[]; onChange: 
               type="checkbox"
               checked={on}
               disabled={on && levels.length === 1}
-              onChange={() => onChange(FIB_LEVELS.filter((candidate) => (candidate === level ? !on : levels.includes(candidate))))}
+              onChange={() => onChange(available.filter((candidate) => (candidate === level ? !on : levels.includes(candidate))))}
             />
             <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
               <circle cx="5" cy="5" r="4.5" fill={FIB_COLORS[level]} />
@@ -416,7 +429,21 @@ function Properties({
           </button>
         </div>
         <StyleControls style={selected.style} onChange={onRestyle} palette={palette} />
-        {selected.kind === "fib-retracement" ? <FibLevels levels={selected.data.levels} onChange={onChangeLevels} /> : null}
+        {selected.kind === "fib-retracement" || selected.kind === "fib-extension" ? (
+          <>
+            <FibLevels available={selected.kind === "fib-extension" ? FIB_EXTENSION_LEVELS : FIB_LEVELS} levels={selected.data.levels} onChange={onChangeLevels} />
+            <label className={styles.switchRow}>
+              <span>Extend lines to the right</span>
+              <input
+                type="checkbox"
+                role="switch"
+                checked={selected.data.extendRight ?? selected.kind === "fib-extension"}
+                onChange={() => onChangeExtendRight(!(selected.data.extendRight ?? selected.kind === "fib-extension"))}
+                aria-label="Extend lines to the right"
+              />
+            </label>
+          </>
+        ) : null}
         {isBoxDrawing(selected) ? (
           <RectangleControls
             style={selected.style}

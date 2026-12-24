@@ -6,6 +6,7 @@ import {
   boxLook,
   DEFAULT_FIB_LEVELS,
   drawingStyleSchema,
+  fibExtensionPrice,
   fibPrice,
   readableTextOn,
   roundPrice,
@@ -186,5 +187,35 @@ describe("fair value gaps and breaker blocks", () => {
   it("keep their direction when moved or resized", () => {
     const parsed = updateDrawingSchema.safeParse({ data: { start, end, extendRight: true, bias: "bearish" } });
     expect(parsed.success && (parsed.data.data as { bias?: string }).bias).toBe("bearish");
+  });
+});
+
+describe("fibonacci extension", () => {
+  const a = { time: 1_700_000_000, price: 2000 };
+  const b = { time: 1_700_300_000, price: 2100 };
+  const c = { time: 1_700_500_000, price: 2060 };
+  const ext = (levels: unknown, extra: object = {}) => ({ id, symbol: "XAUUSD", kind: "fib-extension", data: { a, b, c, levels, ...extra }, style: DEFAULT_STYLE });
+
+  it("projects the move from A to B starting at C: level 0 is C, level 1 a move of the same size", () => {
+    expect(fibExtensionPrice(a, b, c, 0)).toBe(2060);
+    expect(fibExtensionPrice(a, b, c, 1)).toBe(2160);
+    expect(fibExtensionPrice(a, b, c, 1.618)).toBeCloseTo(2221.8);
+    expect(fibExtensionPrice(a, b, c, 0.5)).toBe(2110);
+    // a down move projects downwards
+    expect(fibExtensionPrice(b, a, { ...c, price: 2040 }, 1)).toBe(1940);
+  });
+
+  it("takes three points and the levels it offers, once each", () => {
+    expect(createDrawingSchema.safeParse(ext([0, 0.618, 1, 1.618, 2.618])).success).toBe(true);
+    expect(createDrawingSchema.safeParse(ext([1], { extendRight: false })).success).toBe(true);
+    for (const bad of [[], [1, 1], [0.123], [5], "1"]) expect(createDrawingSchema.safeParse(ext(bad)).success).toBe(false);
+    expect(createDrawingSchema.safeParse({ ...ext([1]), data: { a, b, levels: [1] } }).success).toBe(false); // no C
+  });
+
+  it("keeps its three points and levels when sent as an update, and a retracement can extend right", () => {
+    const parsed = updateDrawingSchema.safeParse({ data: { a, b, c, levels: [0, 1], extendRight: true } });
+    expect(parsed.success && "c" in (parsed.data.data ?? {})).toBe(true);
+    const retracement = updateDrawingSchema.safeParse({ data: { start: a, end: b, levels: [0, 1], extendRight: true } });
+    expect(retracement.success && (retracement.data.data as { extendRight?: boolean }).extendRight).toBe(true);
   });
 });
