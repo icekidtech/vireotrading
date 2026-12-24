@@ -1,0 +1,39 @@
+import { z } from 'zod';
+
+/** How a line looks. The same for every kind of drawing so far. */
+export const styleSchema = z.object({
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a colour like #f5c542'),
+  width: z.number().int().min(1).max(4),
+  line: z.enum(['solid', 'dashed', 'dotted']),
+});
+export type DrawingStyle = z.infer<typeof styleSchema>;
+
+/** The shape of each kind of drawing. Adding a tool means adding its entry here, and nowhere else in the API. */
+export const DATA_SCHEMAS = {
+  'horizontal-line': z.object({ price: z.number().positive().max(1e9) }),
+} as const;
+export type DrawingKind = keyof typeof DATA_SCHEMAS;
+export const KINDS = Object.keys(DATA_SCHEMAS) as [DrawingKind, ...DrawingKind[]];
+
+export const createDrawingSchema = z.object({
+  /** Chosen by the page so a retried request cannot create the drawing twice. */
+  id: z.uuid().optional(),
+  symbol: z.string().regex(/^[A-Za-z0-9]{3,20}$/),
+  kind: z.enum(KINDS),
+  data: z.record(z.string(), z.unknown()),
+  style: styleSchema,
+});
+export type CreateDrawingBody = z.infer<typeof createDrawingSchema>;
+
+export const updateDrawingSchema = z
+  .object({
+    data: z.record(z.string(), z.unknown()).optional(),
+    style: styleSchema.partial().optional(),
+  })
+  .refine((value) => value.data !== undefined || (value.style !== undefined && Object.keys(value.style).length > 0), {
+    message: 'Send something to change',
+  });
+export type UpdateDrawingBody = z.infer<typeof updateDrawingSchema>;
+
+export const listDrawingsQuerySchema = z.object({ symbol: z.string().regex(/^[A-Za-z0-9]{3,20}$/) });
+export const drawingIdSchema = z.uuid();

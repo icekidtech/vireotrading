@@ -1,0 +1,181 @@
+// End-to-end tests for drawings: saving, changing and removing them, and that they stay private.
+
+import type { PGlite } from '@electric-sql/pglite';
+import type { INestApplication } from '@nestjs/common';
+import { eq } from 'drizzle-orm';
+import request from 'supertest';
+import { AuthService } from '../src/auth/auth.service.js';
+import { drawings, users } from '../src/db/schema.js';
+import { MAX_DRAWINGS_PER_SYMBOL } from '../src/drawings/drawings.service.js';
+import { createApp } from './create-app.js';
+
+const PASSWORD = 'correct horse battery';
+const style = { color: '#f5c542', width: 2, line: 'solid' };
+const line = (price: number, extra: object = {}) => ({ symbol: 'XAUUSD', kind: 'horizontal-line', data: { price }, style, ...extra });
+
+describe('drawings (e2e)', () => {
+  let app: INestApplication;
+  let db: Awaited<ReturnType<typeof createApp>>['db'];
+  let client: PGlite;
+  let alice: { id: string; token: string };
+  let bob: { id: string; token: string };
+
+  beforeAll(async () => {
+    ({ app, db, client } = await createApp());
+    const a = await app.get(AuthService).register('alice@example.com', PASSWORD);
+    const b = await app.get(AuthService).register('bob@example.com', PASSWORD);
+    alice = { id: a.user.id, token: a.accessToken };
+    bob = { id: b.user.id, token: b.accessToken };
+  });
+  afterAll(async () => {
+    await app.close();
+    await client.close();
+  });
+
+  const as = (who: { token: string }) => ({
+    get: (path: string) => request(app.getHttpServer()).get(path).set('Authorization', `Bearer ${who.token}`),
+    post: (path: string, body: object) => request(app.getHttpServer()).post(path).set('Authorization', `Bearer ${who.token}`).send(body),
+    patch: (path: string, body: object) => request(app.getHttpServer()).patch(path).set('Authorization', `Bearer ${who.token}`).send(body),
+    del: (path: string) => request(app.getHttpServer()).delete(path).set('Authorization', `Bearer ${who.token}`),
+  });
+
+  it('needs a signed-in user for everything', async () => {
+    const http = () => request(app.getHttpServer());
+    await http().get('/drawings?symbol=XAUUSD').expect(401);
+    await http().post('/drawings').send(line(100)).expect(401);
+    await http().patch('/drawings/6f0e9a52-7b0b-4f6e-9a60-1d2b1a6d0a11').send({ data: { price: 1 } }).expect(401);
+    await http().delete('/drawings/6f0e9a52-7b0b-4f6e-9a60-1d2b1a6d0a11').expect(401);
+  });
+
+  it('saves a horizontal line and lists it back, oldest first', async () => {
+    const first = await as(alice).post('/drawings', line(3600.5)).expect(201);
+    expect(first.body).toMatchObject({ symbol: 'XAUUSD', kind: 'horizontal-line', data: { price: 3600.5 }, style });
+    expect(first.body.id).toMatch(/^[0-9a-f-]{36}$/);
+    const second = await as(alice).post('/drawings', line(3700)).expect(201);
+
+    const list = await as(alice).get('/drawings?symbol=XAUUSD').expect(200);
+    expect(list.body.drawings.map((d: { id: string }) => d.id)).toEqual([first.body.id, second.body.id]);
+  });
+
+  it('keeps drawings per market: gold lines are not on the Bitcoin chart', async () => {
+    await as(alice).post('/drawings', line(46_000, { symbol: 'BTCUSD' })).expect(201);
+    const btc = await as(alice).get('/drawings?symbol=btcusd').expect(200); // not case sensitive
+    expect(btc.body.drawings).toHaveLength(1);
+    expect(btc.body.drawings[0].data.price).toBe(46_000);
+  });
+
+  it('moves a line and changes its look, keeping what was not changed', async () => {
+    const { body } = await as(alice).post('/drawings', line(3500)).expect(201);
+
+    const moved = await as(alice).patch(`/drawings/${body.id}`, { data: { price: 3525.25 } }).expect(200);
+    expect(moved.body).toMatchObject({ data: { price: 3525.25 }, style });
+
+    const restyled = await as(alice).patch(`/drawings/${body.id}`, { style: { color: '#4a90ff', width: 3 } }).expect(200);
+    expect(restyled.body.style).toEqual({ color: '#4a90ff', width: 3, line: 'solid' });
+    expect(restyled.body.data).toEqual({ price: 3525.25 });
+    expect(new Date(restyled.body.updatedAt).getTime()).toBeGreaterThanOrEqual(new Date(body.updatedAt).getTime());
+  });
+
+  it('deletes a line, and then it is gone', async () => {
+    const { body } = await as(alice).post('/drawings', line(3400)).expect(201);
+    await as(alice).del(`/drawings/${body.id}`).expect(204);
+    await as(alice).del(`/drawings/${body.id}`).expect(404);
+    const list = await as(alice).get('/drawings?symbol=XAUUSD').expect(200);
+    expect(list.body.drawings.some((d: { id: string }) => d.id === body.id)).toBe(false);
+  });
+
+  describe('privacy', () => {
+    it('shows nobody else\'s drawings', async () => {
+      const list = await as(bob).get('/drawings?symbol=XAUUSD').expect(200);
+      expect(list.body.drawings).toEqual([]);
+    });
+
+    it('treats another person\'s drawing as not found: cannot read, change or delete it', async () => {
+      const { body } = await as(alice).post('/drawings', line(3300)).expect(201);
+      await as(bob).patch(`/drawings/${body.id}`, { data: { price: 1 } }).expect(404);
+      await as(bob).patch(`/drawings/${body.id}`, { style: { width: 4 } }).expect(404);
+      await as(bob).del(`/drawings/${body.id}`).expect(404);
+
+      const mine = await as(alice).get('/drawings?symbol=XAUUSD').expect(200);
+      expect(mine.body.drawings.find((d: { id: string }) => d.id === body.id)).toMatchObject({ data: { price: 3300 }, style });
+    });
+
+    it('does not let someone claim a drawing by sending its id', async () => {
+      const { body } = await as(alice).post('/drawings', line(3200)).expect(201);
+      await as(bob).post('/drawings', line(1, { id: body.id })).expect(409);
+      expect((await as(alice).get('/drawings?symbol=XAUUSD')).body.drawings.find((d: { id: string }) => d.id === body.id).data.price).toBe(3200);
+    });
+
+    it('removes a person\'s drawings when their account is deleted', async () => {
+      const temp = await app.get(AuthService).register('temp@example.com', PASSWORD);
+      await as({ token: temp.accessToken }).post('/drawings', line(10)).expect(201);
+      await db.delete(users).where(eq(users.id, temp.user.id));
+      expect(await db.select().from(drawings).where(eq(drawings.userId, temp.user.id))).toEqual([]);
+    });
+  });
+
+  describe('retries', () => {
+    it('creates once when the same request is sent twice (the page chooses the id)', async () => {
+      const id = '0b8b2f5e-8f0a-4a39-9c52-5a3f3a1c9e01';
+      const one = await as(alice).post('/drawings', line(3111, { id })).expect(201);
+      const two = await as(alice).post('/drawings', line(3111, { id })).expect(201);
+      expect(two.body.id).toBe(one.body.id);
+      const all = (await as(alice).get('/drawings?symbol=XAUUSD')).body.drawings as { id: string }[];
+      expect(all.filter((d) => d.id === id)).toHaveLength(1);
+    });
+  });
+
+  describe('what is refused', () => {
+    const post = (body: object) => as(alice).post('/drawings', body);
+
+    it('unknown markets, unknown kinds and missing fields', async () => {
+      await post(line(100, { symbol: 'DOGEUSD' })).expect(400);
+      await post(line(100, { kind: 'rocket' })).expect(400);
+      await post({ symbol: 'XAUUSD', kind: 'horizontal-line' }).expect(400);
+      await post({ ...line(100), style: undefined }).expect(400);
+    });
+
+    it('prices that make no sense', async () => {
+      for (const price of [0, -5, 'ten', null, 1e12]) await post({ ...line(1), data: { price } }).expect(400);
+      await post({ ...line(1), data: {} }).expect(400);
+    });
+
+    it('styles outside the allowed set', async () => {
+      for (const bad of [{ color: 'red' }, { color: '#12345' }, { color: 'url(javascript:alert(1))' }, { width: 0 }, { width: 9 }, { width: 1.5 }, { line: 'wavy' }]) {
+        await post({ ...line(100), style: { ...style, ...bad } }).expect(400);
+      }
+    });
+
+    it('changes that are empty or wrong', async () => {
+      const { body } = await post(line(3000)).expect(201);
+      await as(alice).patch(`/drawings/${body.id}`, {}).expect(400);
+      await as(alice).patch(`/drawings/${body.id}`, { style: {} }).expect(400);
+      await as(alice).patch(`/drawings/${body.id}`, { data: { price: -1 } }).expect(400);
+      await as(alice).patch(`/drawings/${body.id}`, { style: { color: 'nope' } }).expect(400);
+      await as(alice).patch('/drawings/not-an-id', { data: { price: 1 } }).expect(400);
+      await as(alice).del('/drawings/not-an-id').expect(400);
+    });
+
+    it('a list request without a market', async () => {
+      await as(alice).get('/drawings').expect(400);
+    });
+  });
+
+  it(`stops at ${MAX_DRAWINGS_PER_SYMBOL} drawings on one market, even when several requests race for the last places`, async () => {
+    const carol = await app.get(AuthService).register('carol@example.com', PASSWORD);
+    const me = as({ token: carol.accessToken });
+
+    // Almost full already (filled directly: sending hundreds of requests would hit the request-rate limit, which is a different guard).
+    const nearly = MAX_DRAWINGS_PER_SYMBOL - 5;
+    await db.insert(drawings).values(Array.from({ length: nearly }, (_, i) => ({ userId: carol.user.id, symbol: 'XAUUSD', kind: 'horizontal-line', data: { price: 1000 + i }, style })));
+
+    const results = await Promise.all(Array.from({ length: 20 }, (_, i) => me.post('/drawings', line(2000 + i))));
+    expect(results.filter((r) => r.status === 201)).toHaveLength(5); // exactly the places that were left
+    expect(results.filter((r) => r.status === 409)).toHaveLength(15);
+    expect(results.find((r) => r.status === 409)?.body.message).toMatch(/up to 200 drawings/);
+    expect((await me.get('/drawings?symbol=XAUUSD')).body.drawings).toHaveLength(MAX_DRAWINGS_PER_SYMBOL);
+
+    // Another market is counted separately.
+    await me.post('/drawings', line(46_000, { symbol: 'BTCUSD' })).expect(201);
+  });
+});

@@ -7,6 +7,8 @@ export const users = pgTable('users', {
   passwordHash: text('password_hash').notNull(),
   /** Set when the user closed the "confirm your email" bar. They can still confirm from Settings. */
   verifyBannerDismissedAt: timestamp('verify_banner_dismissed_at', { withTimezone: true }),
+  /** How new drawings look (colour, thickness, line style), if the user has chosen their own. Null: the built-in look. */
+  drawingDefaults: jsonb('drawing_defaults').$type<Record<string, unknown>>(),
   /** The colour theme the user chose; follows them to every device. */
   theme: text().notNull().default('teal'),
   /** Set when the owner proves control of the address (verification link, or a password reset link). */
@@ -57,6 +59,28 @@ export const authSessions = pgTable(
     extra: jsonb().$type<unknown>(),
   },
   (t) => [index('auth_sessions_user_id_idx').on(t.userId)],
+);
+
+/**
+ * Things a user has drawn on a chart: lines, boxes, levels. One row each, belonging to one user and one market (all
+ * timeframes share them). `kind` says what it is; `data` holds its shape (for a horizontal line, the price) and
+ * `style` its look. The same rows will hold what the AI draws, so a drawing is always the user's to move or delete.
+ */
+export const drawings = pgTable(
+  'drawings',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    symbol: text().notNull(),
+    kind: text().notNull(),
+    data: jsonb().$type<Record<string, unknown>>().notNull(),
+    style: jsonb().$type<Record<string, unknown>>().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('drawings_user_symbol_idx').on(t.userId, t.symbol, t.createdAt)],
 );
 
 /**

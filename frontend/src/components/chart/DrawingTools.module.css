@@ -1,0 +1,131 @@
+.rail {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border-right: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.tool {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.tool:hover {
+  background: var(--surface-raised);
+  color: var(--text);
+}
+
+.tool[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--surface-raised);
+  color: var(--text);
+}
+
+.divider {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border);
+}
+
+.note {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.textButton {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.textButton:hover {
+  border-color: var(--accent);
+  background: var(--surface);
+}
+
+.panel {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  max-width: calc(100% - 20px);
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface-raised) 94%, transparent);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  font-size: 13px;
+}
+
+.title {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.value {
+  margin-left: 4px;
+  color: var(--text);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.group {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.swatch,
+.choice,
+.delete {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.swatch:hover,
+.choice:hover,
+.delete:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.swatch[aria-checked="true"],
+.choice[aria-checked="true"] {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.delete {
+  color: var(--danger);
+}
+
+@media (max-width: 560px) {
+  .panel {
+    right: 10px;
+  }
+}

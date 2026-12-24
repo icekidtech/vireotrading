@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { PriceChart } from "@/components/chart/PriceChart";
 import { backendFetch } from "@/lib/backend";
 import { getClientIp, requireUser } from "@/lib/dal";
+import { DEFAULT_STYLE } from "@/lib/drawings";
 import { symbolsResponseSchema } from "@/lib/market";
 import { ACCESS_COOKIE } from "@/lib/session-cookies";
 import styles from "../app.module.css";
@@ -10,7 +11,7 @@ import styles from "../app.module.css";
 export const metadata: Metadata = { title: "Chart" };
 
 export default async function ChartPage() {
-  await requireUser();
+  const user = await requireUser();
   const accessToken = (await cookies()).get(ACCESS_COOKIE)?.value;
   const response = await backendFetch("/market/symbols", { accessToken, clientIp: await getClientIp() });
   const parsed = symbolsResponseSchema.safeParse(response.data);
@@ -22,7 +23,7 @@ export default async function ChartPage() {
       <p className={styles.pageIntro}>Gold and Bitcoin, from the 1-minute chart to the weekly.</p>
       <div className={styles.sections}>
         {symbols.length > 0 ? (
-          <PriceChart symbols={symbols} />
+          <PriceChart symbols={symbols} defaultStyle={user.drawingDefaults ?? DEFAULT_STYLE} />
         ) : (
           <section className={`${styles.panel} ${styles.empty}`} role="alert">
             <h2 className={styles.emptyTitle}>Markets aren&apos;t available right now</h2>

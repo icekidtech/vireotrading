@@ -26,6 +26,9 @@ import {
   type Timeframe,
 } from "@/lib/market";
 import { candleOptions, chartOptions, readChartColors } from "./chart-theme";
+import { DefaultsPanel, SelectionPanel, ToolRail } from "./DrawingTools";
+import type { DrawingStyle } from "@/lib/drawings";
+import { useDrawings } from "./useDrawings";
 import styles from "./PriceChart.module.css";
 
 const LOAD_OLDER_WHEN_WITHIN = 30; // candles from the left edge
@@ -65,7 +68,7 @@ function errorText(error: unknown): string {
   return "Market data isn't available right now. Try again in a moment.";
 }
 
-export function PriceChart({ symbols }: { symbols: MarketSymbol[] }) {
+export function PriceChart({ symbols, defaultStyle }: { symbols: MarketSymbol[]; defaultStyle: DrawingStyle }) {
   const [symbol, setSymbol] = useState(symbols[0]?.id ?? "");
   const [timeframe, setTimeframe] = useState<Timeframe>("1d");
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
@@ -161,6 +164,9 @@ export function PriceChart({ symbols }: { symbols: MarketSymbol[] }) {
       seriesRef.current = null;
     };
   }, [loadOlder]);
+
+  // ---- drawings (needs the chart above to exist) ----
+  const drawing = useDrawings({ symbol, chartRef, seriesRef, containerRef, defaultStyle });
 
   // ---- load the candles for the chosen symbol and timeframe ----
   useEffect(() => {
@@ -378,20 +384,46 @@ export function PriceChart({ symbols }: { symbols: MarketSymbol[] }) {
       </div>
 
       <div className={styles.stage}>
-        <div ref={containerRef} className={styles.canvas} />
-        {status === "loading" ? <div className={styles.overlay}>Loading candles…</div> : null}
-        {status === "error" ? (
-          <div className={styles.overlay} role="alert">
-            <p>{message}</p>
-            <button type="button" className="button buttonQuiet buttonSmall" onClick={() => setAttempt((n) => n + 1)}>
-              Try again
-            </button>
-          </div>
-        ) : null}
+        <ToolRail
+          tool={drawing.tool}
+          onTool={drawing.setTool}
+          stay={drawing.stay}
+          onToggleStay={drawing.toggleStay}
+          defaultsOpen={drawing.defaultsOpen}
+          onToggleDefaults={drawing.toggleDefaults}
+        />
+        <div className={styles.plot}>
+          <div ref={containerRef} className={styles.canvas} />
+          {drawing.tool === "horizontal-line" ? (
+            <p className={styles.hint}>{drawing.stay ? "Click the chart to place lines. Esc to stop." : "Click the chart to place a line. Esc to cancel."}</p>
+          ) : null}
+          {drawing.selected ? (
+            <SelectionPanel drawing={drawing.selected} onRestyle={drawing.restyle} onUseAsDefault={drawing.useSelectedAsDefault} onDelete={drawing.removeSelected} />
+          ) : drawing.defaultsOpen && drawing.tool === "cursor" ? (
+            <DefaultsPanel style={drawing.defaultStyle} onChange={drawing.changeDefault} />
+          ) : null}
+          {status === "loading" ? <div className={styles.overlay}>Loading candles…</div> : null}
+          {status === "error" ? (
+            <div className={styles.overlay} role="alert">
+              <p>{message}</p>
+              <button type="button" className="button buttonQuiet buttonSmall" onClick={() => setAttempt((n) => n + 1)}>
+                Try again
+              </button>
+            </div>
+          ) : null}
+        </div>
       </div>
 
       <p className={styles.footnote}>
         {stale ? <span className={styles.warn}>Showing saved prices: the data provider is not responding. </span> : null}
+        {drawing.error ? (
+          <span className={styles.warn} role="alert">
+            {drawing.error}{" "}
+            <button type="button" className={styles.dismiss} onClick={drawing.clearError}>
+              Dismiss
+            </button>{" "}
+          </span>
+        ) : null}
         {refreshFailing && !stale ? <span className={styles.warn}>Couldn&apos;t refresh just now; showing the last prices. </span> : null}
         {updatedAt ? `Updated ${new Date(updatedAt * 1000).toISOString().slice(11, 19)} UTC. ` : ""}
         Candles follow each data provider&apos;s own session times.

@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "1ea0b349-22e9-4030-90c7-e2979d337bd8",
+  "prevIds": [
+    "2632be6f-7f10-432f-b854-9f65018c480a"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "users",
+        "drawing_defaults"
+      ],
+      "writes": [
+        "s|col|public.users.drawing_defaults",
+        "n|col|public.users.drawing_defaults",
+        "e|col|public.users.drawing_defaults"
+      ],
+      "reads": [
+        "n|tbl|public.users",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "users",
+        "name": "drawing_defaults",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+"use server";
+
+import { cookies } from "next/headers";
+import { backendFetch } from "@/lib/backend";
+import { getClientIp } from "@/lib/dal";
+import { drawingStyleSchema } from "@/lib/drawings";
+import { ACCESS_COOKIE } from "@/lib/session-cookies";
+
+/** Saves the look the user wants for new drawings to their account, so it is the same on every device. Returns whether it saved. */
+export async function saveDrawingDefaultsAction(style: unknown): Promise<boolean> {
+  const parsed = drawingStyleSchema.safeParse(style);
+  if (!parsed.success) return false;
+
+  const accessToken = (await cookies()).get(ACCESS_COOKIE)?.value;
+  if (!accessToken) return false;
+
+  const response = await backendFetch("/account/preferences", {
+    method: "PATCH",
+    body: { drawingDefaults: parsed.data },
+    accessToken,
+    clientIp: await getClientIp(),
+  });
+  return response.status === 200;
+}

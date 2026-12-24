@@ -226,6 +226,36 @@ describe('account preferences (e2e)', () => {
     expect(other.body.verifyBannerDismissed).toBe(false);
   });
 
+  it('saves the look the user wants for new drawings, on their account only, and returns it everywhere', async () => {
+    const a = await app.get(AuthService).register('style-a@example.com', PASSWORD);
+    const b = await app.get(AuthService).register('style-b@example.com', PASSWORD);
+    expect(a.user.drawingDefaults).toBeNull();
+
+    const look = { color: '#a56bff', width: 3, line: 'dashed' };
+    const saved = await http().patch('/account/preferences').set('Authorization', `Bearer ${a.accessToken}`).send({ drawingDefaults: look }).expect(200);
+    expect(saved.body.drawingDefaults).toEqual(look);
+    expect(saved.body.theme).toBe('teal'); // other settings untouched
+
+    const login = await http().post('/auth/login').send({ email: 'style-a@example.com', password: PASSWORD }).expect(200);
+    expect(login.body.user.drawingDefaults).toEqual(look);
+    const me = await http().get('/auth/me').set('Authorization', `Bearer ${a.accessToken}`).expect(200);
+    expect(me.body.drawingDefaults).toEqual(look);
+    expect((await http().get('/auth/me').set('Authorization', `Bearer ${b.accessToken}`).expect(200)).body.drawingDefaults).toBeNull();
+
+    // It can be changed again.
+    const newer = { color: '#f5c542', width: 1, line: 'solid' };
+    await http().patch('/account/preferences').set('Authorization', `Bearer ${a.accessToken}`).send({ drawingDefaults: newer }).expect(200);
+    expect((await http().get('/auth/me').set('Authorization', `Bearer ${a.accessToken}`)).body.drawingDefaults).toEqual(newer);
+  });
+
+  it('refuses a look that is not valid', async () => {
+    const { accessToken } = await app.get(AuthService).register('style-c@example.com', PASSWORD);
+    const patch = (drawingDefaults: unknown) => http().patch('/account/preferences').set('Authorization', `Bearer ${accessToken}`).send({ drawingDefaults });
+    for (const bad of [{ color: 'red', width: 2, line: 'solid' }, { color: '#f5c542', width: 9, line: 'solid' }, { color: '#f5c542', width: 2, line: 'wavy' }, { color: '#f5c542', width: 2 }, {}, 'text', null]) {
+      await patch(bad).expect(400);
+    }
+  });
+
   it('only allows closing the bar, never re-opening it by this route, and needs something to change', async () => {
     const { accessToken } = await app.get(AuthService).register('bar-c@example.com', PASSWORD);
     const patch = (body: object) => http().patch('/account/preferences').set('Authorization', `Bearer ${accessToken}`).send(body);

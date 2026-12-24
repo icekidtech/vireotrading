@@ -12,6 +12,7 @@ import { EmailModule } from './email/email.module.js';
 import { DatabaseModule } from './db/database.module.js';
 import { LoggingModule } from './logging/logging.module.js';
 import { HealthModule } from './health/health.module.js';
+import { DrawingsModule } from './drawings/drawings.module.js';
 import { MarketDataModule } from './market-data/market-data.module.js';
 import { UsersModule } from './users/users.module.js';
 
@@ -81,6 +82,7 @@ const requestPath = (context: ExecutionContext) => context.switchToHttp().getReq
     AuthModule,
     AccountModule,
     MarketDataModule,
+    DrawingsModule,
     HealthModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

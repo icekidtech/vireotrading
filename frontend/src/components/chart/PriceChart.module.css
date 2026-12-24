@@ -139,7 +139,8 @@
 }
 
 .stage {
-  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   height: clamp(360px, calc(100vh - 330px), 720px);
   overflow: hidden;
   border: 1px solid var(--border);
@@ -147,9 +148,50 @@
   background: var(--surface);
 }
 
+.plot {
+  position: relative;
+  min-width: 0;
+}
+
 .canvas {
   position: absolute;
   inset: 0;
+}
+
+/* The chart sets its own cursors on its inner elements; while a tool is active or a line can be grabbed, ours wins. */
+.canvas[data-cursor="crosshair"],
+.canvas[data-cursor="crosshair"] * {
+  cursor: crosshair !important;
+}
+
+.canvas[data-cursor="ns-resize"],
+.canvas[data-cursor="ns-resize"] * {
+  cursor: ns-resize !important;
+}
+
+.hint {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 3;
+  margin: 0;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface-raised) 94%, transparent);
+  color: var(--text);
+  font-size: 13px;
+  pointer-events: none;
+}
+
+.dismiss {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .overlay {

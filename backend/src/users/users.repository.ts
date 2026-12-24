@@ -3,6 +3,7 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { Database } from '../db/database.js';
 import { users } from '../db/schema.js';
+import { styleSchema, type DrawingStyle } from '../drawings/drawings.schemas.js';
 import { DEFAULT_THEME, isTheme, type Theme } from './themes.js';
 
 /** What the rest of the app sees of a user. The password hash never leaves this repository. */
@@ -16,6 +17,8 @@ export interface User {
   theme: Theme;
   /** The user closed the "confirm your email" bar for good. */
   verifyBannerDismissed: boolean;
+  /** The look the user chose for new drawings, or null for the built-in one. */
+  drawingDefaults: DrawingStyle | null;
 }
 
 const publicColumns = {
@@ -25,6 +28,7 @@ const publicColumns = {
   emailVerifiedAt: users.emailVerifiedAt,
   theme: users.theme,
   verifyBannerDismissedAt: users.verifyBannerDismissedAt,
+  drawingDefaults: users.drawingDefaults,
 };
 
 function toUser(row: {
@@ -34,6 +38,7 @@ function toUser(row: {
   emailVerifiedAt: Date | null;
   theme: string;
   verifyBannerDismissedAt: Date | null;
+  drawingDefaults: Record<string, unknown> | null;
 }): User {
   return {
     id: row.id,
@@ -43,6 +48,8 @@ function toUser(row: {
     // The column is free text; a value we no longer offer falls back to the default instead of breaking the app.
     theme: isTheme(row.theme) ? row.theme : DEFAULT_THEME,
     verifyBannerDismissed: row.verifyBannerDismissedAt !== null,
+    // Stored loosely; anything that is no longer a valid style is ignored rather than breaking the page.
+    drawingDefaults: styleSchema.safeParse(row.drawingDefaults).data ?? null,
   };
 }
 
@@ -106,10 +113,14 @@ export class UsersRepository {
   }
 
   /** Saves the user's own settings. Only what is given changes. */
-  async updatePreferences(id: string, changes: { theme?: Theme; verifyBannerDismissed?: true }): Promise<User | null> {
+  async updatePreferences(
+    id: string,
+    changes: { theme?: Theme; verifyBannerDismissed?: true; drawingDefaults?: DrawingStyle },
+  ): Promise<User | null> {
     const set: Partial<typeof users.$inferInsert> = { updatedAt: new Date() };
     if (changes.theme) set.theme = changes.theme;
     if (changes.verifyBannerDismissed) set.verifyBannerDismissedAt = new Date();
+    if (changes.drawingDefaults) set.drawingDefaults = changes.drawingDefaults;
     const [row] = await this.db.update(users).set(set).where(eq(users.id, id)).returning(publicColumns);
     return row ? toUser(row) : null;
   }
