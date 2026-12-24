@@ -34,7 +34,7 @@ const GRAB_TOUCH_PX = 14;
 
 /** What shows one drawing on the chart. A horizontal line is a price line; a trend line is drawn by the chart plugin. */
 interface View {
-  apply(drawing: Drawing, selected: boolean): void;
+  apply(drawing: Drawing, selected: boolean, hovered?: boolean): void;
   destroy(): void;
 }
 
@@ -119,8 +119,8 @@ function makeView(series: ISeriesApi<"Candlestick">, drawing: Drawing, getAxis: 
   const trend = new TrendLineView(getAxis, TWO_POINT_EXTENSION[drawing.kind]);
   series.attachPrimitive(trend);
   return {
-    apply: (next, selected) => {
-      if (isTwoPoint(next)) trend.set(next.data.start, next.data.end, next.style, selected);
+    apply: (next, selected, hovered) => {
+      if (isTwoPoint(next)) trend.set(next.data.start, next.data.end, next.style, selected, hovered);
     },
     destroy: () => series.detachPrimitive(trend),
   };
@@ -168,6 +168,17 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
   const symbolRef = useRef(symbol);
   const stayRef = useRef(false);
   const defaultStyleRef = useRef(initialDefault);
+
+  // The two-point line under the pointer shows its handles, so you can see where it can be grabbed.
+  const hoverIdRef = useRef<string | null>(null);
+  const setHover = useCallback((id: string | null) => {
+    if (hoverIdRef.current === id) return;
+    const was = hoverIdRef.current ? entries.current.get(hoverIdRef.current) : undefined;
+    if (was) was.view.apply(was.drawing, selectedIdRef.current === was.drawing.id, false);
+    hoverIdRef.current = id;
+    const now = id ? entries.current.get(id) : undefined;
+    if (now) now.view.apply(now.drawing, selectedIdRef.current === id, true);
+  }, []);
 
   const flushStyleRef = useRef<(id: string) => void>(() => undefined);
 
@@ -235,6 +246,7 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
       if (!entry) return;
       entry.view.destroy();
       entries.current.delete(id);
+      if (hoverIdRef.current === id) hoverIdRef.current = null;
       syncItems();
       if (selectedIdRef.current === id) {
         selectedIdRef.current = null;
@@ -547,11 +559,10 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
         }
         const ends = endsOf(drawing);
         if (!ends) continue;
-        if (drawing.id === selectedIdRef.current) {
-          const handle = Math.max(reach, HANDLE_GRAB_PX);
-          consider(drawing.id, "start", Math.hypot(x - ends.start.x, y - ends.start.y), handle, 1000);
-          consider(drawing.id, "end", Math.hypot(x - ends.end.x, y - ends.end.y), handle, 1000);
-        }
+        // Its two points can be grabbed straight away, selected or not: that is how a line is redirected.
+        const handle = Math.max(reach, HANDLE_GRAB_PX);
+        consider(drawing.id, "start", Math.hypot(x - ends.start.x, y - ends.start.y), handle, 1000);
+        consider(drawing.id, "end", Math.hypot(x - ends.end.x, y - ends.end.y), handle, 1000);
         consider(drawing.id, "body", distanceToLine(x, y, ends.start.x, ends.start.y, ends.end.x, ends.end.y, TWO_POINT_EXTENSION[drawing.kind]), reach);
       }
       return best ? { id: (best as { id: string }).id, part: (best as { part: Grab }).part } : null;
@@ -612,6 +623,7 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
 
       event.preventDefault();
       event.stopPropagation(); // the chart must not start panning
+      setHover(null);
       select(grabbed.id);
       drag = {
         id: grabbed.id,
@@ -636,8 +648,12 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
           const point = screenToPoint(chart, series, getAxis(), x, y);
           if (point) previewRef.current?.set(pendingRef.current, point, defaultStyleRef.current, false);
         }
-        if (toolRef.current !== "cursor") return setCursor("crosshair");
+        if (toolRef.current !== "cursor") {
+          setHover(null);
+          return setCursor("crosshair");
+        }
         const over = inPane(x, y) ? hitTest(x, y, GRAB_MOUSE_PX) : null;
+        setHover(over && over.part !== "line" && over.part !== "vline" ? over.id : null);
         return setCursor(over ? cursorFor(over.part) : toolCursor());
       }
 
@@ -696,19 +712,22 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
     };
 
     container.addEventListener("pointerdown", onDown, { capture: true });
+    const onLeave = () => setHover(null);
     container.addEventListener("pointermove", onMove);
+    container.addEventListener("pointerleave", onLeave);
     container.addEventListener("pointerup", finish);
     container.addEventListener("pointercancel", finish);
     return () => {
       container.removeEventListener("pointerdown", onDown, { capture: true });
       container.removeEventListener("pointermove", onMove);
+      container.removeEventListener("pointerleave", onLeave);
       container.removeEventListener("pointerup", finish);
       container.removeEventListener("pointercancel", finish);
       window.cancelAnimationFrame(readout ?? 0);
       delete container.dataset.cursor;
       chart.applyOptions({ handleScroll: true, handleScale: true });
     };
-  }, [containerRef, chartRef, seriesRef, getAxis, place, select, setTool, setData, syncItems, startPending, cancelPending, record, history, syncHistory]);
+  }, [containerRef, chartRef, seriesRef, getAxis, place, select, setTool, setData, syncItems, startPending, cancelPending, record, history, syncHistory, setHover]);
 
   // The cursor follows the active tool.
   useEffect(() => {

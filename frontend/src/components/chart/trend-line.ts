@@ -76,6 +76,7 @@ export class TrendLineView implements ISeriesPrimitive<Time> {
   private end: Point | null = null;
   private style: DrawingStyle = { color: "#f5c542", width: 2, line: "solid" };
   private selected = false;
+  private hovered = false;
 
   constructor(
     private readonly axis: () => TimeAxis,
@@ -94,11 +95,12 @@ export class TrendLineView implements ISeriesPrimitive<Time> {
     this.redraw = null;
   }
 
-  set(start: Point, end: Point, style: DrawingStyle, selected: boolean): void {
+  set(start: Point, end: Point, style: DrawingStyle, selected: boolean, hovered = false): void {
     this.start = start;
     this.end = end;
     this.style = style;
     this.selected = selected;
+    this.hovered = hovered;
     this.redraw?.();
   }
 
@@ -131,7 +133,8 @@ export class TrendLineView implements ISeriesPrimitive<Time> {
         context.moveTo(start.x, start.y);
         context.lineTo(end.x, end.y);
         context.stroke();
-        if (this.selected) {
+        if (this.selected || this.hovered) {
+          // Round handles at the two points: these are what you drag to redirect the line.
           context.setLineDash([]);
           context.lineWidth = 2;
           context.fillStyle = "#ffffff";
@@ -140,6 +143,15 @@ export class TrendLineView implements ISeriesPrimitive<Time> {
             context.arc(spot.x, spot.y, HANDLE_RADIUS, 0, Math.PI * 2);
             context.fill();
             context.stroke();
+          }
+        } else if (this.extension !== "none") {
+          // A line that carries on past its points would look like any straight line: small dots mark the points it is built on.
+          context.setLineDash([]);
+          context.fillStyle = this.style.color;
+          for (const spot of [ends.start, ends.end]) {
+            context.beginPath();
+            context.arc(spot.x, spot.y, 3, 0, Math.PI * 2);
+            context.fill();
           }
         }
         context.restore();
