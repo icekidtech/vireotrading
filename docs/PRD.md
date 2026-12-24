@@ -126,6 +126,8 @@ Order execution or broker connections, social features, alerts, backtesting, scr
 - Chart interaction stays smooth (target 60 fps pan/zoom on ~5,000 visible candles).
 - Authenticated users only access their own drawings; every action is authorized server-side and all input is validated.
 - Market data licence terms respected (see open questions).
+- Database connections: the backend uses one shared pool (default 10 connections); users never hold a connection, each request borrows one for a few milliseconds. Measured on a local Postgres: 1,000 users drawing at once (3,000 writes) finished in 0.5 s, and the database saw exactly 10 connections. Drawings are therefore written straight to the database, not queued: a queue would risk losing a drawing already shown as saved, and would complicate reads and ordering. Safeguards: a per-user limit of 120 drawing changes a minute, and a log warning when requests wait for a connection.
+- Add a Redis write queue (e.g. BullMQ, with a worker) only if one of these holds: the pool-busy warning appears repeatedly in production; p95 drawing-save time stays above ~300 ms under normal load; database CPU stays high from writes; or connections approach the provider's limit with the pool already tuned. In production connect through the provider's connection pooler (Supabase transaction pooler, port 6543), keep the pool maximum per instance small, and re-check prepared-statement behaviour with it.
 
 ## 8. Existing foundation
 

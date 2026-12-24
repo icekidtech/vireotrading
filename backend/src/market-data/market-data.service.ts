@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
-import { CACHE_STORE, type CacheStore } from './cache.store.js';
+import { CACHE_STORE, type CacheStore } from '../cache/cache.store.js';
 import {
   ProviderUnavailableError,
   TIMEFRAME_SECONDS,

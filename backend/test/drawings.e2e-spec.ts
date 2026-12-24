@@ -6,7 +6,7 @@ import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { AuthService } from '../src/auth/auth.service.js';
 import { drawings, users } from '../src/db/schema.js';
-import { MAX_DRAWINGS_PER_SYMBOL } from '../src/drawings/drawings.service.js';
+import { DrawingsService, MAX_DRAWING_WRITES_PER_MINUTE, MAX_DRAWINGS_PER_SYMBOL } from '../src/drawings/drawings.service.js';
 import { createApp } from './create-app.js';
 
 const PASSWORD = 'correct horse battery';
@@ -177,5 +177,25 @@ describe('drawings (e2e)', () => {
 
     // Another market is counted separately.
     await me.post('/drawings', line(46_000, { symbol: 'BTCUSD' })).expect(201);
+  });
+
+  describe('write limit', () => {
+    it(`allows ${MAX_DRAWING_WRITES_PER_MINUTE} changes a minute per person, then asks them to slow down`, async () => {
+      const dana = await app.get(AuthService).register('dana@example.com', PASSWORD);
+      const service = app.get(DrawingsService);
+      const body = (price: number) => ({ symbol: 'BTCUSD', kind: 'horizontal-line' as const, data: { price }, style: { ...style, line: 'solid' as const } });
+
+      // Straight through the service: sending this many requests over HTTP would meet the request-rate limit first.
+      for (let i = 0; i < MAX_DRAWING_WRITES_PER_MINUTE; i++) await service.create(dana.user.id, body(1000 + i));
+      await expect(service.create(dana.user.id, body(5))).rejects.toMatchObject({ status: 429 });
+    });
+
+    it('counts each person separately, and never limits reading', async () => {
+      const erin = await app.get(AuthService).register('erin@example.com', PASSWORD);
+      const service = app.get(DrawingsService);
+      await service.create(erin.user.id, { symbol: 'BTCUSD', kind: 'horizontal-line', data: { price: 1 }, style: { ...style, line: 'solid' } }); // not blocked by Dana's use
+      const list = await as({ token: erin.accessToken }).get('/drawings?symbol=BTCUSD').expect(200);
+      expect(list.body.drawings).toHaveLength(1);
+    });
   });
 });

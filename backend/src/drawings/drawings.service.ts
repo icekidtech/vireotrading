@@ -1,10 +1,18 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, HttpException, HttpStatus, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, asc, eq, sql } from 'drizzle-orm';
+import { CACHE_STORE, type CacheStore } from '../cache/cache.store.js';
 import type { Database } from '../db/database.js';
 import { drawings } from '../db/schema.js';
 import { findSymbol } from '../market-data/symbols.js';
 import { DATA_SCHEMAS, styleSchema, type CreateDrawingBody, type DrawingKind, type UpdateDrawingBody } from './drawings.schemas.js';
+
+/**
+ * Most changes (place, move, restyle, delete) one person can make in a minute. A person working by hand makes a few
+ * a minute; this only stops a runaway page or script from flooding the database. Counted in Redis, so it holds across
+ * every server running the app.
+ */
+export const MAX_DRAWING_WRITES_PER_MINUTE = 120;
 
 /** Most drawings one person can keep on one market, so a runaway page or script cannot fill the database. */
 export const MAX_DRAWINGS_PER_SYMBOL = 200;
@@ -32,7 +40,19 @@ const columns = {
 /** Every query is scoped to the signed-in user: a drawing that is not yours is simply not found. */
 @Injectable()
 export class DrawingsService {
-  constructor(@InjectDrizzle() private readonly db: Database) {}
+  constructor(
+    @InjectDrizzle() private readonly db: Database,
+    @Inject(CACHE_STORE) private readonly cache: CacheStore,
+  ) {}
+
+  /** Counts one change against the person's limit for this minute, and refuses it when they are over. */
+  private async countWrite(userId: string): Promise<void> {
+    const minute = Math.floor(Date.now() / 60_000);
+    const used = await this.cache.increment(`drawings:writes:${userId}:${minute}`, 90);
+    if (used > MAX_DRAWING_WRITES_PER_MINUTE) {
+      throw new HttpException("You're drawing very fast. Wait a few seconds and try again.", HttpStatus.TOO_MANY_REQUESTS);
+    }
+  }
 
   list(userId: string, symbol: string): Promise<Drawing[]> {
     return this.db
@@ -43,6 +63,7 @@ export class DrawingsService {
   }
 
   async create(userId: string, body: CreateDrawingBody): Promise<Drawing> {
+    await this.countWrite(userId);
     const symbol = body.symbol.toUpperCase();
     if (!findSymbol(symbol)) throw new BadRequestException('Unknown symbol');
     const data = this.parseData(body.kind, body.data);
@@ -75,6 +96,7 @@ export class DrawingsService {
   }
 
   async update(userId: string, id: string, body: UpdateDrawingBody): Promise<Drawing> {
+    await this.countWrite(userId);
     const [current] = await this.db.select(columns).from(drawings).where(and(eq(drawings.id, id), eq(drawings.userId, userId))).limit(1);
     if (!current) throw new NotFoundException('Drawing not found');
 
@@ -92,6 +114,7 @@ export class DrawingsService {
   }
 
   async remove(userId: string, id: string): Promise<void> {
+    await this.countWrite(userId);
     const rows = await this.db.delete(drawings).where(and(eq(drawings.id, id), eq(drawings.userId, userId))).returning({ id: drawings.id });
     if (rows.length === 0) throw new NotFoundException('Drawing not found');
   }

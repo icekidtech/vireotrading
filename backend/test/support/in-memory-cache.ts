@@ -1,4 +1,4 @@
-import type { CacheStore } from '../../src/market-data/cache.store.js';
+import type { CacheStore } from '../../src/cache/cache.store.js';
 
 /** A cache held in memory, for tests. Honours expiry, like Redis. */
 export class InMemoryCacheStore implements CacheStore {

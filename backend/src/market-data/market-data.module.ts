@@ -1,7 +1,7 @@
 import { Logger, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../config/env.js';
-import { CACHE_STORE } from './cache.store.js';
+import { CacheModule } from '../cache/cache.module.js';
 import { MARKET_PROVIDERS, MarketDataService } from './market-data.service.js';
 import { MarketDataController } from './market-data.controller.js';
 import type { MarketDataProvider } from './market-data.types.js';
@@ -12,16 +12,11 @@ import { LiveController } from './live/live.controller.js';
 import { LiveFeedService } from './live/live-feed.service.js';
 import { LIVE_FEEDS, type LiveFeed, type SocketLike } from './live/live.types.js';
 import { TwelveDataFeed } from './live/twelvedata-feed.js';
-import { RedisCacheStore } from './redis-cache.store.js';
 
 @Module({
+  imports: [CacheModule],
   controllers: [MarketDataController, LiveController],
   providers: [
-    {
-      provide: CACHE_STORE,
-      inject: [ConfigService],
-      useFactory: (config: ConfigService<Env, true>) => new RedisCacheStore(config.get('REDIS_URL', { infer: true })),
-    },
     {
       provide: MARKET_PROVIDERS,
       inject: [ConfigService],

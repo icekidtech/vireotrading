@@ -10,7 +10,7 @@ import { configureApp } from '../src/app.setup.js';
 import { AppLogger } from '../src/logging/app-logger.js';
 import { RESEND_CLIENT, type MailClient } from '../src/email/email.service.js';
 import { relations } from '../src/db/relations.js';
-import { CACHE_STORE } from '../src/market-data/cache.store.js';
+import { CACHE_STORE } from '../src/cache/cache.store.js';
 import { MARKET_PROVIDERS } from '../src/market-data/market-data.service.js';
 import { LIVE_FEEDS } from '../src/market-data/live/live.types.js';
 import { FakeLiveFeed } from './support/fake-live-feed.js';
