@@ -8,6 +8,7 @@ import { CurveView } from "./curve";
 import { FibChannelView, FibCirclesView, FibFanView, FibSpiralView, FibTimeZonesView } from "./fib-shapes";
 import { PositionView, isPositionPart, type PositionPart } from "./position-view";
 import { clampEntry, clampStop, clampTarget, isOrdered, isPositionDrawing, round, sideOf } from "@/lib/position";
+import { priceTick } from "@/lib/precision";
 import { buildDrawing, clicksFor, isMultiClickKind, type MultiClickKind } from "@/lib/placing";
 import { RectangleView, isRectPart, type RectPart } from "./rectangle";
 import { TrendLineView, VerticalLineView, HANDLE_GRAB_PX, pointToScreen, screenToPoint, timeToX, xToTime, type Screen } from "./trend-line";
@@ -1080,7 +1081,7 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
           const endTime = endX === null ? null : xToTime(chart, getAxis(), endX + moved);
           if (price !== null && was !== null && entryTime !== null && endTime !== null && endTime > entryTime) {
             const shift = price - was;
-            const nudge = (value: number) => Math.max(round(value + shift), 0.01);
+            const nudge = (value: number) => Math.max(round(value + shift), priceTick());
             data = { entry: { time: entryTime, price: nudge(start.entry.price) }, stopPrice: nudge(start.stopPrice), targetPrice: nudge(start.targetPrice), endTime };
           }
         }

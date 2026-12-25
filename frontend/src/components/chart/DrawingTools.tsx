@@ -1,5 +1,6 @@
 "use client";
 
+import { formatPrice } from "@/lib/precision";
 import { isThreePoint, type Bias, BOX_NAMES, DEFAULT_FILL_OPACITY, isBoxDrawing, DRAWING_COLORS, FIB_CHANNEL_LEVELS, FIB_CIRCLE_LEVELS, FIB_EXTENSION_LEVELS, FIB_FAN_LEVELS, FIB_LEVELS, FIB_TIME_ZONE_NUMBERS, LINE_STYLES, LINE_WIDTHS, type Drawing, type DrawingStyle } from "@/lib/drawings";
 import { memo, useEffect, useRef, useState } from "react";
 import { FIB_COLORS } from "./fib";
@@ -11,7 +12,7 @@ import { formatMoment } from "./trend-line";
 import type { Tool } from "./useDrawings";
 import styles from "./DrawingTools.module.css";
 
-const price = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const price = { format: formatPrice }; // always with the decimals of the market on screen
 
 const TOOLS: { id: Tool; label: string; icon: React.ReactNode }[] = [
   {

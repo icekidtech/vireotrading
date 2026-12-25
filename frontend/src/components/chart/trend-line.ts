@@ -9,6 +9,7 @@ import type {
   Time,
 } from "lightweight-charts";
 import { logicalToTime, timeToLogical, type TimeAxis } from "@/lib/chart-time";
+import { roundPrice } from "@/lib/precision";
 import { readableTextOn, type DrawingStyle, type Extension, type Point } from "@/lib/drawings";
 
 // The drawings the chart's own price lines can't make: lines between two points (a segment, a ray, a line that
@@ -48,7 +49,7 @@ export function screenToPoint(chart: Chart, series: Series, axis: TimeAxis, x: n
   const time = xToTime(chart, axis, x);
   const price = series.coordinateToPrice(y);
   if (time === null || price === null || price <= 0) return null;
-  return { time, price: Math.round(price * 100) / 100 };
+  return { time, price: roundPrice(price) };
 }
 
 const DASH: Record<DrawingStyle["line"], number[]> = { solid: [], dashed: [8, 6], dotted: [2, 5] };

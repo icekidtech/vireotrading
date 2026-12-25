@@ -29,7 +29,7 @@ export const candlesResponseSchema = z.object({
 export type CandlesResponse = z.infer<typeof candlesResponseSchema>;
 
 export const symbolsResponseSchema = z.object({
-  symbols: z.array(z.object({ id: z.string(), name: z.string(), category: z.string() })),
+  symbols: z.array(z.object({ id: z.string(), name: z.string(), category: z.string(), /** How many decimals its prices have. */ decimals: z.number().int().min(0).max(8).catch(2) })),
   timeframes: z.array(z.string()),
 });
 export type MarketSymbol = z.infer<typeof symbolsResponseSchema>["symbols"][number];

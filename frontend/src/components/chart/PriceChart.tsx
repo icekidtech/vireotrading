@@ -1,5 +1,6 @@
 "use client";
 
+import { chartPriceFormat, formatPrice, setPriceDecimals } from "@/lib/precision";
 import {
   CandlestickSeries,
   createChart,
@@ -42,7 +43,7 @@ const LIVE_TICK_WINDOW_MS = 5000;
 /** The header and legend follow live prices at most this often; the chart itself updates on every price. */
 const READOUT_MS = 250;
 
-const price = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const price = { format: formatPrice }; // always with the decimals of the market on screen
 
 class LoadError extends Error {
   constructor(readonly status: number) {
@@ -123,6 +124,10 @@ function toolHint(tool: Tool, stay: boolean): string | null {
 
 export function PriceChart({ symbols, defaultStyle, savedColors, toolPrefs }: { symbols: MarketSymbol[]; defaultStyle: DrawingStyle; savedColors: string[]; toolPrefs: ToolPrefs }) {
   const [symbol, setSymbol] = useState(symbols[0]?.id ?? "");
+  // How many decimals this market's prices have (5 for EUR/USD, 3 for the yen pairs, 2 for gold and Bitcoin). Set before
+  // anything below rounds or shows a price, and read by all of it.
+  const decimals = symbols.find((s) => s.id === symbol)?.decimals ?? 2;
+  setPriceDecimals(decimals);
   const [managerOpen, setManagerOpen] = useState(true);
   /** The chart fills the whole window: the most room for drawing. */
   const [focus, setFocus] = useState(false);
@@ -232,6 +237,12 @@ export function PriceChart({ symbols, defaultStyle, savedColors, toolPrefs }: { 
   const drawing = useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis, defaultStyle, savedColors });
   const rail = useToolPrefs(toolPrefs);
   const hint = toolHint(drawing.tool, drawing.stay);
+
+  // The price axis, the crosshair and the last-price label show this market's decimals; lines drawn from the candles follow.
+  useEffect(() => {
+    seriesRef.current?.applyOptions({ priceFormat: chartPriceFormat() });
+    refreshIndicators();
+  }, [decimals, refreshIndicators]);
   // Steady functions, so the tool rail and the side panel are not drawn again on every pointer move.
   const { setTool } = drawing;
   const chooseTool = useCallback(

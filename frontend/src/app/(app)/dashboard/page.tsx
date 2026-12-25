@@ -19,8 +19,8 @@ export default async function DashboardPage() {
             Your charts are ready
           </h2>
           <p className={styles.panelText}>
-            Gold and Bitcoin, from the 1-minute chart to the weekly. Drawing tools and AI marking are coming next, one at a
-            time, and will show up on the chart as they&apos;re released.
+            Gold, Bitcoin and six currency pairs, from the 1-minute chart to the weekly, with drawing tools and indicators.
+            AI marking is coming next, and will show up on the chart as it&apos;s released.
           </p>
           <Link href="/chart" className="button">
             Open the chart

@@ -1,3 +1,4 @@
+import { formatPrice } from "@/lib/precision";
 import type {
   IChartApiBase,
   IPrimitivePaneRenderer,
@@ -39,7 +40,7 @@ export const FIB_COLORS: Record<number, string> = {
 };
 export const colorOf = (level: number) => FIB_COLORS[level] ?? "#8a98a2";
 
-const priceFormat = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const priceFormat = { format: formatPrice }; // always with the decimals of the market on screen
 const DASH: Record<DrawingStyle["line"], number[]> = { solid: [], dashed: [8, 6], dotted: [2, 5] };
 const HANDLE_RADIUS = 5;
 export const HANDLE_GRAB_PX = 9;

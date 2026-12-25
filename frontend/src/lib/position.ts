@@ -1,4 +1,5 @@
 import type { Drawing, Point } from "./drawings";
+import { priceTick, roundPrice } from "./precision";
 
 // The long and short position tools: where to get in, where to give up, and where to take profit.
 
@@ -16,8 +17,6 @@ export interface PositionData {
 export type PositionDrawing = Extract<Drawing, { kind: PositionKind }>;
 export const isPositionDrawing = (drawing: Drawing): drawing is PositionDrawing => isPositionKind(drawing.kind);
 
-/** The smallest step between two prices on both launch markets. */
-export const TICK = 0.01;
 /** A new position's target is this many times as far from the entry as its stop. */
 export const DEFAULT_REWARD_TO_RISK = 2;
 
@@ -28,22 +27,22 @@ export function isOrdered(side: Side, entry: number, stop: number, target: numbe
 
 /** The stop, moved if need be to the right side of the entry (a hair away from it). */
 export function clampStop(side: Side, entry: number, price: number): number {
-  return side === "long" ? Math.min(price, round(entry - TICK)) : Math.max(price, round(entry + TICK));
+  return side === "long" ? Math.min(price, round(entry - priceTick())) : Math.max(price, round(entry + priceTick()));
 }
 
 /** The target, moved if need be to the right side of the entry (a hair away from it). */
 export function clampTarget(side: Side, entry: number, price: number): number {
-  return side === "long" ? Math.max(price, round(entry + TICK)) : Math.min(price, round(entry - TICK));
+  return side === "long" ? Math.max(price, round(entry + priceTick())) : Math.min(price, round(entry - priceTick()));
 }
 
 /** The entry, kept strictly between the stop and the target. */
 export function clampEntry(stop: number, target: number, price: number): number {
   const low = Math.min(stop, target);
   const high = Math.max(stop, target);
-  return Math.min(Math.max(price, round(low + TICK)), round(high - TICK));
+  return Math.min(Math.max(price, round(low + priceTick())), round(high - priceTick()));
 }
 
-export const round = (value: number) => Math.round(value * 100) / 100;
+export const round = roundPrice;
 
 /** The numbers shown on a position: how far the stop and the target are, in price and in percent, and the reward-to-risk ratio. */
 export function positionStats(data: PositionData) {

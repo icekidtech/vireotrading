@@ -1,3 +1,4 @@
+import { formatPrice } from "@/lib/precision";
 import type { ISeriesPrimitiveAxisView } from "lightweight-charts";
 import { distanceToLine, readableTextOn, type DrawingStyle } from "@/lib/drawings";
 import { positionStats, type PositionData } from "@/lib/position";
@@ -6,7 +7,7 @@ import { HANDLE_GRAB_PX, drawHandles } from "./fib";
 
 const PROFIT = "#2ebd85";
 const LOSS = "#f6465d";
-const money = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const money = { format: formatPrice }; // always with the decimals of the market on screen
 
 /** The parts of a position that can be grabbed: its target, stop and entry lines, its right edge, and (once selected) the inside. */
 export type PositionPart = "target" | "stop" | "entry" | "width" | "body";

@@ -35,11 +35,17 @@ describe('market data (e2e)', () => {
     await request(app.getHttpServer()).get('/market/candles?symbol=BTCUSD&timeframe=15m').expect(401);
   });
 
-  it('lists the launch symbols and the timeframes', async () => {
+  it('lists the symbols, with how many decimals each price has, and the timeframes', async () => {
     const res = await get('/market/symbols').expect(200);
     expect(res.body.symbols).toEqual([
-      { id: 'XAUUSD', name: 'Gold / US Dollar', category: 'metal' },
-      { id: 'BTCUSD', name: 'Bitcoin / US Dollar', category: 'crypto' },
+      { id: 'XAUUSD', name: 'Gold / US Dollar', category: 'metal', decimals: 2 },
+      { id: 'BTCUSD', name: 'Bitcoin / US Dollar', category: 'crypto', decimals: 2 },
+      { id: 'GBPJPY', name: 'British Pound / Japanese Yen', category: 'forex', decimals: 3 },
+      { id: 'EURUSD', name: 'Euro / US Dollar', category: 'forex', decimals: 5 },
+      { id: 'GBPUSD', name: 'British Pound / US Dollar', category: 'forex', decimals: 5 },
+      { id: 'CHFJPY', name: 'Swiss Franc / Japanese Yen', category: 'forex', decimals: 3 },
+      { id: 'AUDUSD', name: 'Australian Dollar / US Dollar', category: 'forex', decimals: 5 },
+      { id: 'CADJPY', name: 'Canadian Dollar / Japanese Yen', category: 'forex', decimals: 3 },
     ]);
     expect(res.body.timeframes).toEqual(['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w']);
   });

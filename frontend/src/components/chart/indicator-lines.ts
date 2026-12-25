@@ -1,5 +1,6 @@
 import { HistogramSeries, LineSeries, type IChartApi, type IPriceLine, type ISeriesApi, type LineStyle, type SeriesType, type UTCTimestamp } from "lightweight-charts";
 import { LINE_STYLE_CODE } from "@/lib/drawings";
+import { chartPriceFormat } from "@/lib/precision";
 import { bollinger, DEFAULT_COLOR2, macd, movingAverage, rsi, volumeBars, vwap, type Indicator, type LinePoint, type PricePoint } from "@/lib/indicators";
 
 // Draws each kind of indicator on the chart as line and column series. An indicator is one or more series, on the price
@@ -34,7 +35,7 @@ export function createHandle(chart: IChartApi, indicator: Indicator, paneIndex: 
         series: [average],
         apply: (current, candles) => {
           if (current.kind !== "moving-average") return;
-          average.applyOptions(lineLook(current));
+          average.applyOptions({ ...lineLook(current), priceFormat: chartPriceFormat() });
           average.setData(points(movingAverage(candles, current.params)));
         },
       };
@@ -49,8 +50,8 @@ export function createHandle(chart: IChartApi, indicator: Indicator, paneIndex: 
         apply: (current, candles) => {
           if (current.kind !== "bollinger") return;
           const bands = bollinger(candles, current.params);
-          for (const edge of [upper, lower]) edge.applyOptions(lineLook(current));
-          basis.applyOptions(lineLook(current, current.style.color2 ?? DEFAULT_COLOR2));
+          for (const edge of [upper, lower]) edge.applyOptions({ ...lineLook(current), priceFormat: chartPriceFormat() });
+          basis.applyOptions({ ...lineLook(current, current.style.color2 ?? DEFAULT_COLOR2), priceFormat: chartPriceFormat() });
           upper.setData(points(bands.upper));
           lower.setData(points(bands.lower));
           basis.setData(points(bands.basis));
@@ -64,7 +65,7 @@ export function createHandle(chart: IChartApi, indicator: Indicator, paneIndex: 
         series: [average],
         apply: (current, candles) => {
           if (current.kind !== "vwap") return;
-          average.applyOptions(lineLook(current));
+          average.applyOptions({ ...lineLook(current), priceFormat: chartPriceFormat() });
           average.setData(points(vwap(candles, current.params)));
         },
       };
@@ -101,8 +102,9 @@ export function createHandle(chart: IChartApi, indicator: Indicator, paneIndex: 
         apply: (current, candles) => {
           if (current.kind !== "macd") return;
           const lines = macd(candles, current.params);
-          fast.applyOptions(lineLook(current));
-          signal.applyOptions(lineLook(current, current.style.color2 ?? DEFAULT_COLOR2));
+          gap.applyOptions({ priceFormat: chartPriceFormat() });
+          fast.applyOptions({ ...lineLook(current), priceFormat: chartPriceFormat() });
+          signal.applyOptions({ ...lineLook(current, current.style.color2 ?? DEFAULT_COLOR2), priceFormat: chartPriceFormat() });
           gap.setData(lines.histogram.map((point) => ({ time: point.time as UTCTimestamp, value: point.value, color: point.value >= 0 ? `${UP}aa` : `${DOWN}aa` })));
           fast.setData(points(lines.macd));
           signal.setData(points(lines.signal));

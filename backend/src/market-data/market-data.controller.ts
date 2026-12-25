@@ -11,7 +11,7 @@ export class MarketDataController {
 
   @Get('symbols')
   symbols() {
-    return { symbols: SYMBOLS.map(({ id, name, category }) => ({ id, name, category })), timeframes: TIMEFRAMES };
+    return { symbols: SYMBOLS.map(({ id, name, category, decimals }) => ({ id, name, category, decimals })), timeframes: TIMEFRAMES };
   }
 
   @Get('candles')

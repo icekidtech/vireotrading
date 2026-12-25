@@ -12,6 +12,7 @@ import {
   type DrawingStyle,
   type Point,
 } from "./drawings";
+import { priceTick } from "./precision";
 import { clampStop, DEFAULT_REWARD_TO_RISK, round, sideOf } from "./position";
 
 // How a drawing that takes several clicks is made from the spots clicked.
@@ -64,7 +65,7 @@ export function buildDrawing(kind: MultiClickKind, spots: Point[], base: Base, p
       const side = sideOf(kind);
       const stopPrice = clampStop(side, first.price, second.price);
       const risk = Math.abs(first.price - stopPrice);
-      const targetPrice = Math.max(round(side === "long" ? first.price + risk * DEFAULT_REWARD_TO_RISK : first.price - risk * DEFAULT_REWARD_TO_RISK), 0.01);
+      const targetPrice = Math.max(round(side === "long" ? first.price + risk * DEFAULT_REWARD_TO_RISK : first.price - risk * DEFAULT_REWARD_TO_RISK), priceTick());
       const endTime = second.time > first.time + barSeconds ? second.time : first.time + 20 * barSeconds;
       return { ...base, kind, data: { entry: first, stopPrice, targetPrice, endTime } };
     }

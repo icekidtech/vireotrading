@@ -225,8 +225,7 @@ export const MAX_DRAWINGS_PER_SYMBOL = 200;
 /** The chart library's numbers for line styles: 0 solid, 1 dotted, 2 dashed. */
 export const LINE_STYLE_CODE: Record<DrawingStyle["line"], number> = { solid: 0, dotted: 1, dashed: 2 };
 
-/** Prices on both launch markets have two decimals. */
-export const roundPrice = (price: number) => Math.round(price * 100) / 100;
+export { roundPrice } from "./precision";
 
 /** Black or white, whichever is easier to read on this colour: for the price label on the axis. */
 export function readableTextOn(hex: string): "#0b1114" | "#ffffff" {
