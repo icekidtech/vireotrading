@@ -1,4 +1,4 @@
-import { TIMEFRAME_SECONDS, type Candle, type CandleQuery, type MarketDataProvider, type ProviderId } from '../../src/market-data/market-data.types.js';
+import { ProviderLimitError, TIMEFRAME_SECONDS, type Candle, type CandleQuery, type MarketDataProvider, type ProviderId } from '../../src/market-data/market-data.types.js';
 
 /** A provider that answers from memory and records how often it was asked, for tests. */
 export class FakeProvider implements MarketDataProvider {
@@ -9,14 +9,25 @@ export class FakeProvider implements MarketDataProvider {
   /** 1 = the newest candle is the previous period's: the new one has not been published yet. */
   lag = 0;
 
-  constructor(readonly id: ProviderId) {}
+  /** Which key slot each call used. */
+  slotsUsed: Array<number | undefined> = [];
+  /** Slots that answer "out of calls" (for the minute or for the day), as a provider does when a key is used up. */
+  outOfCalls = new Map<number, 'minute' | 'day'>();
+
+  constructor(
+    readonly id: ProviderId,
+    readonly keySlots?: readonly number[],
+  ) {}
 
   estimateCost() {
     return this.cost;
   }
 
-  async fetchCandles(query: CandleQuery): Promise<Candle[]> {
+  async fetchCandles(query: CandleQuery, slot?: number): Promise<Candle[]> {
     this.calls.push(query);
+    this.slotsUsed.push(slot);
+    const limit = slot === undefined ? undefined : this.outOfCalls.get(slot);
+    if (limit) throw new ProviderLimitError(this.id, `key ${slot} is out of calls`, limit);
     if (this.delayMs) await new Promise((resolve) => setTimeout(resolve, this.delayMs));
     if (this.failWith) throw this.failWith;
 

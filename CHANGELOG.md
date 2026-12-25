@@ -7,6 +7,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how entries and commit messages are w
 ## [Unreleased]
 
 ### Added
+- Up to three Twelve Data keys (`TWELVE_DATA_API_KEY`, `_2`, `_3`, one per free account). Each call goes to a key
+  with room left; a key that says it is out of calls (minute or day) is set aside until it resets and the next is
+  used. Limits add up (three keys: 24 calls a minute, 2,340 a day) and markets share the total fairly.
+- Startup check of the keys: a green line for each key set, a yellow one for each missing, and a red one if none is
+  set (then gold and the currency pairs are unavailable). The server starts in every case. Keys are never logged.
 - Market picker: one button showing the current market opens a searchable, scrollable list with Forex, Crypto
   and Metals tabs (arrow keys, Enter and Esc work; "eur/usd", "bitcoin" and "gold" all find their market).
 - 32 more crypto pairs (every USD pair Alpaca lists except stablecoins), each with its own price precision.

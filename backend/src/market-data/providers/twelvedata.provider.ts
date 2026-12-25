@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   ProviderError,
+  ProviderLimitError,
   ProviderUnavailableError,
   type Candle,
   type CandleQuery,
@@ -45,16 +46,30 @@ export function parseTwelveDataTime(text: string): number {
   return Math.floor(Date.parse(iso) / 1000);
 }
 
-/** Gold (and other metals and forex) candles from Twelve Data. */
+/** An API key and the slot (1, 2, 3) it was set in. The slot, never the key, is what counters and logs use. */
+export interface KeySlot {
+  slot: number;
+  key: string;
+}
+
+/** Gold (and other metals and forex) candles from Twelve Data, using whichever of its keys the caller picks. */
 export class TwelveDataProvider implements MarketDataProvider {
   readonly id = 'twelvedata' as const;
+  readonly keySlots: readonly number[];
+  private readonly keys: ReadonlyMap<number, string>;
 
   constructor(
-    private readonly apiKey: string,
+    keys: string | readonly KeySlot[],
     private readonly fetchImpl: typeof fetch = fetch,
-  ) {}
+  ) {
+    const list = typeof keys === 'string' ? [{ slot: 1, key: keys }] : keys;
+    this.keys = new Map(list.map((entry) => [entry.slot, entry.key]));
+    this.keySlots = list.map((entry) => entry.slot);
+  }
 
-  async fetchCandles(query: CandleQuery): Promise<Candle[]> {
+  async fetchCandles(query: CandleQuery, slot: number = this.keySlots[0]!): Promise<Candle[]> {
+    const apiKey = this.keys.get(slot);
+    if (apiKey === undefined) throw new ProviderError(this.id, `No Twelve Data key in slot ${slot}`);
     const params = new URLSearchParams({
       symbol: query.providerSymbol,
       interval: INTERVALS[query.timeframe],
@@ -70,7 +85,7 @@ export class TwelveDataProvider implements MarketDataProvider {
     let response: Response;
     try {
       response = await this.fetchImpl(`${BASE_URL}?${params}`, {
-        headers: { Authorization: `apikey ${this.apiKey}`, Accept: 'application/json' },
+        headers: { Authorization: `apikey ${apiKey}`, Accept: 'application/json' },
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
     } catch {
@@ -83,7 +98,11 @@ export class TwelveDataProvider implements MarketDataProvider {
 
     // Twelve Data reports problems in the body, often with a 200 status.
     if (parsed.data.status === 'error') {
-      if (parsed.data.code === 429) throw new ProviderUnavailableError(this.id, 'Twelve Data rate limit reached');
+      if (parsed.data.code === 429) {
+        // The message says which limit it was ("...for the day" or "...for the current minute").
+        const resets = /\bday\b|daily/i.test(parsed.data.message ?? '') ? 'day' : 'minute';
+        throw new ProviderLimitError(this.id, `Twelve Data rate limit reached (key slot ${slot}, ${resets})`, resets);
+      }
       if (parsed.data.code === 404 || /no data/i.test(parsed.data.message ?? '')) return []; // nothing before that time
       throw new ProviderError(this.id, `Twelve Data refused the request (code ${parsed.data.code ?? 'unknown'})`);
     }

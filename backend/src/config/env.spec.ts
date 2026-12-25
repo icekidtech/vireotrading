@@ -26,6 +26,13 @@ describe('envSchema', () => {
     expect(() => envSchema.parse(rest)).toThrow(new RegExp(key));
   });
 
+  it('takes up to three Twelve Data keys, which must differ', () => {
+    const env = envSchema.parse({ ...valid, TWELVE_DATA_API_KEY: 'a', TWELVE_DATA_API_KEY_2: '', TWELVE_DATA_API_KEY_3: 'c' });
+    expect(env.TWELVE_DATA_API_KEY_2).toBeUndefined();
+    expect(env.TWELVE_DATA_API_KEY_3).toBe('c');
+    expect(() => envSchema.parse({ ...valid, TWELVE_DATA_API_KEY: 'a', TWELVE_DATA_API_KEY_2: 'a' })).toThrow(/different accounts/);
+  });
+
   it('refuses a CORS origin that is not a URL', () => {
     expect(() => envSchema.parse({ ...valid, CORS_ORIGINS: '*' })).toThrow(/CORS_ORIGINS/);
   });

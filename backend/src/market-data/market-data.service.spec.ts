@@ -267,4 +267,52 @@ describe('normalise', () => {
     const c = (time: number) => ({ time, open: 1, high: 2, low: 0, close: 1 });
     expect(normalise([c(3), c(1), c(2), c(2)], 2).map((x) => x.time)).toEqual([2, 3]);
   });
+
+  describe('with several keys', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-12-23T12:00:00Z'));
+    });
+    afterEach(() => vi.useRealTimers());
+
+    const withKeys = (slots: number[]) => {
+      const cache = new InMemoryCacheStore();
+      const twelve = new FakeProvider('twelvedata', slots);
+      return { cache, twelve, service: new MarketDataService(cache, [twelve]) };
+    };
+
+    it('adds the keys\' calls together: three keys allow three times the calls in a minute', async () => {
+      const { service, twelve } = withKeys([1, 2, 3]);
+      for (let i = 0; i < 24; i++) await service.getCandles('XAUUSD', '1d', 10 + i);
+      expect(twelve.calls).toHaveLength(24);
+      await expect(service.getCandles('XAUUSD', '1d', 99)).rejects.toThrow(/not available/);
+      for (const slot of [1, 2, 3]) expect(twelve.slotsUsed.filter((used) => used === slot)).toHaveLength(8);
+    });
+
+    it('moves to the next key when one says it is out of calls, and the person never notices', async () => {
+      const { service, twelve } = withKeys([1, 2]);
+      twelve.outOfCalls.set(1, 'day');
+      const result = await service.getCandles('XAUUSD', '1d', 10);
+      expect(result.candles).toHaveLength(10);
+      // Key 1 may have been tried once; after it said so it is not tried again today.
+      for (let i = 0; i < 4; i++) await service.getCandles('XAUUSD', '1d', 20 + i);
+      expect(twelve.slotsUsed.filter((slot) => slot === 1).length).toBeLessThanOrEqual(1);
+      expect(twelve.slotsUsed.filter((slot) => slot === 2).length).toBeGreaterThanOrEqual(5);
+    });
+
+    it('serves what it has when every key is out of calls, and tries again when they reset', async () => {
+      const { service, twelve } = withKeys([1, 2]);
+      await service.getCandles('XAUUSD', '1d', 10);
+      twelve.outOfCalls.set(1, 'minute');
+      twelve.outOfCalls.set(2, 'minute');
+      vi.advanceTimersByTime(25 * 60 * 60_000); // the saved copy is old now
+      await expect(service.getCandles('XAUUSD', '1d', 11)).rejects.toThrow(/not available|rate limit/);
+      const before = twelve.calls.length;
+      await expect(service.getCandles('XAUUSD', '1d', 11)).rejects.toThrow();
+      expect(twelve.calls.length).toBe(before); // both keys set aside: no more calls this minute
+      twelve.outOfCalls.clear();
+      vi.advanceTimersByTime(61_000);
+      await expect(service.getCandles('XAUUSD', '1d', 11)).resolves.toBeDefined();
+    });
+  });
 });

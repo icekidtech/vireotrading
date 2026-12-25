@@ -46,6 +46,9 @@ export const envSchema = z
 
     /** Market data providers. A provider without its key is skipped, and its symbols answer "not available". */
     TWELVE_DATA_API_KEY: optional(z.string().min(1)),
+    /** More Twelve Data keys (one per free account) to share the load: when one is used up the next is used. */
+    TWELVE_DATA_API_KEY_2: optional(z.string().min(1)),
+    TWELVE_DATA_API_KEY_3: optional(z.string().min(1)),
     ALPACA_API_KEY_ID: optional(z.string().min(1)),
     ALPACA_API_SECRET_KEY: optional(z.string().min(1)),
 
@@ -65,6 +68,13 @@ export const envSchema = z
     path: ['ALPACA_API_SECRET_KEY'],
     message: 'Set both ALPACA_API_KEY_ID and ALPACA_API_SECRET_KEY, or neither',
   })
+  .refine(
+    (env) => {
+      const keys = [env.TWELVE_DATA_API_KEY, env.TWELVE_DATA_API_KEY_2, env.TWELVE_DATA_API_KEY_3].filter(Boolean);
+      return new Set(keys).size === keys.length;
+    },
+    { path: ['TWELVE_DATA_API_KEY_2'], message: 'The Twelve Data keys must be different accounts: the same key twice only counts its calls twice' },
+  )
   .refine((env) => Boolean(env.RESEND_API_KEY) === Boolean(env.EMAIL_FROM), {
     path: ['EMAIL_FROM'],
     message: 'Set both RESEND_API_KEY and EMAIL_FROM, or neither',

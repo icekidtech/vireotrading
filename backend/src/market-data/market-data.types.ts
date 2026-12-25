@@ -37,8 +37,10 @@ export interface CandleQuery {
 /** A source of candles. Each provider turns the same question into its own API call and back. */
 export interface MarketDataProvider {
   readonly id: ProviderId;
-  /** Candles in ascending time order, as the provider reports them. */
-  fetchCandles(query: CandleQuery): Promise<Candle[]>;
+  /** The numbers of the API keys this provider holds (1, 2, 3), when it has more than one to share the load. Default: one. */
+  readonly keySlots?: readonly number[];
+  /** Candles in ascending time order, as the provider reports them. `slot` says which of its keys to use. */
+  fetchCandles(query: CandleQuery, slot?: number): Promise<Candle[]>;
   /** How many of the provider's requests (against its rate limit) this query is expected to use. Default 1. */
   estimateCost?(query: CandleQuery): number;
 }
@@ -57,3 +59,14 @@ export class ProviderError extends Error {
 
 /** The provider is asking us to slow down, or is not reachable right now. Worth retrying later. */
 export class ProviderUnavailableError extends ProviderError {}
+
+/** One API key has used up its calls, for the minute or for the day. Another key may still have some. */
+export class ProviderLimitError extends ProviderUnavailableError {
+  constructor(
+    provider: ProviderId,
+    message: string,
+    readonly resets: 'minute' | 'day',
+  ) {
+    super(provider, message);
+  }
+}

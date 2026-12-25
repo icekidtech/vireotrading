@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ProviderError, ProviderUnavailableError } from '../market-data.types.js';
+import { ProviderError, ProviderLimitError, ProviderUnavailableError } from '../market-data.types.js';
 import { AlpacaProvider } from './alpaca.provider.js';
 import { parseTwelveDataTime, TwelveDataProvider } from './twelvedata.provider.js';
 
@@ -146,5 +146,31 @@ describe('TwelveDataProvider', () => {
     const odd = { status: 'ok', values: [{ datetime: '2026-12-23 14:00:00', open: 'x', high: '1', low: '1', close: '1' }, values.values[1]] };
     const candles = await new TwelveDataProvider('K', vi.fn().mockResolvedValue(json(odd))).fetchCandles({ providerSymbol: 'XAU/USD', timeframe: '15m', limit: 2 });
     expect(candles).toHaveLength(1);
+  });
+});
+
+describe('TwelveDataProvider with several keys', () => {
+  const query = { providerSymbol: 'XAU/USD', timeframe: '1d' as const, limit: 2 };
+  const empty = { status: 'ok', values: [] };
+
+  it('sends the key of the slot it is told to use, and the first when not told', async () => {
+    const fetchImpl = vi.fn().mockImplementation(async () => json(empty));
+    const provider = new TwelveDataProvider([{ slot: 1, key: 'KEY-A' }, { slot: 3, key: 'KEY-C' }], fetchImpl);
+    expect(provider.keySlots).toEqual([1, 3]);
+    await provider.fetchCandles(query, 3);
+    await provider.fetchCandles(query);
+    const auth = fetchImpl.mock.calls.map((call) => (call[1] as RequestInit).headers as Record<string, string>).map((h) => h.Authorization);
+    expect(auth).toEqual(['apikey KEY-C', 'apikey KEY-A']);
+    await expect(provider.fetchCandles(query, 2)).rejects.toBeInstanceOf(ProviderError);
+  });
+
+  it('says which limit a key hit, for the minute or the day, without printing the key', async () => {
+    const out = (message: string) => new TwelveDataProvider([{ slot: 2, key: 'SECRETKEY' }], vi.fn().mockResolvedValue(json({ status: 'error', code: 429, message })));
+    const day = await out('You have run out of API credits for the day. 801 API credits were used, with the current limit being 800.').fetchCandles(query, 2).catch((e) => e);
+    expect(day).toBeInstanceOf(ProviderLimitError);
+    expect(day.resets).toBe('day');
+    const minute = await out('You have run out of API credits for the current minute. 9 API credits were used, with the limit being 8.').fetchCandles(query, 2).catch((e) => e);
+    expect(minute.resets).toBe('minute');
+    expect(minute.message).not.toContain('SECRETKEY');
   });
 });

@@ -114,4 +114,43 @@ describe('ProviderBudget', () => {
     // A provider with no daily cap is not held to one.
     for (let i = 0; i < 100; i++) expect(await budget.take('alpaca', 'BTCUSD', 1)).toBe(true);
   });
+
+  it('spreads calls over the keys, each with its own minute and day limits', async () => {
+    const cache = new InMemoryCacheStore();
+    const budget = new ProviderBudget(cache, { twelvedata: 2, alpaca: 150 }, () => ['EURUSD'], { twelvedata: 3 }, (p) => (p === 'twelvedata' ? [1, 3] : [1]));
+    const used: Array<number | null> = [];
+    for (let i = 0; i < 5; i++) used.push(await budget.takeSlot('twelvedata', 'EURUSD', 1));
+    // Two keys, two calls a minute each: four calls, then nothing until the minute turns.
+    expect(used.slice(0, 4).sort((a, b) => a! - b!)).toEqual([1, 1, 3, 3]);
+    expect(used[4]).toBeNull();
+    // Next minute: each key has one call left for the day (3 a day), then both are done for the day.
+    vi.setSystemTime(new Date('2026-12-25T12:01:30Z'));
+    expect([await budget.takeSlot('twelvedata', 'EURUSD', 1), await budget.takeSlot('twelvedata', 'EURUSD', 1)].sort((a, b) => a! - b!)).toEqual([1, 3]);
+    expect(await budget.takeSlot('twelvedata', 'EURUSD', 1)).toBeNull();
+    vi.setSystemTime(new Date('2026-12-26T00:00:30Z'));
+    expect(await budget.takeSlot('twelvedata', 'EURUSD', 1)).not.toBeNull();
+  });
+
+  it('sets a key aside when told it is out of calls, until its limit resets', async () => {
+    const cache = new InMemoryCacheStore();
+    const budget = new ProviderBudget(cache, { twelvedata: 8, alpaca: 150 }, () => ['EURUSD'], {}, () => [1, 2]);
+    await budget.markSlotOff('twelvedata', 1, 'minute');
+    for (let i = 0; i < 4; i++) expect(await budget.takeSlot('twelvedata', 'EURUSD', 1)).toBe(2);
+    vi.setSystemTime(new Date('2026-12-25T12:02:05Z'));
+    const slots = new Set<number | null>();
+    for (let i = 0; i < 4; i++) slots.add(await budget.takeSlot('twelvedata', 'EURUSD', 1));
+    expect(slots.has(1)).toBe(true);
+    await budget.markSlotOff('twelvedata', 1, 'day');
+    await budget.markSlotOff('twelvedata', 2, 'day');
+    expect(await budget.takeSlot('twelvedata', 'EURUSD', 1)).toBeNull();
+  });
+
+  it('shares each market\'s calls over all the keys: more keys, bigger shares', async () => {
+    const cache = new InMemoryCacheStore();
+    const budget = new ProviderBudget(cache, { twelvedata: 8, alpaca: 150 }, () => SEVEN, {}, () => [1, 2, 3]);
+    await useAll(budget, SEVEN);
+    let taken = 0;
+    for (let i = 0; i < 10; i++) if (await budget.take('twelvedata', 'EURUSD', 1)) taken++;
+    expect(taken).toBe(3 + 3); // its share (24 / 7 = 3) and what the others' shares leave over (24 - 21 = 3)
+  });
 });

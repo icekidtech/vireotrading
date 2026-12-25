@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { CACHE_STORE, type CacheStore } from '../cache/cache.store.js';
 import {
+  ProviderLimitError,
   ProviderUnavailableError,
   TIMEFRAME_SECONDS,
   type Candle,
@@ -14,9 +15,9 @@ import { findSymbol, SYMBOLS } from './symbols.js';
 
 export const MARKET_PROVIDERS = Symbol('MARKET_PROVIDERS');
 
-/** The most calls we make to each provider per minute, kept under their plans' limits. Raise when the plan is upgraded. Providers count each request they receive, so a load that needs several pages costs several. */
+/** The most calls we make to each provider per minute with ONE key, kept under their plans' limits. Raise when the plan is upgraded. Providers count each request they receive, so a load that needs several pages costs several. */
 export const PROVIDER_CALLS_PER_MINUTE: Record<ProviderId, number> = { twelvedata: 8, alpaca: 150 };
-/** Twelve Data's free plan allows 800 calls a day; a few are kept back for safety. Alpaca has no daily cap. */
+/** Twelve Data's free plan allows 800 calls a day per key; a few are kept back for safety. Alpaca has no daily cap. */
 export const PROVIDER_CALLS_PER_DAY: Partial<Record<ProviderId, number>> = { twelvedata: 780 };
 
 export const MAX_CANDLES = 1000;
@@ -61,7 +62,7 @@ export class MarketDataService {
     @Inject(CACHE_STORE) private readonly cache: CacheStore,
     @Inject(MARKET_PROVIDERS) private readonly providers: MarketDataProvider[],
   ) {
-    this.budget = new ProviderBudget(cache, PROVIDER_CALLS_PER_MINUTE, (provider) => SYMBOLS.filter((symbol) => symbol.provider === provider).map((symbol) => symbol.id), PROVIDER_CALLS_PER_DAY);
+    this.budget = new ProviderBudget(cache, PROVIDER_CALLS_PER_MINUTE, (provider) => SYMBOLS.filter((symbol) => symbol.provider === provider).map((symbol) => symbol.id), PROVIDER_CALLS_PER_DAY, (provider) => this.providers.find((candidate) => candidate.id === provider)?.keySlots ?? [1]);
   }
 
   async getCandles(symbolId: string, timeframe: Timeframe, limit: number, before?: number): Promise<CandleResult> {
@@ -145,10 +146,20 @@ export class MarketDataService {
     // Stay inside the provider's plan, and leave each market its fair share: past that, do not call at all.
     const query = { providerSymbol, timeframe, limit, before };
     const cost = Math.min(provider.estimateCost?.(query) ?? 1, PROVIDER_CALLS_PER_MINUTE[providerId]);
-    if (!(await this.budget.take(providerId, market, cost))) throw new ProviderUnavailableError(providerId, `${providerId} call budget for this minute is used (${market} has had its share)`);
-
-    const candles = await provider.fetchCandles(query);
-    return normalise(candles, limit);
+    // With several keys, a key that says it is out of calls is set aside and the next one is tried.
+    const keys = provider.keySlots?.length ?? 1;
+    for (let attempt = 1; ; attempt++) {
+      const slot = await this.budget.takeSlot(providerId, market, cost);
+      if (slot === null) throw new ProviderUnavailableError(providerId, `${providerId} call budget is used (${market} has had its share)`);
+      try {
+        return normalise(await provider.fetchCandles(query, slot), limit);
+      } catch (error) {
+        if (!(error instanceof ProviderLimitError)) throw error;
+        await this.budget.markSlotOff(providerId, slot, error.resets);
+        this.logger.warn(`${providerId} key ${slot} has reached its limit for the ${error.resets}${attempt < keys ? '; trying another key' : ''}`);
+        if (attempt >= keys) throw error;
+      }
+    }
   }
 
   private async read(key: string): Promise<Stored | null> {
