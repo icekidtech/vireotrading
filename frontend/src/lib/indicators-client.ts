@@ -1,4 +1,4 @@
-import { indicatorListSchema, indicatorSchema, type Indicator, type IndicatorStyle, type MaParams } from "./indicators";
+import { indicatorListSchema, indicatorSchema, type Indicator, type IndicatorStyle } from "./indicators";
 
 /** Talking to the app's own indicator routes from the chart page. */
 export class IndicatorsError extends Error {
@@ -38,7 +38,7 @@ export async function createIndicator(indicator: Indicator): Promise<Indicator> 
   return indicatorSchema.parse(await response.json());
 }
 
-export async function updateIndicator(id: string, changes: { params?: MaParams; style?: Partial<IndicatorStyle>; visible?: boolean }): Promise<Indicator> {
+export async function updateIndicator(id: string, changes: { params?: Indicator["params"]; style?: Partial<IndicatorStyle>; visible?: boolean }): Promise<Indicator> {
   const response = await call(`/api/indicators/${id}`, { method: "PATCH", body: JSON.stringify(changes) });
   return indicatorSchema.parse(await response.json());
 }

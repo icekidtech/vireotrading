@@ -101,7 +101,7 @@ describe('indicators (e2e)', () => {
     const send = (body: object) => as(alice).post('/indicators', body);
 
     it('unknown kinds and settings that make no sense', async () => {
-      await send({ ...ma(), kind: 'rsi' }).expect(400);
+      await send({ ...ma(), kind: 'stochastic' }).expect(400);
       for (const bad of [
         { type: 'sma', period: 0, source: 'close' },
         { type: 'sma', period: 501, source: 'close' },
@@ -145,4 +145,47 @@ describe('indicators (e2e)', () => {
     for (let i = 1; i < MAX_INDICATOR_WRITES_PER_MINUTE; i++) await service.update(eve.user.id, made.id, { visible: i % 2 === 0 });
     await expect(service.update(eve.user.id, made.id, { visible: true })).rejects.toMatchObject({ status: 429 });
   }, 60_000);
+
+  describe('the other indicators', () => {
+    const settings: [string, object][] = [
+      ['rsi', { period: 14, source: 'close' }],
+      ['macd', { fast: 12, slow: 26, signal: 9, source: 'close' }],
+      ['bollinger', { period: 20, multiplier: 2, source: 'close' }],
+      ['volume', {}],
+      ['vwap', { anchor: 'day' }],
+    ];
+
+    it('saves each kind with its own settings, and a second colour where there are two lines', async () => {
+      const fay = await app.get(AuthService).register('fay-ind@example.com', PASSWORD);
+      const token = { token: fay.accessToken };
+      for (const [kind, kindParams] of settings) {
+        const made = await as(token).post('/indicators', { kind, params: kindParams, style: { ...style, color2: '#ff9f43' } }).expect(201);
+        expect(made.body).toMatchObject({ kind, params: kindParams, style: { color2: '#ff9f43' }, visible: true });
+      }
+      const list = (await as(token).get('/indicators').expect(200)).body.indicators;
+      expect(list.map((i: { kind: string }) => i.kind)).toEqual(settings.map(([kind]) => kind));
+      const macd = list.find((i: { kind: string }) => i.kind === 'macd');
+      const edited = await as(token).patch(`/indicators/${macd.id}`, { params: { fast: 5, slow: 35, signal: 5, source: 'hl2' }, style: { color2: '#a56bff' } }).expect(200);
+      expect(edited.body.params).toEqual({ fast: 5, slow: 35, signal: 5, source: 'hl2' });
+      expect(edited.body.style.color2).toBe('#a56bff');
+    });
+
+    it('refuses settings that make no sense for the kind, also when changed', async () => {
+      const gus = await app.get(AuthService).register('gus-ind@example.com', PASSWORD);
+      const token = { token: gus.accessToken };
+      const send = (kind: string, bad: object) => as(token).post('/indicators', { kind, params: bad, style });
+      await send('rsi', { period: 1, source: 'close' }).expect(400);
+      await send('rsi', { period: 14 }).expect(400);
+      await send('macd', { fast: 26, slow: 12, signal: 9, source: 'close' }).expect(400); // fast must be shorter than slow
+      await send('macd', { fast: 12, slow: 26, signal: 0, source: 'close' }).expect(400);
+      await send('bollinger', { period: 20, multiplier: 0, source: 'close' }).expect(400);
+      await send('bollinger', { period: 20, multiplier: 11, source: 'close' }).expect(400);
+      await send('vwap', { anchor: 'hour' }).expect(400);
+      await send('vwap', {}).expect(400);
+      await as(token).post('/indicators', { kind: 'rsi', params: { period: 14, source: 'close' }, style: { ...style, color2: 'orange' } }).expect(400);
+      const made = (await as(token).post('/indicators', { kind: 'macd', params: { fast: 12, slow: 26, signal: 9, source: 'close' }, style }).expect(201)).body;
+      await as(token).patch(`/indicators/${made.id}`, { params: { fast: 30, slow: 20, signal: 9, source: 'close' } }).expect(400);
+      await as(token).patch(`/indicators/${made.id}`, { params: { period: 14, source: 'close' } }).expect(400); // another kind's settings
+    });
+  });
 });

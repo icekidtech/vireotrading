@@ -142,12 +142,13 @@ export function PriceChart({ symbols, defaultStyle, savedColors, toolPrefs }: { 
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const candlesRef = useRef<Candle[]>([]);
-  // Moving averages and the like, worked out from the candles above: told whenever those change.
-  const indicators = useIndicators({ chartRef, candlesRef });
-  const { refresh: refreshIndicators } = indicators;
   const olderRef = useRef({ loading: false, exhausted: false });
   /** Which symbol and timeframe are shown now, so a slow answer for an earlier choice is ignored. */
   const currentRef = useRef({ symbol, timeframe, epoch: 0 });
+  // Moving averages, RSI and the rest, worked out from the candles above: told whenever those change.
+  const barSeconds = useCallback(() => PERIOD_SECONDS[currentRef.current.timeframe], []);
+  const indicators = useIndicators({ chartRef, candlesRef, barSeconds });
+  const { refresh: refreshIndicators } = indicators;
   /** When the last live price arrived. */
   const lastTickAtRef = useRef(0);
 

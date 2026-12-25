@@ -5,7 +5,7 @@ import { memo, useEffect, useRef, useState } from "react";
 import { FIB_COLORS } from "./fib";
 import type { IndicatorsApi } from "./useIndicators";
 import { groupOf, MAX_PINNED, shownTool, TOOL_GROUPS, togglePinned, type ToolId, type ToolPrefs } from "@/lib/tool-groups";
-import { MA_SOURCES, MA_SOURCE_NAMES, MA_TYPES, MA_TYPE_NAMES, MAX_INDICATORS, MAX_MA_PERIOD, maLabel, type Indicator } from "@/lib/indicators";
+import { DEFAULT_COLOR2, indicatorLabel, INDICATOR_NAMES, MA_SOURCES, MA_SOURCE_NAMES, MA_TYPES, MA_TYPE_NAMES, MAX_INDICATORS, MAX_MA_PERIOD, VWAP_ANCHORS, type Indicator, type IndicatorKind } from "@/lib/indicators";
 import { isPositionDrawing, positionStats, type PositionData } from "@/lib/position";
 import { formatMoment } from "./trend-line";
 import type { Tool } from "./useDrawings";
@@ -470,12 +470,13 @@ const summary = (drawing: Drawing) =>
 /** The indicators on the charts: switch each on or off, change its settings and look, add another, or remove it. */
 function IndicatorsSection({ indicators, palette }: { indicators: IndicatorsApi; palette: Palette }) {
   const [open, setOpen] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   return (
     <details className={styles.indicators} open>
       <summary className={styles.indicatorsHead}>
         <span className={styles.title}>Indicators ({indicators.items.length})</span>
       </summary>
-      {indicators.items.length === 0 ? <p className={styles.note}>None yet. A moving average smooths the price so the trend is easier to see.</p> : null}
+      {indicators.items.length === 0 ? <p className={styles.note}>None yet. Indicators work out lines from the candles to help read the trend, the momentum and the volume.</p> : null}
       <ul className={styles.list}>
         {indicators.items.map((indicator) => (
           <li key={indicator.id} className={styles.indicatorItem}>
@@ -484,7 +485,7 @@ function IndicatorsSection({ indicators, palette }: { indicators: IndicatorsApi;
                 type="button"
                 className={styles.eye}
                 aria-pressed={indicator.visible}
-                aria-label={`${indicator.visible ? "Hide" : "Show"} ${maLabel(indicator.params)}`}
+                aria-label={`${indicator.visible ? "Hide" : "Show"} ${indicatorLabel(indicator)}`}
                 title={indicator.visible ? "Hide on the chart" : "Show on the chart"}
                 onClick={() => indicators.change(indicator.id, { visible: !indicator.visible })}
               >
@@ -493,71 +494,177 @@ function IndicatorsSection({ indicators, palette }: { indicators: IndicatorsApi;
                 </svg>
               </button>
               <button type="button" className={styles.indicatorName} aria-expanded={open === indicator.id} onClick={() => setOpen(open === indicator.id ? null : indicator.id)}>
-                {maLabel(indicator.params)}
+                {indicatorLabel(indicator)}
               </button>
-              <button type="button" className={styles.delete} aria-label={`Remove ${maLabel(indicator.params)}`} title="Remove" onClick={() => indicators.remove(indicator.id)}>
+              <button type="button" className={styles.delete} aria-label={`Remove ${indicatorLabel(indicator)}`} title="Remove" onClick={() => indicators.remove(indicator.id)}>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12h10l1-12M9 7V4h6v3" />
                 </svg>
               </button>
             </div>
+            {indicators.notices[indicator.id] ? <p className={styles.indicatorNotice}>{indicators.notices[indicator.id]}</p> : null}
             {open === indicator.id ? <IndicatorSettings indicator={indicator} palette={palette} onChange={(changes) => indicators.change(indicator.id, changes)} /> : null}
           </li>
         ))}
       </ul>
-      <button type="button" className={styles.textButton} disabled={indicators.items.length >= MAX_INDICATORS} onClick={indicators.add}>
-        Add moving average
+      {adding ? (
+        <div className={styles.addList} role="menu" aria-label="Add an indicator">
+          {(Object.keys(INDICATOR_NAMES) as IndicatorKind[]).map((kind) => (
+            <button
+              key={kind}
+              type="button"
+              role="menuitem"
+              className={styles.addItem}
+              aria-label={`Add ${INDICATOR_NAMES[kind].name}`}
+              onClick={() => {
+                indicators.add(kind);
+                setAdding(false);
+              }}
+            >
+              <span>{INDICATOR_NAMES[kind].name}</span>
+              <span className={styles.note}>{INDICATOR_NAMES[kind].about}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <button type="button" className={styles.textButton} disabled={indicators.items.length >= MAX_INDICATORS} aria-expanded={adding} onClick={() => setAdding((on) => !on)}>
+        {adding ? "Cancel" : "Add indicator"}
       </button>
     </details>
   );
 }
 
-/** One moving average's settings: which kind, how many candles, what price it follows, and its look. */
-function IndicatorSettings({ indicator, palette, onChange }: { indicator: Indicator; palette: Palette; onChange: (changes: Parameters<IndicatorsApi["change"]>[1]) => void }) {
-  const [period, setPeriod] = useState<string | null>(null);
-  const { params } = indicator;
-  const commitPeriod = () => {
-    const typed = Number(period);
-    if (period !== null && Number.isInteger(typed) && typed >= 1 && typed <= MAX_MA_PERIOD && typed !== params.period) onChange({ params: { ...params, period: typed } });
-    setPeriod(null);
+/** A whole number or a decimal in a box: applied when you press Enter or leave it; a number that can't be used is put back. */
+function NumberField({ label, value, min, max, whole = true, onCommit }: { label: string; value: number; min: number; max: number; whole?: boolean; onCommit: (value: number) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    const typed = Number((draft ?? "").replace(",", "."));
+    if (draft !== null && Number.isFinite(typed) && typed >= min && typed <= max && (!whole || Number.isInteger(typed)) && typed !== value) onCommit(typed);
+    setDraft(null);
   };
   return (
-    <div className={styles.fillBox}>
-      <div className={styles.group} role="radiogroup" aria-label="Kind of average">
-        {MA_TYPES.map((type) => (
-          <button key={type} type="button" role="radio" aria-checked={params.type === type} className={styles.biasChoice} title={`${MA_TYPE_NAMES[type]} moving average`} onClick={() => onChange({ params: { ...params, type } })}>
-            {type.toUpperCase()}
-          </button>
-        ))}
-      </div>
-      <label className={styles.priceRow}>
-        <span>Period</span>
-        <input
-          className={styles.hex}
-          type="text"
-          inputMode="numeric"
-          value={period ?? String(params.period)}
-          aria-label="Period"
-          title={`How many candles, 1 to ${MAX_MA_PERIOD}`}
-          onChange={(event) => setPeriod(event.target.value)}
-          onFocus={(event) => event.target.select()}
-          onBlur={commitPeriod}
-          onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
-        />
-      </label>
-      <label className={styles.priceRow}>
-        <span>Price</span>
-        <select className={styles.select} value={params.source} aria-label="Price used" onChange={(event) => onChange({ params: { ...params, source: event.target.value as Indicator["params"]["source"] } })}>
-          {MA_SOURCES.map((source) => (
-            <option key={source} value={source}>
-              {MA_SOURCE_NAMES[source]}
-            </option>
-          ))}
-        </select>
-      </label>
-      <StyleControls style={indicator.style} onChange={(changes) => onChange({ style: changes })} palette={palette} />
-    </div>
+    <label className={styles.priceRow}>
+      <span>{label}</span>
+      <input
+        className={styles.hex}
+        type="text"
+        inputMode={whole ? "numeric" : "decimal"}
+        value={draft ?? String(value)}
+        aria-label={label}
+        title={`${min} to ${max}`}
+        onChange={(event) => setDraft(event.target.value)}
+        onFocus={(event) => event.target.select()}
+        onBlur={commit}
+        onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
+      />
+    </label>
   );
+}
+
+/** Which price an indicator follows: the close, open, high, low, or the middle of high and low. */
+function SourceSelect({ value, onChange }: { value: Indicator["params"] extends infer P ? (P extends { source: infer S } ? S : never) : never; onChange: (source: typeof value) => void }) {
+  return (
+    <label className={styles.priceRow}>
+      <span>Price</span>
+      <select className={styles.select} value={value} aria-label="Price used" onChange={(event) => onChange(event.target.value as typeof value)}>
+        {MA_SOURCES.map((source) => (
+          <option key={source} value={source}>
+            {MA_SOURCE_NAMES[source]}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** One indicator's settings: what it is worked out from and how many candles, and its look. */
+function IndicatorSettings({ indicator, palette, onChange }: { indicator: Indicator; palette: Palette; onChange: (changes: Parameters<IndicatorsApi["change"]>[1]) => void }) {
+  const look = <StyleControls style={indicator.style} onChange={(changes) => onChange({ style: changes })} palette={palette} />;
+  const second = (label: string) => (
+    <ColorField color={indicator.style.color2 ?? DEFAULT_COLOR2} onChange={(next) => onChange({ style: { color2: next } })} palette={palette} label={label} />
+  );
+
+  switch (indicator.kind) {
+    case "moving-average": {
+      const { params } = indicator;
+      return (
+        <div className={styles.fillBox}>
+          <div className={styles.group} role="radiogroup" aria-label="Kind of average">
+            {MA_TYPES.map((type) => (
+              <button key={type} type="button" role="radio" aria-checked={params.type === type} className={styles.biasChoice} title={`${MA_TYPE_NAMES[type]} moving average`} onClick={() => onChange({ params: { ...params, type } })}>
+                {type.toUpperCase()}
+              </button>
+            ))}
+          </div>
+          <NumberField label="Period" value={params.period} min={1} max={MAX_MA_PERIOD} onCommit={(period) => onChange({ params: { ...params, period } })} />
+          <SourceSelect value={params.source} onChange={(source) => onChange({ params: { ...params, source } })} />
+          {look}
+        </div>
+      );
+    }
+    case "rsi": {
+      const { params } = indicator;
+      return (
+        <div className={styles.fillBox}>
+          <NumberField label="Period" value={params.period} min={2} max={200} onCommit={(period) => onChange({ params: { ...params, period } })} />
+          <SourceSelect value={params.source} onChange={(source) => onChange({ params: { ...params, source } })} />
+          <p className={styles.note}>Above 70 is often read as overbought, below 30 as oversold.</p>
+          {look}
+        </div>
+      );
+    }
+    case "macd": {
+      const { params } = indicator;
+      return (
+        <div className={styles.fillBox}>
+          <NumberField label="Fast period" value={params.fast} min={2} max={Math.min(200, params.slow - 1)} onCommit={(fast) => onChange({ params: { ...params, fast } })} />
+          <NumberField label="Slow period" value={params.slow} min={params.fast + 1} max={400} onCommit={(slow) => onChange({ params: { ...params, slow } })} />
+          <NumberField label="Signal period" value={params.signal} min={1} max={200} onCommit={(signal) => onChange({ params: { ...params, signal } })} />
+          <SourceSelect value={params.source} onChange={(source) => onChange({ params: { ...params, source } })} />
+          <span className={styles.title}>MACD line</span>
+          {look}
+          <span className={styles.title}>Signal line</span>
+          {second("Signal colour")}
+        </div>
+      );
+    }
+    case "bollinger": {
+      const { params } = indicator;
+      return (
+        <div className={styles.fillBox}>
+          <NumberField label="Period" value={params.period} min={2} max={500} onCommit={(period) => onChange({ params: { ...params, period } })} />
+          <NumberField label="Width (std. devs)" value={params.multiplier} min={0.1} max={10} whole={false} onCommit={(multiplier) => onChange({ params: { ...params, multiplier } })} />
+          <SourceSelect value={params.source} onChange={(source) => onChange({ params: { ...params, source } })} />
+          <span className={styles.title}>Bands</span>
+          {look}
+          <span className={styles.title}>Middle line</span>
+          {second("Middle colour")}
+        </div>
+      );
+    }
+    case "volume":
+      return (
+        <div className={styles.fillBox}>
+          <p className={styles.note}>Each column is the volume of one candle: green when it closed higher than it opened, red when lower.</p>
+        </div>
+      );
+    case "vwap": {
+      const { params } = indicator;
+      return (
+        <div className={styles.fillBox}>
+          <div className={styles.group} role="radiogroup" aria-label="Starts again">
+            {VWAP_ANCHORS.map((anchor) => (
+              <button key={anchor} type="button" role="radio" aria-checked={params.anchor === anchor} className={styles.biasChoice} onClick={() => onChange({ params: { anchor } })}>
+                {anchor === "day" ? "Day" : anchor === "week" ? "Week" : "Month"}
+              </button>
+            ))}
+          </div>
+          <p className={styles.note}>The line starts again at the beginning of each {params.anchor} (UTC).</p>
+          {look}
+        </div>
+      );
+    }
+  }
 }
 
 /** One price in a box: typed, and applied when you press Enter or leave the box. A price that can't be used is put back. */

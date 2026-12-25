@@ -1,22 +1,26 @@
 "use client";
 
-import { LineSeries, type IChartApi, type ISeriesApi, type LineStyle, type UTCTimestamp } from "lightweight-charts";
+import type { IChartApi } from "lightweight-charts";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { LINE_STYLE_CODE } from "@/lib/drawings";
 import { createIndicator, deleteIndicator, IndicatorsError, listIndicators, updateIndicator } from "@/lib/indicators-client";
-import { INDICATOR_COLORS, MAX_INDICATORS, movingAverage, type Indicator, type IndicatorStyle, type MaParams, type PricePoint } from "@/lib/indicators";
+import { defaultIndicator, hasVolume, MAX_INDICATORS, OWN_PANE, type Indicator, type IndicatorKind, type IndicatorStyle, type PricePoint } from "@/lib/indicators";
+import { createHandle, type Handle } from "./indicator-lines";
 
 /** Style changes are sent once the person pauses, so dragging through colours is one save, not hundreds. */
 const SAVE_AFTER_MS = 350;
+/** How tall the price chart is next to each pane below it (the price chart is this many times as tall). The person can drag the dividers. */
+const MAIN_PANE_SHARE = 4;
 
 interface Options {
   chartRef: RefObject<IChartApi | null>;
   /** The candles on the chart, oldest first. The lines are worked out from these. */
   candlesRef: RefObject<PricePoint[]>;
+  /** How long one candle lasts on the timeframe shown. */
+  barSeconds: () => number;
 }
 
 export interface Changes {
-  params?: MaParams;
+  params?: Indicator["params"];
   style?: Partial<IndicatorStyle>;
   visible?: boolean;
 }
@@ -24,25 +28,41 @@ export interface Changes {
 /** What the side panel needs to show and change the indicators. */
 export interface IndicatorsApi {
   items: Indicator[];
-  add: () => void;
+  /** Words for an indicator that cannot show anything right now (no volume on this market), by id. */
+  notices: Record<string, string>;
+  add: (kind: IndicatorKind) => void;
   change: (id: string, changes: Changes) => void;
   remove: (id: string) => void;
+}
+
+/** Why an indicator shows nothing, if it can't: the market reports no volume, or the period is shorter than a candle. */
+function noticeFor(indicator: Indicator, candles: readonly PricePoint[], barSeconds: number): string | undefined {
+  if ((indicator.kind === "volume" || indicator.kind === "vwap") && candles.length > 0 && !hasVolume(candles)) return "This market doesn't report volume, so there is nothing to show.";
+  if (indicator.kind === "vwap") {
+    const span = { day: 86_400, week: 604_800, month: 2_592_000 }[indicator.params.anchor];
+    if (barSeconds >= span) return "Candles on this timeframe are as long as that period, so VWAP restarts every candle. Pick a longer period or a shorter timeframe.";
+  }
+  return undefined;
 }
 
 /**
  * The indicators on the chart. Their settings are loaded from the account and saved back as they change (shown at
  * once, saved after a short pause, put back with a message if saving fails); the lines are worked out from the candles
- * in the browser and drawn as line series on the chart. `refresh` is called whenever the candles change.
+ * in the browser and drawn on the chart: on the price chart, or in panes of their own below it. `refresh` is called
+ * whenever the candles change.
  */
-export function useIndicators({ chartRef, candlesRef }: Options) {
+export function useIndicators({ chartRef, candlesRef, barSeconds }: Options) {
   const [items, setItems] = useState<Indicator[]>([]);
+  const [notices, setNotices] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const itemsRef = useRef<Indicator[]>([]);
   /** What the server has for each, to go back to if saving a change fails. */
   const saved = useRef(new Map<string, Indicator>());
   const pending = useRef(new Map<string, { changes: Changes; timer: ReturnType<typeof setTimeout> }>());
-  const lines = useRef(new Map<string, ISeriesApi<"Line">>());
+  const handles = useRef(new Map<string, Handle>());
   const lastChart = useRef<IChartApi | null>(null);
+  const layoutKey = useRef("");
+  const noticeKey = useRef("{}");
   const frame = useRef<number | undefined>(undefined);
 
   /** Brings the lines on the chart in step with the settings and the candles. */
@@ -50,26 +70,58 @@ export function useIndicators({ chartRef, candlesRef }: Options) {
     const chart = chartRef.current;
     if (!chart) return;
     if (lastChart.current !== chart) {
-      lines.current.clear(); // a new chart has none of the old lines
+      handles.current.clear(); // a new chart has none of the old lines
+      layoutKey.current = "";
       lastChart.current = chart;
     }
-    const wanted = itemsRef.current;
-    for (const [id, line] of lines.current) {
-      if (wanted.some((indicator) => indicator.id === id && indicator.visible)) continue;
-      chart.removeSeries(line);
-      lines.current.delete(id);
+    const wanted = itemsRef.current.filter((indicator) => indicator.visible);
+    const candles = candlesRef.current;
+
+    for (const [id, handle] of handles.current) {
+      if (wanted.some((indicator) => indicator.id === id)) continue;
+      for (const series of handle.series) chart.removeSeries(series);
+      handles.current.delete(id);
     }
+
+    // The indicators with a pane of their own go one under another, in the order they were added.
+    const inPanes = wanted.filter((indicator) => OWN_PANE[indicator.kind]);
+    const paneOf = (indicator: Indicator) => (OWN_PANE[indicator.kind] ? 1 + inPanes.findIndex((other) => other.id === indicator.id) : 0);
+
     for (const indicator of wanted) {
-      if (!indicator.visible) continue;
-      let line = lines.current.get(indicator.id);
-      if (!line) {
-        line = chart.addSeries(LineSeries, { lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
-        lines.current.set(indicator.id, line);
+      let handle = handles.current.get(indicator.id);
+      if (!handle) {
+        handle = createHandle(chart, indicator, paneOf(indicator));
+        handles.current.set(indicator.id, handle);
       }
-      line.applyOptions({ color: indicator.style.color, lineWidth: indicator.style.width as 1 | 2 | 3 | 4, lineStyle: LINE_STYLE_CODE[indicator.style.line] as LineStyle });
-      line.setData(movingAverage(candlesRef.current, indicator.params).map((point) => ({ time: point.time as UTCTimestamp, value: point.value })));
+      handle.apply(indicator, candles);
+      if (OWN_PANE[indicator.kind]) {
+        const pane = Math.min(paneOf(indicator), chart.panes().length - 1);
+        for (const series of handle.series) if (series.getPane().paneIndex() !== pane) series.moveToPane(pane);
+      }
     }
-  }, [chartRef, candlesRef]);
+
+    // A pane with nothing left in it goes away, and the panes share the height when they change.
+    const panes = chart.panes();
+    for (let index = panes.length - 1; index > 0; index--) if (panes[index]!.getSeries().length === 0) chart.removePane(index);
+    const key = inPanes.map((indicator) => indicator.id).join(",");
+    if (key !== layoutKey.current) {
+      layoutKey.current = key;
+      const now = chart.panes();
+      now[0]?.setStretchFactor(MAIN_PANE_SHARE);
+      for (const pane of now.slice(1)) pane.setStretchFactor(1);
+    }
+
+    const words: Record<string, string> = {};
+    for (const indicator of wanted) {
+      const notice = noticeFor(indicator, candles, barSeconds());
+      if (notice) words[indicator.id] = notice;
+    }
+    const next = JSON.stringify(words);
+    if (next !== noticeKey.current) {
+      noticeKey.current = next;
+      setNotices(words);
+    }
+  }, [chartRef, candlesRef, barSeconds]);
 
   /** Redraws the lines before the next frame (several changes in one go cost one redraw). */
   const refresh = useCallback(() => {
@@ -130,18 +182,12 @@ export function useIndicators({ chartRef, candlesRef }: Options) {
     [restore],
   );
 
-  const add = useCallback(() => {
+  const add = useCallback((kind: IndicatorKind) => {
     if (itemsRef.current.length >= MAX_INDICATORS) {
       setError(`You can have up to ${MAX_INDICATORS} indicators. Remove some to add more.`);
       return;
     }
-    const indicator: Indicator = {
-      id: crypto.randomUUID(),
-      kind: "moving-average",
-      params: { type: "sma", period: 20, source: "close" },
-      style: { color: INDICATOR_COLORS[itemsRef.current.length % INDICATOR_COLORS.length]!, width: 2, line: "solid" },
-      visible: true,
-    };
+    const indicator: Indicator = { id: crypto.randomUUID(), ...defaultIndicator(kind, itemsRef.current.length) };
     setItems((current) => [...current, indicator]);
     createIndicator(indicator)
       .then((done) => saved.current.set(done.id, done))
@@ -154,7 +200,7 @@ export function useIndicators({ chartRef, candlesRef }: Options) {
   const change = useCallback(
     (id: string, changes: Changes) => {
       setItems((current) =>
-        current.map((item) => (item.id === id ? { ...item, params: changes.params ?? item.params, style: { ...item.style, ...changes.style }, visible: changes.visible ?? item.visible } : item)),
+        current.map((item) => (item.id === id ? ({ ...item, params: changes.params ?? item.params, style: { ...item.style, ...changes.style }, visible: changes.visible ?? item.visible } as Indicator) : item)),
       );
       const waiting = pending.current.get(id);
       if (waiting) clearTimeout(waiting.timer);
@@ -164,19 +210,22 @@ export function useIndicators({ chartRef, candlesRef }: Options) {
     [flush],
   );
 
-  const remove = useCallback((id: string) => {
-    const waiting = pending.current.get(id);
-    if (waiting) clearTimeout(waiting.timer);
-    pending.current.delete(id);
-    setItems((current) => current.filter((item) => item.id !== id));
-    deleteIndicator(id)
-      .then(() => saved.current.delete(id))
-      .catch(() => {
-        restore(id);
-        setError("Couldn't remove that indicator. Try again.");
-      });
-  }, [restore]);
+  const remove = useCallback(
+    (id: string) => {
+      const waiting = pending.current.get(id);
+      if (waiting) clearTimeout(waiting.timer);
+      pending.current.delete(id);
+      setItems((current) => current.filter((item) => item.id !== id));
+      deleteIndicator(id)
+        .then(() => saved.current.delete(id))
+        .catch(() => {
+          restore(id);
+          setError("Couldn't remove that indicator. Try again.");
+        });
+    },
+    [restore],
+  );
 
-  const api = useMemo<IndicatorsApi>(() => ({ items, add, change, remove }), [items, add, change, remove]);
+  const api = useMemo<IndicatorsApi>(() => ({ items, notices, add, change, remove }), [items, notices, add, change, remove]);
   return { api, refresh, error, clearError: () => setError(null) };
 }

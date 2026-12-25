@@ -56,7 +56,7 @@ describe("POST /api/indicators", () => {
     expect((await POST(request("POST", "/api/indicators", { headers: { "content-type": "application/json" }, body: indicator }))).status).toBe(403); // no origin
     expect((await POST(request("POST", "/api/indicators", { headers: { ...sameSite, origin: "https://evil.example" }, body: indicator }))).status).toBe(403);
     expect((await POST(request("POST", "/api/indicators", { headers: { origin: sameSite.origin, host: sameSite.host, "content-type": "text/plain" }, body: indicator }))).status).toBe(400);
-    for (const bad of [{ ...indicator, params: { type: "sma", period: 0, source: "close" } }, { ...indicator, kind: "rsi" }, { ...indicator, id: "nope" }, { ...indicator, style: { color: "red", width: 2, line: "solid" } }]) {
+    for (const bad of [{ ...indicator, params: { type: "sma", period: 0, source: "close" } }, { ...indicator, kind: "stochastic" }, { ...indicator, id: "nope" }, { ...indicator, style: { color: "red", width: 2, line: "solid" } }]) {
       expect((await POST(request("POST", "/api/indicators", { headers: sameSite, body: bad }))).status).toBe(400);
     }
     expect(backend).not.toHaveBeenCalled();
