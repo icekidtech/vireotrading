@@ -181,3 +181,42 @@ export const emailRequests = pgTable(
 );
 
 export type UserRow = typeof users.$inferSelect;
+
+/**
+ * Every headline the news feeds have brought in: the permanent record that the Redis copy the pages read is built from,
+ * and what "older news" and, later, the AI read. A source whose terms allow only temporary copies gets an `expiresAt`.
+ */
+export const newsItems = pgTable(
+  'news_items',
+  {
+    /** A short hash of the source and the story's address, the same every time the story is seen again. */
+    id: text().primaryKey(),
+    source: text().notNull(),
+    publisher: text().notNull(),
+    title: text().notNull(),
+    summary: text(),
+    url: text().notNull(),
+    publishedAt: timestamp('published_at', { withTimezone: true }).notNull(),
+    /** Currencies and assets it is about (USD, EUR, XAU...). */
+    currencies: text().array().notNull().default([]),
+    fetchedAt: timestamp('fetched_at', { withTimezone: true }).notNull().defaultNow(),
+    /** When the row must be deleted. Null: kept. */
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+  },
+  (t) => [index('news_items_published_at_idx').on(t.publishedAt), index('news_items_source_published_at_idx').on(t.source, t.publishedAt)],
+);
+
+/** Scheduled economic releases and decisions, kept so past ones can be looked back on. */
+export const calendarEvents = pgTable(
+  'calendar_events',
+  {
+    id: text().primaryKey(),
+    title: text().notNull(),
+    country: text().notNull(),
+    currency: text().notNull(),
+    at: timestamp({ withTimezone: true }).notNull(),
+    importance: text().$type<'low' | 'medium' | 'high'>().notNull(),
+    fetchedAt: timestamp('fetched_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('calendar_events_at_idx').on(t.at)],
+);

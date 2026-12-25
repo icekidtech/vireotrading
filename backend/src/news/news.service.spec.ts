@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { InMemoryCacheStore } from '../../test/support/in-memory-cache.js';
+import { InMemoryNewsStore } from '../../test/support/in-memory-news-store.js';
 import type { CalendarEvent, FeedDefinition, NewsItem } from './news.types.js';
-import { NewsService, type NewsFeeds } from './news.service.js';
+import { NewsService, RETENTION_MS, type NewsFeeds } from './news.service.js';
 
 const item = (id: string, source: NewsItem['source'], title: string, minutesAgo: number, currencies: string[] = []): NewsItem => ({
   id,
@@ -20,8 +21,9 @@ function feed(id: string, items: NewsItem[], extra: Partial<FeedDefinition<NewsI
 
 function setup(news: FeedDefinition<NewsItem>[], calendar: FeedDefinition<CalendarEvent> | null = null) {
   const cache = new InMemoryCacheStore();
+  const store = new InMemoryNewsStore();
   const feeds: NewsFeeds = { news, calendar, sources: [] };
-  return { cache, service: new NewsService(cache, feeds), feeds };
+  return { cache, store, service: new NewsService(cache, feeds, store), feeds };
 }
 
 describe('NewsService', () => {
@@ -33,11 +35,11 @@ describe('NewsService', () => {
 
   it('fetches a feed once and then waits for its interval, even if the server restarts', async () => {
     const { definition, fetch } = feed('ecb', [item('a', 'ecb', 'ECB holds rates', 5, ['EUR'])]);
-    const { cache, service } = setup([definition]);
+    const { cache, store, service } = setup([definition]);
     expect(await service.refresh(definition)).toBe(true);
     expect(await service.refresh(definition)).toBe(false);
     // A new server instance on the same Redis does not fetch again either.
-    expect(await new NewsService(cache, { news: [definition], calendar: null, sources: [] }).refresh(definition)).toBe(false);
+    expect(await new NewsService(cache, { news: [definition], calendar: null, sources: [] }, store).refresh(definition)).toBe(false);
     expect(fetch).toHaveBeenCalledTimes(1);
     vi.advanceTimersByTime(601_000);
     expect(await service.refresh(definition)).toBe(true);
@@ -47,8 +49,9 @@ describe('NewsService', () => {
   it('only one of two servers fetches when both are due at once', async () => {
     const { definition, fetch } = feed('ecb', [item('a', 'ecb', 'x', 1)]);
     const cache = new InMemoryCacheStore();
-    const one = new NewsService(cache, { news: [definition], calendar: null, sources: [] });
-    const two = new NewsService(cache, { news: [definition], calendar: null, sources: [] });
+    const store = new InMemoryNewsStore();
+    const one = new NewsService(cache, { news: [definition], calendar: null, sources: [] }, store);
+    const two = new NewsService(cache, { news: [definition], calendar: null, sources: [] }, store);
     const results = await Promise.all([one.refresh(definition), two.refresh(definition)]);
     expect(results.filter(Boolean)).toHaveLength(1);
     expect(fetch).toHaveBeenCalledTimes(1);
@@ -141,7 +144,9 @@ describe('NewsService', () => {
       expect(first.items.map((i) => i.id)).toEqual(['c2', 'c1']);
       expect(first.hasMore).toBe(true);
       const next = await service.getNews({ limit: 10, before: first.items.at(-1)!.publishedAt });
-      expect(next.items.map((i) => i.id)).toEqual(['f1', 'e2']);
+      // Older pages come from the database and are cleaned of repeats within themselves, so e1, which repeats c2 from the
+      // first page, can show again here.
+      expect(next.items.map((i) => i.id)).toEqual(['e1', 'f1', 'e2']);
       expect(next.hasMore).toBe(false);
     });
   });
@@ -161,6 +166,110 @@ describe('NewsService', () => {
 
     it('is empty, not an error, when there is no calendar feed', async () => {
       expect(await setup([]).service.getCalendar({ limit: 10 })).toEqual({ events: [], updatedAt: null });
+    });
+  });
+
+  it('answers repeated reads from memory, so many readers cost Redis next to nothing, and sees new data after a refresh', async () => {
+    const f = feed('ecb', [item('a', 'ecb', 'First', 5)]);
+    const cal: FeedDefinition<CalendarEvent> = { id: 'calendar', intervalSeconds: 86_400, keepSeconds: 86_400, fetch: async () => [{ id: '1', title: 'CPI', country: 'US', currency: 'USD', at: Date.now() + 3_600_000, importance: 'high' }] };
+    const cache = new InMemoryCacheStore();
+    const service = new NewsService(cache, { news: [f.definition], calendar: cal, sources: [{ id: 'ecb', label: 'ECB' }] }, new InMemoryNewsStore());
+    await service.refresh(f.definition);
+    await service.refresh(cal);
+
+    const get = vi.spyOn(cache, 'get');
+    for (let i = 0; i < 50; i++) {
+      await service.getNews({ limit: 10 });
+      await service.getCalendar({ limit: 10 });
+    }
+    expect(get.mock.calls.length).toBeLessThanOrEqual(3); // each of the three kinds of data read once, not fifty times
+
+    vi.advanceTimersByTime(601_000);
+    f.fetch.mockResolvedValueOnce([item('b', 'ecb', 'Second', 1)]);
+    await service.refresh(f.definition);
+    expect((await service.getNews({ limit: 10 })).items.map((i) => i.id)).toEqual(['b', 'a']);
+  });
+
+  describe('the database', () => {
+    it('is written first, and Redis is built from it', async () => {
+      const f = feed('ecb', [item('a', 'ecb', 'Rates held', 5, ['EUR'])]);
+      const { cache, store, service } = setup([f.definition]);
+      await service.refresh(f.definition);
+      expect([...store.news.keys()]).toEqual(['a']);
+      expect(JSON.parse((await cache.get('news:data:ecb'))!).items.map((i: NewsItem) => i.id)).toEqual(['a']);
+    });
+
+    it('rebuilds Redis from the database, not from the provider, when Redis is empty', async () => {
+      const f = feed('ecb', [item('a', 'ecb', 'Rates held', 5, ['EUR'])]);
+      const { store } = setup([f.definition]);
+      const first = new NewsService(new InMemoryCacheStore(), { news: [f.definition], calendar: null, sources: [] }, store);
+      await first.refresh(f.definition);
+      expect(f.fetch).toHaveBeenCalledTimes(1);
+
+      const emptyRedis = new InMemoryCacheStore(); // as after a Redis restart
+      const second = new NewsService(emptyRedis, { news: [f.definition], calendar: null, sources: [] }, store);
+      expect((await second.getNews({ limit: 10 })).items.map((i) => i.id)).toEqual(['a']);
+      expect(f.fetch).toHaveBeenCalledTimes(1); // nobody went back to the provider to answer
+      expect(await emptyRedis.get('news:data:ecb')).not.toBeNull(); // and Redis is filled again
+    });
+
+    it('keeps older headlines than Redis holds, and serves them to "load more"', async () => {
+      const many = Array.from({ length: 130 }, (_, i) => item(`n${i}`, 'ecb', `Story number ${i} about rates`, i + 1, ['EUR']));
+      const f = feed('ecb', many);
+      const { store, service } = setup([f.definition]);
+      await service.refresh(f.definition);
+      expect(store.news.size).toBe(130);
+      const page = await service.getNews({ limit: 20 });
+      expect(page.items).toHaveLength(20);
+      const older = await service.getNews({ limit: 20, before: page.items.at(-1)!.publishedAt });
+      expect(older.items[0]!.id).toBe('n20');
+      const oldest = await service.getNews({ limit: 50, before: Date.now() - 120 * 60_000 });
+      expect(oldest.items.map((i) => i.id)).toContain('n125'); // beyond the 100 Redis keeps
+    });
+
+    it('answers filters and searches from the database, and asks it once for the same question', async () => {
+      const f = feed('ecb', [item('a', 'ecb', 'Gold climbs', 5, ['XAU']), item('b', 'ecb', 'Yen slides', 6, ['JPY'])]);
+      const { store, service } = setup([f.definition]);
+      await service.refresh(f.definition);
+      for (let i = 0; i < 20; i++) expect((await service.getNews({ currency: 'jpy', limit: 10 })).items.map((x) => x.id)).toEqual(['b']);
+      expect(store.searches).toBe(1);
+      expect((await service.getNews({ q: 'GOLD', limit: 10 })).items.map((x) => x.id)).toEqual(['a']);
+      expect((await service.getNews({ market: 'XAUUSD', limit: 10 })).items.map((x) => x.id)).toEqual(['a']);
+      expect((await service.getNews({ currency: 'EUR', limit: 10 })).items).toEqual([]);
+    });
+
+    it('deletes headlines and events after 30 days, but not before', async () => {
+      const f = feed('ecb', [item('a', 'ecb', 'Old story', 0)]); // published now, so it expires in 30 days
+      const event: CalendarEvent = { id: 'e', title: 'CPI', country: 'US', currency: 'USD', at: Date.now() + 3_600_000, importance: 'high' };
+      const cal: FeedDefinition<CalendarEvent> = { id: 'calendar', intervalSeconds: 86_400, keepSeconds: 86_400, fetch: async () => [event] };
+      const { store, service } = setup([f.definition], cal);
+      await service.refresh(f.definition);
+      await service.refresh(cal);
+
+      vi.advanceTimersByTime(RETENTION_MS - 3 * 3_600_000);
+      expect(await store.purgeExpired(RETENTION_MS)).toBe(0);
+      expect(store.news.size + store.events.size).toBe(2);
+
+      vi.advanceTimersByTime(6 * 3_600_000);
+      await service.tick(); // the hourly clean-up runs with it
+      expect(store.news.size).toBe(0);
+      expect(store.events.size).toBe(0);
+    });
+
+    it('does not keep what was published more than 30 days ago', async () => {
+      const f = feed('ecb', [item('old', 'ecb', 'Ancient speech', 31 * 24 * 60, ['EUR']), item('new', 'ecb', 'Recent speech', 60, ['EUR'])]);
+      const { store, service } = setup([f.definition]);
+      await service.refresh(f.definition);
+      expect([...store.news.keys()]).toEqual(['new']);
+      expect((await service.getNews({ limit: 10 })).items.map((i) => i.id)).toEqual(['new']);
+    });
+
+    it('does not show an expired headline even before the clean-up has run', async () => {
+      const f = feed('ecb', [item('a', 'ecb', 'Old story', 5, ['EUR'])]);
+      const { service } = setup([f.definition]);
+      await service.refresh(f.definition);
+      vi.advanceTimersByTime(RETENTION_MS + 60_000);
+      expect((await service.getNews({ currency: 'EUR', limit: 10 })).items).toEqual([]);
     });
   });
 });

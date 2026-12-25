@@ -37,7 +37,7 @@ export function currentsFeed(apiKey: string, fetchImpl: typeof fetch = fetch): F
   return {
     id: 'currents',
     intervalSeconds: 30 * 60,
-    keepSeconds: 24 * 3600, // the free plan allows only temporary copies
+    keepSeconds: 24 * 3600,
     budget: { per: 'day', calls: 200 },
     async fetch() {
       const params = new URLSearchParams({ query: QUERY, category: 'economy_business_finance', language: 'en', page_size: '20', domain_not: NOISY_DOMAIN });

@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
 import { CACHE_STORE, type CacheStore } from '../cache/cache.store.js';
 import { currenciesOfMarket } from './currencies.js';
+import { NEWS_STORE, type NewsStore } from './news.store.js';
 import type { CalendarEvent, FeedDefinition, NewsItem, SourceInfo } from './news.types.js';
 
 export const NEWS_FEEDS = Symbol('NEWS_FEEDS');
@@ -12,10 +13,15 @@ export interface NewsFeeds {
   sources: SourceInfo[];
 }
 
+/** How long headlines (from their publication) and events (from their time) are kept in the database. After that they are deleted. */
+export const RETENTION_DAYS = 30;
+export const RETENTION_MS = RETENTION_DAYS * 24 * 3600 * 1000;
+
 const TICK_MS = 60_000;
-/** The most headlines kept per source. */
+/** The most headlines per source kept in Redis for the pages. Older ones are in the database. */
 const KEEP_PER_SOURCE = 100;
 const MEMO_MS = 15_000;
+const MEMO_MAX = 200;
 /** The first wait before a failed feed is tried again. */
 const RETRY_BASE_MS = 5 * 60_000;
 
@@ -34,21 +40,45 @@ export interface NewsQuery {
   before?: number;
 }
 
+const titleKey = (item: NewsItem) => item.title.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 60);
+
+/** The same story told by two sources shows once: the first (newest) is kept. */
+function withoutRepeats(items: NewsItem[]): NewsItem[] {
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    const key = titleKey(item);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 /**
- * Headlines and the economic calendar. Each feed is fetched in the background on its own schedule and kept in Redis, so
- * people reading the news never cause a call to a provider: the pages read what was kept. Each feed has a budget, a lock
- * so two servers do not fetch at once, and a note of when it last ran, so restarting the server does not fetch again.
+ * Headlines and the economic calendar.
+ *
+ * Each feed is fetched in the background on its own schedule. What it brings is written to the database first (the
+ * permanent record: each headline is kept {@link RETENTION_DAYS} days from when it was published), and the newest of each source is then copied to Redis, which is
+ * what the pages read. So people reading the news never cause a call to a provider, and the common reads never touch the
+ * database: only older headlines, searches and filters do, with a short memory in front. If Redis is emptied, it is
+ * rebuilt from the database, not from the providers.
+ *
+ * Each feed has a budget, a lock so two servers do not fetch at once, and a note of when it last ran, so restarting the
+ * server does not fetch again.
  */
 @Injectable()
 export class NewsService implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger(NewsService.name);
   private timer: ReturnType<typeof setInterval> | undefined;
   private memo: { at: number; items: NewsItem[] } | undefined;
+  private statusMemo: { at: number; value: Awaited<ReturnType<NewsService['loadSourceStatus']>> } | undefined;
+  private calendarMemo: { at: number; stored: Stored<CalendarEvent> | null } | undefined;
+  private readonly searchMemo = new Map<string, { at: number; value: { items: NewsItem[]; hasMore: boolean } }>();
   private running = false;
 
   constructor(
     @Inject(CACHE_STORE) private readonly cache: CacheStore,
     @Inject(NEWS_FEEDS) private readonly feeds: NewsFeeds,
+    @Inject(NEWS_STORE) private readonly store: NewsStore,
   ) {}
 
   onApplicationBootstrap() {
@@ -71,14 +101,29 @@ export class NewsService implements OnApplicationBootstrap, OnModuleDestroy {
     return [...this.feeds.news, ...(this.feeds.calendar ? [this.feeds.calendar] : [])];
   }
 
-  /** Runs whatever feed is due. */
+  private isCalendar(feed: FeedDefinition<NewsItem | CalendarEvent>): feed is FeedDefinition<CalendarEvent> {
+    return feed === this.feeds.calendar;
+  }
+
+  /** Runs whatever feed is due, and once an hour deletes what is past its retention. */
   async tick(): Promise<void> {
     if (this.running) return;
     this.running = true;
     try {
       for (const feed of this.all()) await this.refresh(feed);
+      await this.purge();
     } finally {
       this.running = false;
+    }
+  }
+
+  private async purge(): Promise<void> {
+    try {
+      if ((await this.cache.increment('news:purge', 3600)) !== 1) return; // once an hour, on one server
+      const removed = await this.store.purgeExpired(RETENTION_MS);
+      if (removed > 0) this.logger.log(`News: removed ${removed} records older than ${RETENTION_DAYS} days`);
+    } catch (error) {
+      this.logger.warn(`News: clearing old records failed: ${error instanceof Error ? error.message : 'unknown error'}`);
     }
   }
 
@@ -107,12 +152,14 @@ export class NewsService implements OnApplicationBootstrap, OnModuleDestroy {
       // Noted before the fetch, so two servers do not both go and a crash does not retry at once.
       await this.cache.set(`news:last:${feed.id}`, String(now), 40 * 24 * 3600);
       try {
-        const items = (await feed.fetch()).slice(0, KEEP_PER_SOURCE * 2);
-        const merged = await this.merge(feed, items);
-        await this.cache.set(`news:data:${feed.id}`, JSON.stringify({ fetchedAt: now, items: merged } satisfies Stored<unknown>), feed.keepSeconds);
+        const fetched = (await feed.fetch()).slice(0, KEEP_PER_SOURCE * 2);
+        // The database first: it is the record. Redis is then rebuilt from it.
+        if (this.isCalendar(feed)) await this.store.saveEvents(fetched as CalendarEvent[]);
+        else await this.store.saveNews(fetched as NewsItem[], RETENTION_MS);
+        await this.publish(feed, now);
         await this.cache.set(`news:fails:${feed.id}`, '0', 1);
-        this.memo = undefined;
-        this.logger.log(`News feed ${feed.id}: ${items.length} items`);
+        this.forgetMemos();
+        this.logger.log(`News feed ${feed.id}: ${fetched.length} items`);
         return true;
       } catch (error) {
         // Try again sooner than the interval, with longer waits each time (5, 10, 20 minutes...), but never later than the interval.
@@ -128,64 +175,89 @@ export class NewsService implements OnApplicationBootstrap, OnModuleDestroy {
     }
   }
 
-  /** What was kept earlier, plus what was just fetched (newer wins), newest first. Older headlines stay until they age out. */
-  private async merge<T extends { id: string }>(feed: FeedDefinition<T>, fresh: T[]): Promise<T[]> {
-    const before = await this.read<T>(feed.id);
-    const byId = new Map<string, T>();
-    for (const item of [...(before?.items ?? []), ...fresh]) byId.set(item.id, item);
-    const sortKey = (item: T) => ('publishedAt' in item ? (item as unknown as NewsItem).publishedAt : (item as unknown as CalendarEvent).at);
-    return [...byId.values()].sort((a, b) => sortKey(b) - sortKey(a)).slice(0, KEEP_PER_SOURCE);
+  private forgetMemos() {
+    this.memo = undefined;
+    this.statusMemo = undefined;
+    this.calendarMemo = undefined;
+    this.searchMemo.clear();
   }
 
-  private async read<T>(id: string): Promise<Stored<T> | null> {
-    const raw = await this.cache.get(`news:data:${id}`);
-    if (!raw) return null;
+  /** Copies the newest of a feed from the database into Redis, where the pages read it. */
+  private async publish(feed: FeedDefinition<NewsItem | CalendarEvent>, fetchedAt: number): Promise<Stored<NewsItem | CalendarEvent>> {
+    const items = this.isCalendar(feed) ? await this.store.upcomingEvents(fetchedAt - 24 * 3600_000, 200) : await this.store.latestNews(feed.id, KEEP_PER_SOURCE);
+    const stored = { fetchedAt, items };
+    await this.cache.set(`news:data:${feed.id}`, JSON.stringify(stored), feed.keepSeconds);
+    return stored;
+  }
+
+  /** What Redis holds for a feed; if it holds nothing (it was emptied, or restarted), rebuilt from the database. */
+  private async readFeed<T extends NewsItem | CalendarEvent>(feed: FeedDefinition<T>): Promise<Stored<T> | null> {
+    const raw = await this.cache.get(`news:data:${feed.id}`);
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw) as Stored<T>;
+        if (Array.isArray(parsed.items)) return parsed;
+      } catch {
+        // a damaged copy is rebuilt below
+      }
+    }
     try {
-      const parsed = JSON.parse(raw) as Stored<T>;
-      return Array.isArray(parsed.items) ? parsed : null;
-    } catch {
-      return null; // a damaged copy is just missing
+      const lastRun = Number((await this.cache.get(`news:last:${feed.id}`)) ?? 0);
+      const rebuilt = await this.publish(feed as FeedDefinition<NewsItem | CalendarEvent>, lastRun || Date.now());
+      return rebuilt.items.length > 0 ? (rebuilt as Stored<T>) : null;
+    } catch (error) {
+      this.logger.warn(`News feed ${feed.id} could not be read from the database: ${error instanceof Error ? error.message : 'unknown error'}`);
+      return null;
     }
   }
 
+  /** The newest headlines of every source, together, without repeats. Used for the plain first page. */
   private async allNews(): Promise<NewsItem[]> {
     if (this.memo && Date.now() - this.memo.at < MEMO_MS) return this.memo.items;
-    const seen = new Set<string>();
-    const merged: NewsItem[] = [];
-    const lists = await Promise.all(this.feeds.news.map((feed) => this.read<NewsItem>(feed.id)));
+    const lists = await Promise.all(this.feeds.news.map((feed) => this.readFeed(feed)));
     const all = lists.flatMap((stored) => stored?.items ?? []).sort((a, b) => b.publishedAt - a.publishedAt);
-    for (const item of all) {
-      // The same story from two sources: keep the first (newest, or the official one when tied).
-      const key = item.title.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 60);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      merged.push(item);
-    }
+    const merged = withoutRepeats(all);
     this.memo = { at: Date.now(), items: merged };
     return merged;
   }
 
+  /**
+   * Headlines, newest first. The plain first page comes from Redis. Anything that needs more than Redis holds (older
+   * headlines, a currency, a source, a search) comes from the database, with a short memory of recent answers in front,
+   * so the same question from many people is asked of it once.
+   */
   async getNews(query: NewsQuery) {
     const wanted = new Set<string>();
     if (query.currency) wanted.add(query.currency.toUpperCase());
     if (query.market) for (const code of currenciesOfMarket(query.market)) wanted.add(code);
-    const needle = query.q?.trim().toLowerCase();
+    const needle = query.q?.trim();
+    const sources = await this.sourceStatus();
 
-    const matches = (await this.allNews()).filter(
-      (item) =>
-        (query.before === undefined || item.publishedAt < query.before) &&
-        (!query.source || item.source === query.source) &&
-        (wanted.size === 0 || item.currencies.some((code) => wanted.has(code))) &&
-        (!needle || item.title.toLowerCase().includes(needle) || (item.summary ?? '').toLowerCase().includes(needle)),
-    );
-    const items = matches.slice(0, query.limit);
-    return { items, hasMore: matches.length > items.length, sources: await this.sourceStatus() };
+    if (wanted.size === 0 && !query.source && !needle && query.before === undefined) {
+      const matches = await this.allNews();
+      const items = matches.slice(0, query.limit);
+      return { items, hasMore: matches.length > items.length, sources };
+    }
+
+    const key = JSON.stringify([[...wanted].sort(), query.source ?? null, needle?.toLowerCase() ?? null, query.before ?? null, query.limit]);
+    const memoised = this.searchMemo.get(key);
+    if (memoised && Date.now() - memoised.at < MEMO_MS) return { ...memoised.value, sources };
+
+    const rows = await this.store.searchNews({ currencies: [...wanted], source: query.source, q: needle, before: query.before, limit: query.limit + 1 });
+    const unique = withoutRepeats(rows);
+    const value = { items: unique.slice(0, query.limit), hasMore: unique.length > query.limit };
+    if (this.searchMemo.size >= MEMO_MAX) this.searchMemo.clear();
+    this.searchMemo.set(key, { at: Date.now(), value });
+    return { ...value, sources };
   }
 
   /** Releases and decisions still to come, soonest first. */
   async getCalendar(query: { currency?: string; market?: string; limit: number }) {
     const calendar = this.feeds.calendar;
-    const stored = calendar ? await this.read<CalendarEvent>(calendar.id) : null;
+    if (!this.calendarMemo || Date.now() - this.calendarMemo.at >= MEMO_MS) {
+      this.calendarMemo = { at: Date.now(), stored: calendar ? await this.readFeed(calendar) : null };
+    }
+    const stored = this.calendarMemo.stored;
     const wanted = new Set<string>();
     if (query.currency) wanted.add(query.currency.toUpperCase());
     if (query.market) for (const code of currenciesOfMarket(query.market)) wanted.add(code);
@@ -197,9 +269,15 @@ export class NewsService implements OnApplicationBootstrap, OnModuleDestroy {
 
   /** Each source with the credit its terms ask for, and when it was last updated. Never a key or an error message. */
   async sourceStatus() {
+    if (!this.statusMemo || Date.now() - this.statusMemo.at >= MEMO_MS) this.statusMemo = { at: Date.now(), value: await this.loadSourceStatus() };
+    return this.statusMemo.value;
+  }
+
+  private async loadSourceStatus() {
     return Promise.all(
       this.feeds.sources.map(async (source) => {
-        const stored = await this.read<NewsItem>(source.id);
+        const feed = this.feeds.news.find((candidate) => candidate.id === source.id);
+        const stored = feed ? await this.readFeed(feed) : null;
         return { ...source, updatedAt: stored?.fetchedAt ?? null };
       }),
     );

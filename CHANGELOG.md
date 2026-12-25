@@ -20,6 +20,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how entries and commit messages are w
   each on a schedule within a budget and keeps the results in Redis, so readers never cause a provider call. A failed
   feed is retried after 5, 10, 20 minutes and so on, up to its normal interval. Keys: `CURRENTS_API_KEY`,
   `TRADINGVIEW_DATA_API_KEY`. `GET /news`, `/news/calendar`, `/news/sources` and `GET /market/status`.
+- News is stored in the database (`news_items`, `calendar_events`) and Redis is built from it: each fetch is written to
+  Postgres first, then the newest of each source is copied to Redis for the pages. If Redis is emptied it is rebuilt
+  from the database, not from the providers. Older headlines, currency or source filters and searches are answered
+  from the database (with a 15-second memory in front). Headlines are kept 30 days from publication and events 30 days
+  after their time; an hourly clean-up deletes the rest. Run `pnpm migrate` for the new tables.
 - Up to three Twelve Data keys (`TWELVE_DATA_API_KEY`, `_2`, `_3`, one per free account). Each call goes to a key
   with room left; a key that says it is out of calls (minute or day) is set aside until it resets and the next is
   used. Limits add up (three keys: 24 calls a minute, 2,340 a day) and markets share the total fairly.

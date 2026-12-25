@@ -4,6 +4,7 @@ import { CacheModule } from '../cache/cache.module.js';
 import type { Env } from '../config/env.js';
 import { NewsController } from './news.controller.js';
 import { NEWS_FEEDS, NewsService, type NewsFeeds } from './news.service.js';
+import { DrizzleNewsStore, NEWS_STORE } from './news.store.js';
 import { centralBankFeed } from './sources/central-bank.js';
 import { currentsFeed } from './sources/currents.js';
 import { tradingViewCalendarFeed, tradingViewNewsFeed } from './sources/tradingview.js';
@@ -40,6 +41,7 @@ import { tradingViewCalendarFeed, tradingViewNewsFeed } from './sources/tradingv
         return { news, calendar, sources };
       },
     },
+    { provide: NEWS_STORE, useClass: DrizzleNewsStore },
     NewsService,
   ],
 })

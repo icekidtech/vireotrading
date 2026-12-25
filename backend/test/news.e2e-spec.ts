@@ -1,6 +1,10 @@
+import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { NewsService } from '../src/news/news.service.js';
+import { newsItems, calendarEvents } from '../src/db/schema.js';
+import { NewsService, RETENTION_MS } from '../src/news/news.service.js';
+import { NEWS_STORE, type NewsStore } from '../src/news/news.store.js';
+import type { NewsItem } from '../src/news/news.types.js';
 import { createApp } from './create-app.js';
 import { ACCEPTED } from './create-app.js';
 
@@ -55,5 +59,75 @@ describe('news (e2e)', () => {
   it('answers an empty calendar when there is no calendar feed', async () => {
     const res = await request(ctx.app.getHttpServer()).get('/news/calendar').set(auth).expect(200);
     expect(res.body).toEqual({ events: [], updatedAt: null });
+  });
+
+  describe('the database', () => {
+    const story = (id: string, title: string, minutesAgo: number, currencies: string[], source: NewsItem['source'] = 'ecb', summary?: string): NewsItem => ({
+      id,
+      title,
+      ...(summary && { summary }),
+      url: `https://example.com/${id}`,
+      source,
+      publisher: 'Someone',
+      publishedAt: Date.now() - minutesAgo * 60_000,
+      currencies,
+    });
+
+    it('keeps what the feeds brought, and serves filters, searches and older pages from it', async () => {
+      const store = ctx.app.get<NewsStore>(NEWS_STORE);
+      await store.saveNews(
+        [
+          story('db1', 'Yen slides after policy meeting', 600, ['JPY']),
+          story('db2', 'Gold hits a record, 50% jump in demand', 700, ['XAU'], 'fed'),
+          story('db3', 'Sterling steady ahead of data', 800, ['GBP', 'USD'], 'ecb', 'The pound is flat'),
+        ],
+        RETENTION_MS,
+      );
+      expect((await ctx.db.select().from(newsItems)).length).toBeGreaterThanOrEqual(3);
+
+      const get = (query: string) => request(ctx.app.getHttpServer()).get(`/news?${query}`).set(auth).expect(200);
+      const ids = (res: { body: { items: { id: string }[] } }) => res.body.items.map((i) => i.id);
+
+      expect(ids(await get('currency=JPY'))).toEqual(['db1']);
+      expect(ids(await get('market=GBPUSD'))).toEqual(['db3']); // sterling and dollar: either side of the pair
+      expect(ids(await get('q=pound'))).toEqual(['db3']); // found in the summary
+      expect(ids(await get('q=50%25'))).toEqual(['db2']); // a % in a search is just a %
+      expect(ids(await get('q=%25'))).toEqual(['db2']);
+      expect(ids(await get('q=_'))).toEqual([]); // and so is an underscore
+      expect(ids(await get('source=fed'))).toEqual(['db2']);
+
+      const older = await get(`limit=1&before=${Date.now() - 650 * 60_000}`);
+      expect(ids(older)).toEqual(['db2']);
+      expect(older.body.hasMore).toBe(true);
+    });
+
+    it('does not keep a headline that was published more than 30 days ago', async () => {
+      const store = ctx.app.get<NewsStore>(NEWS_STORE);
+      await store.saveNews([story('ancient', 'Very old central bank speech', 40 * 24 * 60, ['USD'], 'fed')], RETENTION_MS);
+      expect((await ctx.db.select().from(newsItems)).map((r) => r.id)).not.toContain('ancient');
+    });
+
+    it('does not serve a record past its expiry, and deletes it when the clean-up runs', async () => {
+      const store = ctx.app.get<NewsStore>(NEWS_STORE);
+      await store.saveNews([story('gone', 'Expired headline about the euro', 5, ['EUR'])], RETENTION_MS);
+      await ctx.db.update(newsItems).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(newsItems.id, 'gone'));
+      const res = await request(ctx.app.getHttpServer()).get('/news?currency=EUR').set(auth).expect(200);
+      expect(res.body.items.map((i: { id: string }) => i.id)).not.toContain('gone');
+      expect(await store.purgeExpired(RETENTION_MS)).toBeGreaterThanOrEqual(1);
+      expect((await ctx.db.select().from(newsItems)).map((r) => r.id)).not.toContain('gone');
+    });
+
+    it('deletes calendar events more than 30 days old', async () => {
+      const store = ctx.app.get<NewsStore>(NEWS_STORE);
+      await store.saveEvents([
+        { id: 'old-e', title: 'Old release', country: 'US', currency: 'USD', at: Date.now() - RETENTION_MS - 86_400_000, importance: 'high' },
+        { id: 'new-e', title: 'Coming release', country: 'US', currency: 'USD', at: Date.now() + 86_400_000, importance: 'high' },
+      ]);
+      await store.purgeExpired(RETENTION_MS);
+      const ids = (await ctx.db.select().from(calendarEvents)).map((r) => r.id);
+      expect(ids).toContain('new-e');
+      expect(ids).not.toContain('old-e');
+      expect((await store.upcomingEvents(Date.now(), 10)).map((e) => e.id)).toEqual(['new-e']);
+    });
   });
 });
