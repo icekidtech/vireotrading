@@ -4,6 +4,7 @@ import type { PGlite } from '@electric-sql/pglite';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { AuthService } from '../src/auth/auth.service.js';
+import { SYMBOLS } from '../src/market-data/symbols.js';
 import { createApp } from './create-app.js';
 import type { FakeProvider } from './support/fake-provider.js';
 
@@ -33,6 +34,13 @@ describe('market data (e2e)', () => {
   it('needs a signed-in user', async () => {
     await request(app.getHttpServer()).get('/market/symbols').expect(401);
     await request(app.getHttpServer()).get('/market/candles?symbol=BTCUSD&timeframe=15m').expect(401);
+  });
+
+  it('says which markets are trading, and when closed ones open', async () => {
+    const res = await get('/market/status').expect(200);
+    expect(res.body.markets).toHaveLength(SYMBOLS.length);
+    const btc = res.body.markets.find((m: { id: string }) => m.id === 'BTCUSD');
+    expect(btc).toMatchObject({ category: 'crypto', open: true }); // crypto never closes
   });
 
   it('lists the symbols, with how many decimals each price has, and the timeframes', async () => {

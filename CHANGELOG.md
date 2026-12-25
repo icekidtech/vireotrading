@@ -7,6 +7,14 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how entries and commit messages are w
 ## [Unreleased]
 
 ### Added
+- News and dashboard. A News page with headlines (filter by currency or source, search, load more) and an upcoming
+  economic events list in UTC. The dashboard now shows which markets are open (and when closed ones open), the latest
+  headlines and the next events, instead of the "open the chart" card.
+- News sources: the Fed and the ECB's own public feeds (shown as Official), Currents (credited "Powered by Currents News
+  API"), and the TradingView Data API (an independent service) for forex headlines and the calendar. The backend fetches
+  each on a schedule within a budget and keeps the results in Redis, so readers never cause a provider call. A failed
+  feed is retried after 5, 10, 20 minutes and so on, up to its normal interval. Keys: `CURRENTS_API_KEY`,
+  `TRADINGVIEW_DATA_API_KEY`. `GET /news`, `/news/calendar`, `/news/sources` and `GET /market/status`.
 - Up to three Twelve Data keys (`TWELVE_DATA_API_KEY`, `_2`, `_3`, one per free account). Each call goes to a key
   with room left; a key that says it is out of calls (minute or day) is set aside until it resets and the next is
   used. Limits add up (three keys: 24 calls a minute, 2,340 a day) and markets share the total fairly.

@@ -2,6 +2,7 @@ import { Controller, Get, Query } from '@nestjs/common';
 import { candlesQuerySchema, type CandlesQuery } from './market-data.schemas.js';
 import { MarketDataService } from './market-data.service.js';
 import { TIMEFRAMES } from './market-data.types.js';
+import { marketSession } from './market-hours.js';
 import { SYMBOLS } from './symbols.js';
 
 /** Market data for the chart. Needs a signed-in user, like everything else. */
@@ -12,6 +13,13 @@ export class MarketDataController {
   @Get('symbols')
   symbols() {
     return { symbols: SYMBOLS.map(({ id, name, category, decimals }) => ({ id, name, category, decimals })), timeframes: TIMEFRAMES };
+  }
+
+  /** Which markets are trading now and when the closed ones open: worked out from the clock, so it costs no provider call. */
+  @Get('status')
+  status() {
+    const now = Date.now();
+    return { markets: SYMBOLS.map((symbol) => ({ id: symbol.id, name: symbol.name, category: symbol.category, ...marketSession(symbol, now) })) };
   }
 
   @Get('candles')

@@ -49,6 +49,9 @@ export const envSchema = z
     /** More Twelve Data keys (one per free account) to share the load: when one is used up the next is used. */
     TWELVE_DATA_API_KEY_2: optional(z.string().min(1)),
     TWELVE_DATA_API_KEY_3: optional(z.string().min(1)),
+    /** News: Currents (general finance news) and the TradingView Data API (forex headlines and the economic calendar). */
+    CURRENTS_API_KEY: optional(z.string().trim().min(1)),
+    TRADINGVIEW_DATA_API_KEY: optional(z.string().trim().min(1)),
     ALPACA_API_KEY_ID: optional(z.string().min(1)),
     ALPACA_API_SECRET_KEY: optional(z.string().min(1)),
 
