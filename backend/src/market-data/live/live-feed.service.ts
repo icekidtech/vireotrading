@@ -68,6 +68,11 @@ export class LiveFeedService implements OnApplicationBootstrap, OnApplicationShu
     }
   }
 
+  /** The last price received for a symbol, and when it arrived here; undefined if none has come since the app started. */
+  latest(symbolId: string): { price: number; time: number; receivedAt: number } | undefined {
+    return this.watched.get(symbolId)?.last;
+  }
+
   /** Whether a live feed exists at all for this symbol (its provider's key may be missing). */
   canStream(symbolId: string): boolean {
     const symbol = findSymbol(symbolId);

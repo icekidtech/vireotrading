@@ -4,6 +4,7 @@ import { and, eq, isNull } from 'drizzle-orm';
 import type { Database } from '../db/database.js';
 import { legalAcceptances, users } from '../db/schema.js';
 import { savedColorsSchema, styleSchema, toolPrefsSchema, type DrawingStyle, type ToolPrefs } from '../drawings/drawings.schemas.js';
+import { cleanWatchlist } from '../market-data/watchlist.js';
 import { DEFAULT_THEME, isTheme, type Theme } from './themes.js';
 
 /** What the rest of the app sees of a user. The password hash never leaves this repository. */
@@ -23,6 +24,8 @@ export interface User {
   drawingColors: string[];
   /** The tools pinned to the chart's tool rail, and the tool each group last showed. */
   toolPrefs: ToolPrefs;
+  /** The markets on the dashboard watchlist, in order. */
+  watchlist: string[];
 }
 
 const publicColumns = {
@@ -35,6 +38,7 @@ const publicColumns = {
   drawingDefaults: users.drawingDefaults,
   drawingColors: users.drawingColors,
   toolPrefs: users.toolPrefs,
+  watchlist: users.watchlist,
 };
 
 function toUser(row: {
@@ -47,6 +51,7 @@ function toUser(row: {
   drawingDefaults: Record<string, unknown> | null;
   drawingColors: string[] | null;
   toolPrefs: Record<string, unknown> | null;
+  watchlist: string[] | null;
 }): User {
   return {
     id: row.id,
@@ -60,6 +65,7 @@ function toUser(row: {
     drawingDefaults: styleSchema.safeParse(row.drawingDefaults).data ?? null,
     drawingColors: savedColorsSchema.safeParse(row.drawingColors ?? []).data ?? [],
     toolPrefs: toolPrefsSchema.safeParse(row.toolPrefs ?? {}).data ?? { pinned: [], last: {} },
+    watchlist: cleanWatchlist(row.watchlist),
   };
 }
 
@@ -133,7 +139,7 @@ export class UsersRepository {
   /** Saves the user's own settings. Only what is given changes. */
   async updatePreferences(
     id: string,
-    changes: { theme?: Theme; verifyBannerDismissed?: true; drawingDefaults?: DrawingStyle; drawingColors?: string[]; toolPrefs?: ToolPrefs },
+    changes: { theme?: Theme; verifyBannerDismissed?: true; drawingDefaults?: DrawingStyle; drawingColors?: string[]; toolPrefs?: ToolPrefs; watchlist?: string[] },
   ): Promise<User | null> {
     const set: Partial<typeof users.$inferInsert> = { updatedAt: new Date() };
     if (changes.theme) set.theme = changes.theme;
@@ -141,6 +147,7 @@ export class UsersRepository {
     if (changes.drawingDefaults) set.drawingDefaults = changes.drawingDefaults;
     if (changes.drawingColors) set.drawingColors = changes.drawingColors;
     if (changes.toolPrefs) set.toolPrefs = changes.toolPrefs;
+    if (changes.watchlist) set.watchlist = changes.watchlist;
     const [row] = await this.db.update(users).set(set).where(eq(users.id, id)).returning(publicColumns);
     return row ? toUser(row) : null;
   }

@@ -1,4 +1,4 @@
-import { ProviderLimitError, TIMEFRAME_SECONDS, type Candle, type CandleQuery, type MarketDataProvider, type ProviderId } from '../../src/market-data/market-data.types.js';
+import { ProviderLimitError, TIMEFRAME_SECONDS, type Candle, type CandleQuery, type MarketDataProvider, type ProviderId, type ProviderQuote } from '../../src/market-data/market-data.types.js';
 
 /** A provider that answers from memory and records how often it was asked, for tests. */
 export class FakeProvider implements MarketDataProvider {
@@ -8,6 +8,20 @@ export class FakeProvider implements MarketDataProvider {
   cost = 1;
   /** 1 = the newest candle is the previous period's: the new one has not been published yet. */
   lag = 0;
+
+  /** What it says when asked for quotes, by the provider's name for the instrument. A name not in here gets no answer. */
+  quotes: Record<string, ProviderQuote> = {};
+  /** The instruments asked for, one entry per request. */
+  quoteCalls: string[][] = [];
+
+  async fetchQuotes(providerSymbols: string[], slot?: number): Promise<Record<string, ProviderQuote>> {
+    this.quoteCalls.push(providerSymbols);
+    this.slotsUsed.push(slot);
+    const limit = slot === undefined ? undefined : this.outOfCalls.get(slot);
+    if (limit) throw new ProviderLimitError(this.id, `key ${slot} is out of calls`, limit);
+    if (this.failWith) throw this.failWith;
+    return Object.fromEntries(providerSymbols.flatMap((name) => (this.quotes[name] ? [[name, this.quotes[name]!]] : [])));
+  }
 
   /** Which key slot each call used. */
   slotsUsed: Array<number | undefined> = [];

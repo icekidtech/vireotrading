@@ -39,6 +39,8 @@ export interface MarketDataProvider {
   readonly id: ProviderId;
   /** The numbers of the API keys this provider holds (1, 2, 3), when it has more than one to share the load. Default: one. */
   readonly keySlots?: readonly number[];
+  /** Latest price and previous day's close for these instruments (the provider's names), where it can say. Missing ones are left out. */
+  fetchQuotes?(providerSymbols: string[], slot?: number): Promise<Record<string, ProviderQuote>>;
   /** Candles in ascending time order, as the provider reports them. `slot` says which of its keys to use. */
   fetchCandles(query: CandleQuery, slot?: number): Promise<Candle[]>;
   /** How many of the provider's requests (against its rate limit) this query is expected to use. Default 1. */
@@ -46,6 +48,14 @@ export interface MarketDataProvider {
 }
 
 export type ProviderId = 'alpaca' | 'twelvedata';
+
+/** A provider's latest price for an instrument, and where the day started: what the watchlist's change is measured from. */
+export interface ProviderQuote {
+  last: number;
+  previousClose: number;
+  /** Milliseconds since 1970: when the price was struck. */
+  at: number;
+}
 
 /** The provider answered, but not with candles we can use (bad key, unknown symbol, bad reply). */
 export class ProviderError extends Error {

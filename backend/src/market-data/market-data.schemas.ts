@@ -10,3 +10,13 @@ export const candlesQuerySchema = z.object({
   before: z.coerce.number().int().positive().optional(),
 });
 export type CandlesQuery = z.infer<typeof candlesQuerySchema>;
+
+export const quotesQuerySchema = z.object({
+  /** Market ids, comma separated: EURUSD,BTCUSD. */
+  symbols: z
+    .string()
+    .max(1000)
+    .transform((text) => text.split(',').map((id) => id.trim().toUpperCase()).filter(Boolean))
+    .pipe(z.array(z.string().regex(/^[A-Z0-9]{3,20}$/)).min(1).max(40)),
+});
+export type QuotesQuery = z.infer<typeof quotesQuerySchema>;

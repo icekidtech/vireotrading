@@ -1,72 +1,100 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { EventList } from "@/components/news/EventList";
-import { NewsItemList } from "@/components/news/NewsItemList";
-import { requireUser } from "@/lib/dal";
-import { closedText } from "@/lib/market";
-import { groupMarkets } from "@/lib/news";
-import { loadCalendar, loadMarketStatus, loadNews, serverNow } from "@/lib/news-server";
+import { cookies } from "next/headers";
+import { HeroStory, NewsCard } from "@/components/news/NewsCard";
+import { Watchlist } from "@/components/dashboard/Watchlist";
+import { backendFetch } from "@/lib/backend";
+import { getClientIp, requireUser } from "@/lib/dal";
+import { closedText, symbolsResponseSchema } from "@/lib/market";
+import { frontPage, groupMarkets } from "@/lib/news";
+import { loadMarketStatus, loadNews, loadQuotes, serverNow } from "@/lib/news-server";
+import { ACCESS_COOKIE } from "@/lib/session-cookies";
+import dashboard from "@/components/dashboard/dashboard.module.css";
 import newsStyles from "@/components/news/news.module.css";
 import styles from "../app.module.css";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
+const MARKS: Record<string, string> = { forex: "FX", metal: "XAU", crypto: "BTC" };
+
 export default async function DashboardPage() {
-  await requireUser();
-  const [markets, news, calendar] = await Promise.all([loadMarketStatus(), loadNews(6), loadCalendar(8)]);
+  const user = await requireUser();
+  const accessToken = (await cookies()).get(ACCESS_COOKIE)?.value;
+  const [markets, news, quotes, symbolsResponse] = await Promise.all([
+    loadMarketStatus(),
+    loadNews(12),
+    loadQuotes(user.watchlist),
+    backendFetch("/market/symbols", { accessToken, clientIp: await getClientIp() }),
+  ]);
+  const symbols = symbolsResponseSchema.safeParse(symbolsResponse.data);
   const groups = markets ? groupMarkets(markets) : [];
+  const front = news ? frontPage(news.items, 3, 0) : null;
   const now = serverNow();
 
   return (
-    <div data-roomy>
-      <h1 className={styles.pageTitle}>Dashboard</h1>
-      <p className={styles.pageIntro}>What is trading now, what is coming up, and what is moving the markets.</p>
+    <div data-roomy className={dashboard.layout}>
+      <div className={dashboard.head}>
+        <h1 className={styles.pageTitle}>Dashboard</h1>
+        <p className={styles.pageIntro}>What is trading now, what is moving the markets, and the prices you follow.</p>
+      </div>
 
-      <div className={newsStyles.grid}>
-        <section className={`${styles.panel} ${newsStyles.wide}`} aria-labelledby="markets-title">
-          <h2 id="markets-title" className={styles.panelTitle}>
-            Markets now
-          </h2>
-          {groups.length > 0 ? (
-            <div className={newsStyles.markets}>
-              {groups.map((group) => (
-                <Link key={group.category} href="/chart" className={`${newsStyles.market} ${group.open ? newsStyles.open : ""}`} style={{ textDecoration: "none", color: "inherit" }}>
-                  <span className={newsStyles.marketName}>
-                    <span className={newsStyles.dot} aria-hidden="true" />
-                    {group.label}
-                    <span className="visually-hidden">{group.open ? " is open" : " is closed"}</span>
+      <section className={dashboard.markets} aria-labelledby="markets-title">
+        <div className={dashboard.sectionHead}>
+          <h2 id="markets-title">Markets now</h2>
+          <Link href="/chart">Open the chart</Link>
+        </div>
+        {groups.length > 0 ? (
+          <div className={dashboard.marketCards}>
+            {groups.map((group) => (
+              <Link key={group.category} href="/chart" className={dashboard.marketCard} data-open={group.open} data-mark={MARKS[group.category] ?? ""}>
+                <span className={dashboard.marketTop}>
+                  <span className={dashboard.marketName}>{group.label}</span>
+                  <span className={dashboard.pill}>{group.open ? "Open" : "Closed"}</span>
+                </span>
+                <span>
+                  <span className={dashboard.marketCount}>
+                    {group.count} {group.count === 1 ? "market" : "markets"}
                   </span>
-                  <span className={newsStyles.marketNote}>
-                    {group.open ? `Open · ${group.count} ${group.count === 1 ? "market" : "markets"}` : (closedText({ open: false, opensAt: group.opensAt, reason: group.reason }) ?? "Closed")}
+                  <span className={dashboard.marketNote} style={{ display: "block", marginTop: 4 }}>
+                    {group.open ? "Trading now" : (closedText({ open: false, opensAt: group.opensAt, reason: group.reason }) ?? "Closed")}
                   </span>
-                </Link>
+                </span>
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <p className={dashboard.empty}>Market hours are not available right now.</p>
+        )}
+      </section>
+
+      <section className={dashboard.news} aria-labelledby="news-title">
+        <div className={dashboard.sectionHead}>
+          <h2 id="news-title">Latest news</h2>
+          <Link href="/news">All news</Link>
+        </div>
+        {front?.hero ? (
+          <>
+            <HeroStory item={front.hero} now={now} compact />
+            <div className={newsStyles.cards} style={{ marginTop: 14 }}>
+              {front.cards.map((item) => (
+                <NewsCard key={item.id} item={item} now={now} />
               ))}
             </div>
-          ) : (
-            <p className={newsStyles.empty}>Market hours are not available right now.</p>
-          )}
-        </section>
+          </>
+        ) : (
+          <p className={dashboard.empty}>{news ? "No headlines yet. They appear as the news sources report." : "News is not available right now."}</p>
+        )}
+      </section>
 
-        <section className={styles.panel} aria-labelledby="news-title">
-          <div className={newsStyles.panelHead}>
-            <h2 id="news-title" className={styles.panelTitle}>
-              Latest news
-            </h2>
-            <Link href="/news">All news</Link>
-          </div>
-          {news && news.items.length > 0 ? <NewsItemList items={news.items} now={now} showSummary={false} /> : <p className={newsStyles.empty}>{news ? "No headlines yet. They appear as the news sources report." : "News is not available right now."}</p>}
-        </section>
-
-        <section className={styles.panel} aria-labelledby="events-title">
-          <div className={newsStyles.panelHead}>
-            <h2 id="events-title" className={styles.panelTitle}>
-              Upcoming events
-            </h2>
-            <Link href="/news">Calendar</Link>
-          </div>
-          {calendar && calendar.events.length > 0 ? <EventList events={calendar.events} /> : <p className={newsStyles.empty}>{calendar ? "No events are listed yet." : "The calendar is not available right now."}</p>}
-        </section>
-      </div>
+      <aside className={dashboard.watch}>
+        {symbols.success ? (
+          <Watchlist symbols={symbols.data.symbols} initialIds={user.watchlist} initialQuotes={quotes} />
+        ) : (
+          <section className={styles.panel}>
+            <p className={dashboard.empty}>The watchlist is not available right now. Refresh the page in a moment.</p>
+          </section>
+        )}
+      </aside>
     </div>
   );
 }

@@ -1,0 +1,199 @@
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    "head"
+    "markets"
+    "watch"
+    "news";
+  gap: 18px;
+  margin-top: 0;
+}
+
+.head {
+  grid-area: head;
+}
+
+.markets {
+  grid-area: markets;
+}
+
+.news {
+  grid-area: news;
+}
+
+.watch {
+  grid-area: watch;
+  min-height: 460px;
+}
+
+@media (min-width: 1000px) {
+  /* The watchlist takes the whole right side, from the top of the page to the bottom. */
+  .layout {
+    grid-template-columns: minmax(0, 1fr) clamp(340px, 27vw, 470px);
+    grid-template-areas:
+      "head watch"
+      "markets watch"
+      "news watch";
+    grid-template-rows: auto auto 1fr;
+    column-gap: 24px;
+    row-gap: 22px;
+  }
+
+  .watch {
+    align-self: stretch;
+    min-height: calc(100vh - 130px);
+  }
+}
+
+.sectionHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.sectionHead h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.sectionHead h2::before {
+  content: "";
+  width: 4px;
+  height: 18px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.sectionHead a {
+  color: var(--accent);
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.sectionHead a:hover {
+  text-decoration: underline;
+}
+
+/* ---- markets now: one tinted card per kind of market ---- */
+
+.marketCards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 14px;
+}
+
+.marketCard {
+  --tone: #4caf7d;
+  position: relative;
+  display: flex;
+  min-height: 132px;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  overflow: hidden;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--tone) 22%, var(--surface)), var(--surface) 72%);
+  color: var(--text);
+  text-decoration: none;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.marketCard[data-open="false"] {
+  --tone: #d9a441;
+}
+
+.marketCard:hover,
+.marketCard:focus-visible {
+  border-color: var(--tone);
+  transform: translateY(-2px);
+}
+
+.marketCard::after {
+  content: attr(data-mark);
+  position: absolute;
+  right: 12px;
+  bottom: -8px;
+  color: var(--text);
+  font-size: 64px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  opacity: 0.07;
+  pointer-events: none;
+}
+
+.marketTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.marketName {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.pill {
+  padding: 2px 9px;
+  border-radius: 6px;
+  background: var(--tone);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.marketCount {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.marketNote {
+  color: color-mix(in srgb, var(--text) 75%, transparent);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.empty {
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+@media (max-width: 600px) {
+  /* three small cards in a row instead of three tall ones */
+  .marketCards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .marketCard {
+    min-height: 0;
+    gap: 6px;
+    padding: 12px 10px;
+  }
+
+  .marketCard::after,
+  .marketNote {
+    display: none;
+  }
+
+  .marketTop {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .marketName {
+    font-size: 14px;
+  }
+}

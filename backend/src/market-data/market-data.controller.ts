@@ -1,14 +1,18 @@
 import { Controller, Get, Query } from '@nestjs/common';
-import { candlesQuerySchema, type CandlesQuery } from './market-data.schemas.js';
+import { candlesQuerySchema, quotesQuerySchema, type CandlesQuery, type QuotesQuery } from './market-data.schemas.js';
 import { MarketDataService } from './market-data.service.js';
 import { TIMEFRAMES } from './market-data.types.js';
 import { marketSession } from './market-hours.js';
+import { QuotesService } from './quotes.service.js';
 import { SYMBOLS } from './symbols.js';
 
 /** Market data for the chart. Needs a signed-in user, like everything else. */
 @Controller('market')
 export class MarketDataController {
-  constructor(private readonly market: MarketDataService) {}
+  constructor(
+    private readonly market: MarketDataService,
+    private readonly quotes: QuotesService,
+  ) {}
 
   @Get('symbols')
   symbols() {
@@ -20,6 +24,12 @@ export class MarketDataController {
   status() {
     const now = Date.now();
     return { markets: SYMBOLS.map((symbol) => ({ id: symbol.id, name: symbol.name, category: symbol.category, ...marketSession(symbol, now) })) };
+  }
+
+  /** The latest price and the change since yesterday's close for some markets (the watchlist). */
+  @Get('quotes')
+  async latest(@Query({ schema: quotesQuerySchema }) query: QuotesQuery) {
+    return { quotes: await this.quotes.getQuotes(query.symbols) };
   }
 
   @Get('candles')

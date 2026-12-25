@@ -7,6 +7,7 @@ import {
   type Candle,
   type MarketDataProvider,
   type ProviderId,
+  type ProviderQuote,
   type Timeframe,
 } from './market-data.types.js';
 import { marketSession, type MarketSession } from './market-hours.js';
@@ -137,6 +138,60 @@ export class MarketDataService {
 
     this.inFlight.set(key, promise);
     return promise;
+  }
+
+  /**
+   * The latest price and the previous close of these markets, asked of their providers within the same call budgets as
+   * candles. Alpaca answers for all its coins in one request; Twelve Data charges a credit for each market, so each is
+   * taken from that market's own share of the minute. Markets that could not be asked or did not answer are left out.
+   */
+  async fetchQuotes(symbolIds: string[]): Promise<Record<string, ProviderQuote>> {
+    const result: Record<string, ProviderQuote> = {};
+    const byProvider = new Map<ProviderId, NonNullable<ReturnType<typeof findSymbol>>[]>();
+    for (const id of symbolIds) {
+      const symbol = findSymbol(id);
+      if (symbol) byProvider.set(symbol.provider, [...(byProvider.get(symbol.provider) ?? []), symbol]);
+    }
+
+    for (const [providerId, symbols] of byProvider) {
+      const provider = this.providers.find((candidate) => candidate.id === providerId);
+      if (!provider?.fetchQuotes) continue;
+      try {
+        if (providerId === 'twelvedata') {
+          for (const symbol of symbols) {
+            const quotes = await this.quoteWithKeys(provider, providerId, symbol.id, [symbol.providerSymbol]);
+            const quote = quotes?.[symbol.providerSymbol];
+            if (quote) result[symbol.id] = quote;
+          }
+        } else {
+          const quotes = await this.quoteWithKeys(provider, providerId, 'QUOTES', symbols.map((symbol) => symbol.providerSymbol));
+          for (const symbol of symbols) {
+            const quote = quotes?.[symbol.providerSymbol];
+            if (quote) result[symbol.id] = quote;
+          }
+        }
+      } catch (error) {
+        this.logger.warn(`Quotes from ${providerId} failed: ${error instanceof Error ? error.message : 'unknown error'}`);
+      }
+    }
+    return result;
+  }
+
+  /** One quote request within the budget, moving to another key if one says it is used up. Null when the budget does not allow it. */
+  private async quoteWithKeys(provider: MarketDataProvider, providerId: ProviderId, market: string, providerSymbols: string[]): Promise<Record<string, ProviderQuote> | null> {
+    const keys = provider.keySlots?.length ?? 1;
+    for (let attempt = 1; ; attempt++) {
+      const slot = await this.budget.takeSlot(providerId, market, 1);
+      if (slot === null) return null;
+      try {
+        return await provider.fetchQuotes!(providerSymbols, slot);
+      } catch (error) {
+        if (!(error instanceof ProviderLimitError)) throw error;
+        await this.budget.markSlotOff(providerId, slot, error.resets);
+        this.logger.warn(`${providerId} key ${slot} has reached its limit for the ${error.resets}${attempt < keys ? '; trying another key' : ''}`);
+        if (attempt >= keys) return null;
+      }
+    }
   }
 
   private async fetchFromProvider(providerId: ProviderId, market: string, providerSymbol: string, timeframe: Timeframe, limit: number, before?: number): Promise<Candle[]> {

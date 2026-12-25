@@ -5,6 +5,7 @@ import { CacheModule } from '../cache/cache.module.js';
 import { MARKET_PROVIDERS, MarketDataService, PROVIDER_CALLS_PER_DAY, PROVIDER_CALLS_PER_MINUTE } from './market-data.service.js';
 import { twelveDataKeyReport, twelveDataKeys, type TwelveDataKeyEnv } from './provider-keys.js';
 import { MarketDataController } from './market-data.controller.js';
+import { QuotesService } from './quotes.service.js';
 import type { MarketDataProvider } from './market-data.types.js';
 import { AlpacaProvider } from './providers/alpaca.provider.js';
 import { TwelveDataProvider } from './providers/twelvedata.provider.js';
@@ -66,6 +67,7 @@ const twelveEnv = (config: ConfigService<Env, true>): TwelveDataKeyEnv => ({
     },
     MarketDataService,
     LiveFeedService,
+    QuotesService,
   ],
   exports: [MarketDataService],
 })

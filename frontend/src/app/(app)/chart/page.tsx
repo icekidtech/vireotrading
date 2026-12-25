@@ -10,12 +10,15 @@ import styles from "../app.module.css";
 
 export const metadata: Metadata = { title: "Chart" };
 
-export default async function ChartPage() {
+export default async function ChartPage({ searchParams }: { searchParams: Promise<{ market?: string | string[] }> }) {
   const user = await requireUser();
   const accessToken = (await cookies()).get(ACCESS_COOKIE)?.value;
   const response = await backendFetch("/market/symbols", { accessToken, clientIp: await getClientIp() });
   const parsed = symbolsResponseSchema.safeParse(response.data);
   const symbols = response.status === 200 && parsed.success ? parsed.data.symbols : [];
+  // A link such as /chart?market=EURUSD opens the chart on that market, if we offer it.
+  const wanted = (await searchParams).market;
+  const initialSymbol = typeof wanted === "string" ? symbols.find((s) => s.id === wanted.toUpperCase())?.id : undefined;
 
   return (
     <>
@@ -23,7 +26,7 @@ export default async function ChartPage() {
       <p className={styles.pageIntro}>Gold, 30+ crypto pairs and six currency pairs, from the 1-minute chart to the weekly.</p>
       <div className={styles.sections}>
         {symbols.length > 0 ? (
-          <PriceChart symbols={symbols} defaultStyle={user.drawingDefaults ?? DEFAULT_STYLE} savedColors={user.drawingColors} toolPrefs={user.toolPrefs} />
+          <PriceChart symbols={symbols} initialSymbol={initialSymbol} defaultStyle={user.drawingDefaults ?? DEFAULT_STYLE} savedColors={user.drawingColors} toolPrefs={user.toolPrefs} />
         ) : (
           <section className={`${styles.panel} ${styles.empty}`} role="alert">
             <h2 className={styles.emptyTitle}>Markets aren&apos;t available right now</h2>

@@ -2,6 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { backendFetch } from "./backend";
 import { getClientIp } from "./dal";
+import { quotesResponseSchema, type Quote } from "./watchlist";
 import {
   calendarResponseSchema,
   marketStatusSchema,
@@ -38,4 +39,11 @@ export async function loadCalendar(limit: number): Promise<{ events: CalendarEve
 export async function loadMarketStatus(): Promise<MarketStatus[] | null> {
   const parsed = marketStatusSchema.safeParse(await get("/market/status"));
   return parsed.success ? parsed.data.markets : null;
+}
+
+/** The watchlist's first prices, so the panel is filled when the page arrives. Empty if the backend cannot say. */
+export async function loadQuotes(ids: string[]): Promise<Quote[]> {
+  if (ids.length === 0) return [];
+  const parsed = quotesResponseSchema.safeParse(await get(`/market/quotes?symbols=${encodeURIComponent(ids.join(","))}`));
+  return parsed.success ? parsed.data.quotes : [];
 }

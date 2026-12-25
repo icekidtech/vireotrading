@@ -713,3 +713,11 @@
 .calendarGrid li {
   break-inside: avoid;
 }
+
+.heroCompact {
+  min-height: 260px;
+}
+
+.heroCompact .heroTitle {
+  font-size: clamp(22px, 2.4vw, 32px);
+}

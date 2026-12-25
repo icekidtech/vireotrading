@@ -7,6 +7,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how entries and commit messages are w
 ## [Unreleased]
 
 ### Changed
+- Dashboard: a Watchlist panel takes the whole right side, replacing the "Upcoming events" card (the calendar is on the
+  News page). Each market shows Last, Chg and Chg%, in sections for Forex, Metals and Crypto. Prices are live where the
+  data plan streams them (a green dot) and update every few minutes where it does not. Add (+) and remove markets;
+  the list is saved to the account (`users.watchlist`; run `pnpm migrate`). A row opens the chart on that market
+  (`/chart?market=EURUSD`). The market and news cards on the dashboard use the same look as the News page.
 - The News page is laid out like a news front page: a strip of the latest stories, a featured story beside a dark
   "Upcoming events" panel, "Don't miss" cards with a numbered "Top stories" list, the full searchable headline grid,
   and the economic calendar below. Stories are tinted by their currency, with the code as a watermark (no photos: the
@@ -16,6 +21,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how entries and commit messages are w
   Panels have less padding on phones.
 
 ### Added
+- `GET /market/quotes?symbols=...` (latest price and change since the previous close). The price comes from the live feed
+  when there is one (no provider call); otherwise from Alpaca (all coins in one request) or Twelve Data (one credit
+  per market, within the same budgets and keys as the charts), and only while someone is looking. Previous close
+  refreshes every 5 minutes for crypto, every 15 for pairs with no live price, every 6 hours for ones with. A closed
+  market is not asked again.
 - News and dashboard. A News page with headlines (filter by currency or source, search, load more) and an upcoming
   economic events list in UTC. The dashboard now shows which markets are open (and when closed ones open), the latest
   headlines and the next events, instead of the "open the chart" card.

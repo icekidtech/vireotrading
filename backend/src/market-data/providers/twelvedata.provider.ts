@@ -4,6 +4,7 @@ import {
   ProviderLimitError,
   ProviderUnavailableError,
   type Candle,
+  type ProviderQuote,
   type CandleQuery,
   type MarketDataProvider,
   type Timeframe,
@@ -21,6 +22,7 @@ const INTERVALS: Record<Timeframe, string> = {
 };
 
 const BASE_URL = 'https://api.twelvedata.com/time_series';
+const QUOTE_URL = 'https://api.twelvedata.com/quote';
 const TIMEOUT_MS = 15_000;
 /** Twelve Data returns at most this many candles per request. */
 export const TWELVE_DATA_MAX_PER_REQUEST = 5000;
@@ -38,6 +40,16 @@ const responseSchema = z.object({
   code: z.number().optional(),
   message: z.string().optional(),
   values: z.array(valueSchema).optional(),
+});
+
+const quoteSchema = z.object({
+  status: z.string().optional(),
+  code: z.number().optional(),
+  message: z.string().optional(),
+  close: z.string().optional(),
+  previous_close: z.string().optional(),
+  last_quote_at: z.number().optional(),
+  timestamp: z.number().optional(),
 });
 
 /** Twelve Data reports a candle's time as text, "2026-12-23 14:15:00" or "2026-12-23" for daily and weekly. It is UTC. */
@@ -65,6 +77,40 @@ export class TwelveDataProvider implements MarketDataProvider {
     const list = typeof keys === 'string' ? [{ slot: 1, key: keys }] : keys;
     this.keys = new Map(list.map((entry) => [entry.slot, entry.key]));
     this.keySlots = list.map((entry) => entry.slot);
+  }
+
+  /** The latest price and the previous close of one instrument (costs one credit). */
+  async fetchQuotes(providerSymbols: string[], slot: number = this.keySlots[0]!): Promise<Record<string, ProviderQuote>> {
+    const apiKey = this.keys.get(slot);
+    if (apiKey === undefined) throw new ProviderError(this.id, `No Twelve Data key in slot ${slot}`);
+    const quotes: Record<string, ProviderQuote> = {};
+    for (const providerSymbol of providerSymbols) {
+      let response: Response;
+      try {
+        response = await this.fetchImpl(`${QUOTE_URL}?${new URLSearchParams({ symbol: providerSymbol, timezone: 'UTC' })}`, {
+          headers: { Authorization: `apikey ${apiKey}`, Accept: 'application/json' },
+          signal: AbortSignal.timeout(TIMEOUT_MS),
+        });
+      } catch {
+        throw new ProviderUnavailableError(this.id, 'Twelve Data did not answer');
+      }
+      if (response.status >= 500) throw new ProviderUnavailableError(this.id, `Twelve Data answered ${response.status}`);
+      const parsed = quoteSchema.safeParse(await response.json().catch(() => null));
+      if (!parsed.success) throw new ProviderError(this.id, 'Twelve Data sent an unexpected reply');
+      if (parsed.data.status === 'error') {
+        if (parsed.data.code === 429) {
+          const resets = /\bday\b|daily/i.test(parsed.data.message ?? '') ? 'day' : 'minute';
+          throw new ProviderLimitError(this.id, `Twelve Data rate limit reached (key slot ${slot}, ${resets})`, resets);
+        }
+        throw new ProviderError(this.id, `Twelve Data refused the request (code ${parsed.data.code ?? 'unknown'})`);
+      }
+      const last = Number(parsed.data.close);
+      const previousClose = Number(parsed.data.previous_close);
+      if (!(last > 0) || !(previousClose > 0)) continue;
+      const seconds = parsed.data.last_quote_at ?? parsed.data.timestamp;
+      quotes[providerSymbol] = { last, previousClose, at: seconds ? seconds * 1000 : Date.now() };
+    }
+    return quotes;
   }
 
   async fetchCandles(query: CandleQuery, slot: number = this.keySlots[0]!): Promise<Candle[]> {

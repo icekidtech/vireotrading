@@ -7,6 +7,7 @@ import { backendFetch, firstForwardedIp } from "./backend";
 import { drawingStyleSchema, savedColorsSchema } from "./drawings";
 import { cleanToolPrefs } from "./tool-groups";
 import { themeSchema } from "./schemas";
+import { watchlistIdsSchema } from "./watchlist";
 import { ACCESS_COOKIE } from "./session-cookies";
 
 // Data access layer: the only place pages read the signed-in user. It asks the backend, so a
@@ -22,6 +23,8 @@ const userSchema = z.object({
   drawingDefaults: drawingStyleSchema.nullable().catch(null),
   drawingColors: savedColorsSchema.catch([]),
   toolPrefs: z.unknown().transform(cleanToolPrefs),
+  /** The markets on the dashboard watchlist, in order. */
+  watchlist: watchlistIdsSchema.catch([]),
 });
 
 export type CurrentUser = z.infer<typeof userSchema>;

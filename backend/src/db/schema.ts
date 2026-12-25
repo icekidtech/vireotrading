@@ -13,6 +13,8 @@ export const users = pgTable('users', {
   drawingColors: jsonb('drawing_colors').$type<string[]>(),
   /** The tools pinned to the top of the chart's tool rail, and the tool each group last showed. Null: none yet. */
   toolPrefs: jsonb('tool_prefs').$type<Record<string, unknown>>(),
+  /** The markets on the user's dashboard watchlist, in order. Null: never changed, so the default list is shown. */
+  watchlist: jsonb('watchlist').$type<string[]>(),
   /** The colour theme the user chose; follows them to every device. */
   theme: text().notNull().default('teal'),
   /** Set when the owner proves control of the address (verification link, or a password reset link). */

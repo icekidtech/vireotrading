@@ -33,10 +33,10 @@ export function NewsCard({ item, now, size = "normal" }: { item: NewsItem; now: 
 }
 
 /** The featured story: big, with its summary and a button to the original. */
-export function HeroStory({ item, now }: { item: NewsItem; now: number }) {
+export function HeroStory({ item, now, compact = false }: { item: NewsItem; now: number; compact?: boolean }) {
   const code = toneOf(item);
   return (
-    <article className={`${styles.tone} ${styles.hero}`} data-code={code} data-tone={code}>
+    <article className={`${styles.tone} ${styles.hero} ${compact ? styles.heroCompact : ""}`} data-code={code} data-tone={code}>
       <div className={styles.badges}>
         <span className={styles.badge}>Featured</span>
         {item.currencies.slice(0, 3).map((c) => (

@@ -128,8 +128,8 @@ function toolHint(tool: Tool, stay: boolean): string | null {
   }
 }
 
-export function PriceChart({ symbols, defaultStyle, savedColors, toolPrefs }: { symbols: MarketSymbol[]; defaultStyle: DrawingStyle; savedColors: string[]; toolPrefs: ToolPrefs }) {
-  const [symbol, setSymbol] = useState(symbols[0]?.id ?? "");
+export function PriceChart({ symbols, initialSymbol, defaultStyle, savedColors, toolPrefs }: { symbols: MarketSymbol[]; initialSymbol?: string; defaultStyle: DrawingStyle; savedColors: string[]; toolPrefs: ToolPrefs }) {
+  const [symbol, setSymbol] = useState(initialSymbol ?? symbols[0]?.id ?? "");
   // How many decimals this market's prices have (5 for EUR/USD, 3 for the yen pairs, 2 for gold and Bitcoin). Set before
   // anything below rounds or shows a price, and read by all of it.
   const decimals = symbols.find((s) => s.id === symbol)?.decimals ?? 2;

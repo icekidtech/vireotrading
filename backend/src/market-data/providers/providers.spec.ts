@@ -174,3 +174,41 @@ describe('TwelveDataProvider with several keys', () => {
     expect(minute.message).not.toContain('SECRETKEY');
   });
 });
+
+describe('quotes', () => {
+  it('Alpaca: the latest trade and yesterday\'s close of many coins from one request, skipping a coin with no previous day', async () => {
+    const body = {
+      snapshots: {
+        'BTC/USD': { latestTrade: { p: 50_176.5, t: '2026-12-25T09:55:14.947385823Z' }, dailyBar: { c: 50_209.1 }, prevDailyBar: { c: 49_182.25 } },
+        'SHIB/USD': { latestTrade: { p: 0.00000319, t: '2026-12-24T05:36:34Z' }, prevDailyBar: { c: 0.000003225 } },
+        'NEW/USD': { latestTrade: { p: 1, t: '2026-12-25T09:55:14Z' } },
+      },
+    };
+    const fetchImpl = vi.fn().mockResolvedValue(json(body));
+    const quotes = await new AlpacaProvider({ keyId: 'KEY', secretKey: 'SECRET' }, fetchImpl).fetchQuotes(['BTC/USD', 'SHIB/USD', 'NEW/USD']);
+    expect(Object.keys(quotes)).toEqual(['BTC/USD', 'SHIB/USD']);
+    expect(quotes['BTC/USD']).toEqual({ last: 50_176.5, previousClose: 49_182.25, at: Date.parse('2026-12-25T09:55:14.947Z') });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(String(fetchImpl.mock.calls[0]![0])).toContain('BTC%2FUSD%2CSHIB%2FUSD');
+    await expect(new AlpacaProvider({ keyId: 'K', secretKey: 'S' }, vi.fn().mockResolvedValue(json({}, 429))).fetchQuotes(['BTC/USD'])).rejects.toBeInstanceOf(ProviderUnavailableError);
+    expect(await new AlpacaProvider({ keyId: 'K', secretKey: 'S' }, vi.fn()).fetchQuotes([])).toEqual({});
+  });
+
+  it('Twelve Data: the price and the previous close, with the key in a header', async () => {
+    const body = { symbol: 'EUR/USD', close: '1.07044', previous_close: '1.07071', change: '-0.00027', last_quote_at: 1798192500, is_market_open: true };
+    const fetchImpl = vi.fn().mockResolvedValue(json(body));
+    const quotes = await new TwelveDataProvider([{ slot: 2, key: 'SECRETKEY' }], fetchImpl).fetchQuotes(['EUR/USD'], 2);
+    expect(quotes['EUR/USD']).toEqual({ last: 1.07044, previousClose: 1.07071, at: 1798192500000 });
+    expect(String(fetchImpl.mock.calls[0]![0])).not.toContain('SECRETKEY');
+    expect((fetchImpl.mock.calls[0]![1] as RequestInit).headers).toMatchObject({ Authorization: 'apikey SECRETKEY' });
+  });
+
+  it('Twelve Data: says which limit a key hit, and refuses an unexpected reply', async () => {
+    const limited = new TwelveDataProvider('K', vi.fn().mockResolvedValue(json({ status: 'error', code: 429, message: 'You have run out of API credits for the day.' })));
+    const error = await limited.fetchQuotes(['EUR/USD']).catch((e) => e);
+    expect(error).toBeInstanceOf(ProviderLimitError);
+    expect(error.resets).toBe('day');
+    await expect(new TwelveDataProvider('K', vi.fn().mockResolvedValue(json({ status: 'error', code: 400, message: 'bad' }))).fetchQuotes(['EUR/USD'])).rejects.toBeInstanceOf(ProviderError);
+    expect(await new TwelveDataProvider('K', vi.fn().mockResolvedValue(json({ close: '0', previous_close: '1' }))).fetchQuotes(['EUR/USD'])).toEqual({});
+  });
+});
