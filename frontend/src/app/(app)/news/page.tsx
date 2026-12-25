@@ -1,6 +1,11 @@
 import type { Metadata } from "next";
 import { EventList } from "@/components/news/EventList";
-import { HeroStory, NewsCard, NewsTicker, TopStories } from "@/components/news/NewsCard";
+import {
+  HeroStory,
+  NewsCard,
+  NewsTicker,
+  TopStories,
+} from "@/components/news/NewsCard";
 import { NewsFeed } from "@/components/news/NewsFeed";
 import { requireUser } from "@/lib/dal";
 import { frontPage } from "@/lib/news";
@@ -21,21 +26,28 @@ export default async function NewsPage() {
   return (
     <div data-roomy>
       <h1 className={styles.pageTitle}>News</h1>
-      <p className={styles.pageIntro}>Central bank statements, economic releases and market headlines that move currencies, gold and crypto.</p>
+      <p className={styles.pageIntro}>
+        Central bank statements and market headlines that move currencies, gold
+        and crypto.
+      </p>
 
       {news && front?.hero ? (
         <>
           <NewsTicker items={front.ticker} now={now} />
 
-          <div className={newsStyles.front}>
+          <div
+            className={`${newsStyles.front} ${events.length === 0 ? newsStyles.frontSolo : ""}`}
+          >
             <HeroStory item={front.hero} now={now} />
-            <aside className={newsStyles.dark} aria-labelledby="events-title">
-              <div className={newsStyles.darkHead}>
-                <h2 id="events-title">Upcoming events</h2>
-                <a href="#calendar">Full calendar</a>
-              </div>
-              {events.length > 0 ? <EventList events={events.slice(0, 8)} /> : <p className={newsStyles.empty}>{calendar ? "No events are listed yet." : "The calendar is not available right now."}</p>}
-            </aside>
+            {events.length > 0 ? (
+              <aside className={newsStyles.dark} aria-labelledby="events-title">
+                <div className={newsStyles.darkHead}>
+                  <h2 id="events-title">Upcoming events</h2>
+                  <a href="#calendar">Full calendar</a>
+                </div>
+                <EventList events={events.slice(0, 8)} />
+              </aside>
+            ) : null}
           </div>
 
           <div className={newsStyles.band}>
@@ -61,22 +73,36 @@ export default async function NewsPage() {
             <h2 id="all-headlines" className={newsStyles.sectionTitle}>
               All headlines
             </h2>
-            <NewsFeed initial={news} sources={news.sources.map(({ id, label }) => ({ id, label }))} />
+            <NewsFeed
+              initial={news}
+              sources={news.sources.map(({ id, label }) => ({ id, label }))}
+            />
           </section>
         </>
       ) : (
         <section className={`${styles.panel} ${newsStyles.block}`}>
-          <p className={newsStyles.empty}>{news ? "No headlines yet. They appear as the news sources report." : "News is not available right now. Try again in a moment."}</p>
+          <p className={newsStyles.empty}>
+            {news
+              ? "No headlines yet. They appear as the news sources report."
+              : "News is not available right now. Try again in a moment."}
+          </p>
         </section>
       )}
 
       {events.length > 0 ? (
-        <section id="calendar" className={newsStyles.block} aria-labelledby="calendar-title">
+        <section
+          id="calendar"
+          className={newsStyles.block}
+          aria-labelledby="calendar-title"
+        >
           <h2 id="calendar-title" className={newsStyles.sectionTitle}>
             Economic calendar
           </h2>
           <div className={styles.panel}>
-            <p className={styles.panelText}>Releases and decisions that can move the markets, in UTC. A red dot is high impact, an amber dot medium.</p>
+            <p className={styles.panelText}>
+              Releases and decisions that can move the markets, in UTC. A red
+              dot is high impact, an amber dot medium.
+            </p>
             <div className={`${styles.panelBody} ${newsStyles.calendarGrid}`}>
               <EventList events={events} />
             </div>
@@ -85,16 +111,22 @@ export default async function NewsPage() {
       ) : null}
 
       <p className={newsStyles.credits}>
-        Headlines link to the original publishers. News can lag behind the market and is not investment advice.
-        {credits.map((source) => (
+        Headlines link to the original publishers. News can lag behind the
+        market and is not investment advice.
+        {/*{credits.map((source) => (
           <span key={source.id}>
             {" "}
-            <a href={source.credit!.url} target="_blank" rel="noopener noreferrer">
+            <a
+              href={source.credit!.url}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
               {source.credit!.text}
             </a>
             .
           </span>
         ))}
+          */}
       </p>
     </div>
   );

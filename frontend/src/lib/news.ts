@@ -62,7 +62,7 @@ export type MarketStatus = z.infer<typeof marketStatusSchema>["markets"][number]
 export const newsQuerySchema = z.object({
   currency: z.string().regex(/^[A-Za-z]{2,6}$/).optional(),
   market: z.string().regex(/^[A-Za-z0-9]{3,20}$/).optional(),
-  source: z.enum(["fed", "ecb", "currents", "tradingview"]).optional(),
+  source: z.enum(["fed", "ecb", "currents"]).optional(),
   q: z.string().trim().min(1).max(60).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
   before: z.coerce.number().int().positive().optional(),

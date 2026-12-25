@@ -7,7 +7,6 @@ import { NEWS_FEEDS, NewsService, type NewsFeeds } from './news.service.js';
 import { DrizzleNewsStore, NEWS_STORE } from './news.store.js';
 import { centralBankFeed } from './sources/central-bank.js';
 import { currentsFeed } from './sources/currents.js';
-import { tradingViewCalendarFeed, tradingViewNewsFeed } from './sources/tradingview.js';
 
 @Module({
   imports: [CacheModule],
@@ -30,13 +29,8 @@ import { tradingViewCalendarFeed, tradingViewNewsFeed } from './sources/tradingv
           sources.push({ id: 'currents', label: 'Currents', credit: { text: 'Powered by Currents News API', url: 'https://currentsapi.services/' } });
         } else logger.warn('CURRENTS_API_KEY is not set: general finance news is off');
 
-        let calendar: NewsFeeds['calendar'] = null;
-        const tradingViewKey = config.get('TRADINGVIEW_DATA_API_KEY', { infer: true });
-        if (tradingViewKey) {
-          news.push(tradingViewNewsFeed(tradingViewKey));
-          calendar = tradingViewCalendarFeed(tradingViewKey);
-          sources.push({ id: 'tradingview', label: 'Market news' });
-        } else logger.warn('TRADINGVIEW_DATA_API_KEY is not set: forex headlines and the economic calendar are off');
+        // No economic calendar source for now: the feed slot is there, and the pages hide the calendar while it is empty.
+        const calendar: NewsFeeds['calendar'] = null;
 
         return { news, calendar, sources };
       },

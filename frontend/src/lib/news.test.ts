@@ -75,7 +75,7 @@ describe("frontPage", () => {
   const story = (id: string, source: string, minutesAgo: number, summary?: string): NewsItem => ({ id, title: id, url: "https://example.com/" + id, source, publisher: source, publishedAt: 1_000_000 - minutesAgo * 60_000, currencies: [], ...(summary && { summary }) });
 
   it("features the newest official story that has a summary, and shows nothing twice below the strip", () => {
-    const items = [story("t1", "tradingview", 1), story("t2", "tradingview", 2), story("e1", "ecb", 3), story("e2", "ecb", 4, "A summary"), story("f1", "fed", 5, "Another"), story("c1", "currents", 6), story("t3", "tradingview", 7), story("t4", "tradingview", 8), story("t5", "tradingview", 9), story("t6", "tradingview", 10)];
+    const items = [story("t1", "currents", 1), story("t2", "currents", 2), story("e1", "ecb", 3), story("e2", "ecb", 4, "A summary"), story("f1", "fed", 5, "Another"), story("c1", "currents", 6), story("t3", "currents", 7), story("t4", "currents", 8), story("t5", "currents", 9), story("t6", "currents", 10)];
     const page = frontPage(items);
     expect(page.hero!.id).toBe("e2");
     expect(page.ticker.map((i) => i.id)).toEqual(["t1", "t2", "e1", "e2"]);
@@ -83,12 +83,12 @@ describe("frontPage", () => {
     expect(new Set(below).size).toBe(below.length);
     expect(below).not.toContain("e2");
     expect(page.cards).toHaveLength(6);
-    expect(page.cards.map((i) => i.source)).toEqual(expect.arrayContaining(["tradingview", "ecb", "fed", "currents"]));
+    expect(page.cards.map((i) => i.source)).toEqual(expect.arrayContaining(["currents", "ecb", "fed", "currents"]));
     expect(page.cards.map((i) => i.publishedAt)).toEqual([...page.cards.map((i) => i.publishedAt)].sort((a, b) => b - a));
   });
 
   it("falls back to the newest story, and copes with few or none", () => {
-    expect(frontPage([story("t1", "tradingview", 1), story("t2", "tradingview", 2)]).hero!.id).toBe("t1");
+    expect(frontPage([story("t1", "currents", 1), story("t2", "currents", 2)]).hero!.id).toBe("t1");
     expect(frontPage([story("e1", "ecb", 1)]).hero!.id).toBe("e1");
     expect(frontPage([])).toEqual({ ticker: [], hero: null, cards: [], top: [] });
   });

@@ -68,7 +68,7 @@ describe('NewsService', () => {
     vi.setSystemTime(new Date('2026-12-26T00:05:00Z'));
     expect(await service.refresh(definition)).toBe(true);
 
-    const monthly = feed('tv', [item('b', 'tradingview', 'y', 1)], { intervalSeconds: 60, budget: { per: 'month', calls: 1 } });
+    const monthly = feed('other', [item('b', 'currents', 'y', 1)], { intervalSeconds: 60, budget: { per: 'month', calls: 1 } });
     const other = setup([monthly.definition]);
     await other.service.refresh(monthly.definition);
     vi.advanceTimersByTime(61_000);

@@ -266,7 +266,14 @@ export function PriceChart({ symbols, initialSymbol, defaultStyle, savedColors, 
     },
     [setTool],
   );
-  const toggleManager = useCallback(() => setManagerOpen((open) => !open), []);
+  const toggleManager = useCallback(() => {
+    const opening = !managerOpen;
+    setManagerOpen(opening);
+    // On a phone the panel opens under the chart, out of sight: bring it into view.
+    if (opening && window.matchMedia("(max-width: 860px)").matches) {
+      window.setTimeout(() => document.querySelector('[aria-label="Side panel"]')?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 60);
+    }
+  }, [managerOpen]);
 
   // A new market or timeframe starts at the normal view, whatever the last one was zoomed to.
   const { resetZoom } = drawing;
@@ -643,12 +650,12 @@ export function PriceChart({ symbols, initialSymbol, defaultStyle, savedColors, 
         {updatedAt ? `Updated ${new Date(updatedAt * 1000).toISOString().slice(11, 19)} UTC. ` : ""}
         Candles follow each data provider&apos;s own session times.
       </p>
-      <p className={styles.credit}>
+     {/*<p className={styles.credit}>
         <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">
           TradingView Lightweight Charts™
         </a>{" "}
         Copyright © 2025 TradingView, Inc.
-      </p>
+      </p>*/}
     </section>
   );
 }

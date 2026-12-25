@@ -3,7 +3,6 @@ import { NewsSourceError } from '../news.types.js';
 import { centralBankFeed } from './central-bank.js';
 import { currentsFeed } from './currents.js';
 import { parseRss } from './rss.js';
-import { tradingViewCalendarFeed, tradingViewNewsFeed } from './tradingview.js';
 
 const reply = (body: string, status = 200) => new Response(body, { status });
 const json = (body: unknown, status = 200) => reply(JSON.stringify(body), status);
@@ -86,55 +85,5 @@ describe('currentsFeed', () => {
     expect(error.message).not.toContain('SECRET');
     await expect(currentsFeed('K', vi.fn().mockResolvedValue(json({ hello: 1 }))).fetch()).rejects.toThrow(NewsSourceError);
     await expect(currentsFeed('K', vi.fn().mockResolvedValue(reply('<html>', 200))).fetch()).rejects.toThrow('not JSON');
-  });
-});
-
-describe('tradingViewNewsFeed', () => {
-  // The example in the service's documentation.
-  const body = {
-    success: true,
-    data: {
-      items: [
-        { id: 'tag:reuters.com,2026:newsml_L1N41401E:0', title: 'Dollar slips as yen gains', published: 1776765600, urgency: 2, permission: 'headline', relatedSymbols: [], storyPath: '/news/reuters.com,2026:newsml_L1N41401E:0-dollar/', provider: { id: 'reuters', name: 'Reuters', logo_id: 'reuters' } },
-        { id: 'no-path', title: 'Has no link', published: 1776765600 },
-      ],
-    },
-  };
-
-  it('makes headlines linking to the story, credited to the publisher', async () => {
-    const fetchImpl = vi.fn().mockResolvedValue(json(body));
-    const items = await tradingViewNewsFeed('SECRET', fetchImpl).fetch();
-    expect(items).toHaveLength(1);
-    expect(items[0]).toMatchObject({ source: 'tradingview', publisher: 'Reuters', url: 'https://www.tradingview.com/news/reuters.com,2026:newsml_L1N41401E:0-dollar/', publishedAt: 1776765600000, currencies: ['USD', 'JPY'] });
-    expect(String(fetchImpl.mock.calls[0]![0])).toContain('market=forex');
-    expect(String(fetchImpl.mock.calls[0]![0])).not.toContain('SECRET');
-  });
-
-  it('refuses an unexpected reply', async () => {
-    await expect(tradingViewNewsFeed('K', vi.fn().mockResolvedValue(json({ success: false }))).fetch()).rejects.toThrow(NewsSourceError);
-    await expect(tradingViewNewsFeed('K', vi.fn().mockResolvedValue(json({ error: 'quota' }, 402))).fetch()).rejects.toThrow('answered 402');
-  });
-});
-
-describe('tradingViewCalendarFeed', () => {
-  const body = { success: true, data: { status: 'ok', result: [
-    { id: '1', title: 'Non Farm Payrolls', country: 'US', date: '2026-12-26T13:30:00.000Z', currency: 'USD', importance: 1 },
-    { id: 2, title: 'CPI', country: 'DE', date: '2026-12-27T07:00:00.000Z', currency: 'EUR', importance: 0 },
-    { id: '3', title: 'Minor', country: 'CN', date: '2026-12-27T07:00:00.000Z', currency: 'CNY', importance: 0 },
-    { id: '4', title: 'Bad date', country: 'US', date: 'soon', currency: 'USD', importance: 1 },
-  ], total: 4 }, msg: 'Success' };
-
-  it('asks for the next week of medium and high impact events in our currencies', async () => {
-    const fetchImpl = vi.fn().mockResolvedValue(json(body));
-    const events = await tradingViewCalendarFeed('K', fetchImpl, () => Date.parse('2026-12-25T12:00:00Z')).fetch();
-    const url = new URL(String(fetchImpl.mock.calls[0]![0]));
-    expect(url.pathname).toBe('/api/calendar/economic');
-    expect(url.searchParams.get('from')).toBe(String(Date.parse('2026-12-25T12:00:00Z') / 1000));
-    expect(Number(url.searchParams.get('to')) - Number(url.searchParams.get('from'))).toBe(7 * 86_400);
-    expect(url.searchParams.get('min_importance')).toBe('0');
-    expect(events.map((e) => [e.title, e.currency, e.importance])).toEqual([
-      ['Non Farm Payrolls', 'USD', 'high'],
-      ['CPI', 'EUR', 'medium'],
-    ]);
   });
 });

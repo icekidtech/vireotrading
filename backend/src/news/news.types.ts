@@ -1,4 +1,4 @@
-export type NewsSourceId = 'fed' | 'ecb' | 'currents' | 'tradingview';
+export type NewsSourceId = 'fed' | 'ecb' | 'currents';
 
 /** One headline. Only the headline, a short summary and a link to the original: the article itself is never copied. */
 export interface NewsItem {

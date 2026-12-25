@@ -302,15 +302,19 @@
 }
 
 @media (max-width: 860px) {
+  /* Under the chart, across its full width, scrolling inside if it is long. */
   .manager {
-    position: absolute;
-    inset: auto 0 0 0;
-    z-index: 4;
+    grid-column: 1 / -1;
+    grid-row: 2;
     width: auto;
-    max-height: 55%;
-    border: 0;
+    max-height: min(60dvh, 520px);
+    border-left: 0;
     border-top: 1px solid var(--border);
     background: var(--surface-raised);
+  }
+
+  :global([data-focus="true"]) .manager {
+    max-height: 34dvh;
   }
 }
 

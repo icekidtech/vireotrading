@@ -20,7 +20,7 @@ describe('cleanText', () => {
 describe('safeUrl', () => {
   it('lets only http and https through', () => {
     expect(safeUrl('https://example.com/a?b=1')).toBe('https://example.com/a?b=1');
-    expect(safeUrl('/news/x/', 'https://www.tradingview.com')).toBe('https://www.tradingview.com/news/x/');
+    expect(safeUrl('/news/x/', 'https://news.example.com')).toBe('https://news.example.com/news/x/');
     for (const bad of ['javascript:alert(1)', 'data:text/html,hi', 'file:///etc/passwd', 'ftp://x.com', '', 'not a url', 5, null]) expect(safeUrl(bad)).toBeNull();
     expect(safeUrl(`https://a.com/${'x'.repeat(3000)}`)).toBeNull();
   });

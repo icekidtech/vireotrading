@@ -270,8 +270,17 @@
 }
 
 @media (max-width: 860px) {
+  /* On a phone the side panel goes under the chart, not over it: the chart keeps its own row, the panel gets the next. */
   .stage {
-    height: clamp(320px, calc(100dvh - 360px), 640px);
+    height: auto;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: clamp(320px, calc(100dvh - 360px), 640px) auto;
+  }
+
+  /* Full view on a phone: the chart always keeps room, and the page scrolls if the panel needs more. */
+  .wrap[data-focus="true"] .stage {
+    grid-template-rows: minmax(300px, 1fr) auto;
+    min-height: 0;
   }
 }
 
