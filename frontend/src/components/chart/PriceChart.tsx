@@ -34,6 +34,7 @@ import { SidePanel, ToolRail } from "./DrawingTools";
 import type { DrawingStyle } from "@/lib/drawings";
 import { useDrawings, type Tool } from "./useDrawings";
 import { useIndicators } from "./useIndicators";
+import { MarketPicker } from "./MarketPicker";
 import { useToolPrefs } from "./useToolPrefs";
 import type { ToolPrefs } from "@/lib/tool-groups";
 import styles from "./PriceChart.module.css";
@@ -44,7 +45,6 @@ const SHOW_ON_OPEN = 120;
 const LIVE_TICK_WINDOW_MS = 5000;
 /** The header and legend follow live prices at most this often; the chart itself updates on every price. */
 const READOUT_MS = 250;
-const MARKET_GROUPS: [string, string][] = [["metal", "Metals"], ["forex", "Forex"], ["crypto", "Crypto"]];
 const NO_LIVE_TEXT = "Live updates are not available for this market on our current data plan. Prices refresh about once a minute, so they can be slightly behind.";
 /** How many times a chart tries again by itself when the data provider is out of calls for the minute. */
 const AUTO_RETRIES = 3;
@@ -484,28 +484,14 @@ export function PriceChart({ symbols, defaultStyle, savedColors, toolPrefs }: { 
   return (
     <section className={styles.wrap} aria-label="Price chart" data-wide data-focus={focus}>
       <div className={styles.toolbar}>
-        <select
-          className={styles.marketSelect}
-          aria-label="Market"
+        <MarketPicker
+          symbols={symbols}
           value={symbol}
-          onChange={(event) => {
+          onChange={(id) => {
             autoRetries.current = 0;
-            setSymbol(event.target.value);
+            setSymbol(id);
           }}
-        >
-          {MARKET_GROUPS.map(([category, label]) => {
-            const group = symbols.filter((s) => s.category === category);
-            return group.length ? (
-              <optgroup key={category} label={label}>
-                {group.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.id} · {s.name}
-                  </option>
-                ))}
-              </optgroup>
-            ) : null;
-          })}
-        </select>
+        />
         <div className={styles.right}>
           <div className={styles.segment} role="radiogroup" aria-label="Timeframe">
             {TIMEFRAMES.map((tf) => (

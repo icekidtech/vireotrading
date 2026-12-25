@@ -7,6 +7,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how entries and commit messages are w
 ## [Unreleased]
 
 ### Added
+- Market picker: one button showing the current market opens a searchable, scrollable list with Forex, Crypto
+  and Metals tabs (arrow keys, Enter and Esc work; "eur/usd", "bitcoin" and "gold" all find their market).
 - 32 more crypto pairs (every USD pair Alpaca lists except stablecoins), each with its own price precision.
 - The chart says so when a market has no live stream on the current data plan, instead of only showing "Delayed".
 - Twelve Data free-plan limits: 8 calls a minute and a daily cap of 780 (of 800), shared fairly between markets.
