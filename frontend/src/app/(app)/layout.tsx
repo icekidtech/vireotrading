@@ -26,7 +26,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
           <SidebarToggle collapsed={collapsed} />
         </div>
         <nav className={styles.navMain} aria-label="Main">
-          <NavLinks items={["dashboard", "chart", "news"]} variant="sidebar" />
+          <NavLinks items={["dashboard", "chart", "playbooks", "news"]} variant="sidebar" />
         </nav>
         <nav className={styles.navFooter} aria-label="Account">
           <NavLinks items={["settings"]} variant="sidebar" />
@@ -59,7 +59,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
       </div>
 
       <nav className={styles.bottomNav} aria-label="Main">
-        <NavLinks items={["dashboard", "chart", "news", "settings"]} variant="bottom" />
+        <NavLinks items={["dashboard", "chart", "playbooks", "news", "settings"]} variant="bottom" />
       </nav>
     </div>
   );

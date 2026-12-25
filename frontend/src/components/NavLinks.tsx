@@ -29,6 +29,16 @@ const ITEMS = {
       </>
     ),
   },
+  playbooks: {
+    href: "/playbooks",
+    label: "Playbooks",
+    icon: (
+      <>
+        <path d="M5 4.5A2.5 2.5 0 0 1 7.5 2H19v17H7.5A2.5 2.5 0 0 0 5 21.5z" />
+        <path d="M5 4.5v17M9 7h6M9 11h6" />
+      </>
+    ),
+  },
   news: {
     href: "/news",
     label: "News",

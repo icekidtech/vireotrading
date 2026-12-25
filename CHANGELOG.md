@@ -6,10 +6,22 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how entries and commit messages are w
 
 ## [Unreleased]
 
+### Added
+- Playbooks: a strategy library. Each playbook sets out a trading approach as rules (how it works, what to look for,
+  entry, stop, target), a checklist to answer before a trade, where it goes wrong and common mistakes, the chart
+  tools it uses, and a market to practise on. First five (written by "Vireo Learning" as educational material, for
+  review): support and resistance bounce, trend pullback to a moving average, breakout and retest, Fibonacci
+  retracement pullback, fair value gap retracement. Browse and filter (level, style, market, timeframe, search),
+  save playbooks with a star (kept on the account: `users.playbook_bookmarks`, run `pnpm migrate`), tick the
+  checklist, and open the chart on the example market. Three are featured on the dashboard. `GET /playbooks` and
+  `GET /playbooks/:id`. No playbook states results or promises anything (a test checks the wording), and every page
+  carries a "not investment advice" notice. Adding one is adding a file under `backend/src/playbooks/content/`.
+
 ### Fixed
 - Chart page on a phone: the side panel (indicators, lines, line style) was drawn over the chart and the page header. It
   now opens under the chart, across its full width, and scrolls into view when opened from the button. In full view it
-  is limited in height so the chart keeps its room. Desktop and tablet-width layouts are unchanged.
+  is limited in height so the chart keeps its room. It starts closed on a phone or narrow window (open on a wide
+  screen), and once someone opens or closes it, their choice stands.
 
 ### Changed
 - Dashboard: a Watchlist panel takes the whole right side, replacing the "Upcoming events" card (the calendar is on the

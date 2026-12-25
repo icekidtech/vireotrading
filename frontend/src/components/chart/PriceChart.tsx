@@ -8,7 +8,7 @@ import {
   type ISeriesApi,
   type UTCTimestamp,
 } from "lightweight-charts";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   candlesResponseSchema,
   changeFromPrevious,
@@ -128,13 +128,25 @@ function toolHint(tool: Tool, stay: boolean): string | null {
   }
 }
 
+const NARROW = "(max-width: 860px)";
+const subscribeNarrow = (notify: () => void) => {
+  const query = window.matchMedia(NARROW);
+  query.addEventListener("change", notify);
+  return () => query.removeEventListener("change", notify);
+};
+const isNarrow = () => window.matchMedia(NARROW).matches;
+
 export function PriceChart({ symbols, initialSymbol, defaultStyle, savedColors, toolPrefs }: { symbols: MarketSymbol[]; initialSymbol?: string; defaultStyle: DrawingStyle; savedColors: string[]; toolPrefs: ToolPrefs }) {
   const [symbol, setSymbol] = useState(initialSymbol ?? symbols[0]?.id ?? "");
   // How many decimals this market's prices have (5 for EUR/USD, 3 for the yen pairs, 2 for gold and Bitcoin). Set before
   // anything below rounds or shows a price, and read by all of it.
   const decimals = symbols.find((s) => s.id === symbol)?.decimals ?? 2;
   setPriceDecimals(decimals);
-  const [managerOpen, setManagerOpen] = useState(true);
+  // The side panel starts open on a wide screen and closed on a phone, where it would sit under the chart. Once the user
+  // opens or closes it themselves, that choice stands. (The server cannot know the width, so it renders the wide case.)
+  const narrow = useSyncExternalStore(subscribeNarrow, isNarrow, () => false);
+  const [managerChoice, setManagerOpen] = useState<boolean | null>(null);
+  const managerOpen = managerChoice ?? !narrow;
   /** The chart fills the whole window: the most room for drawing. */
   const [focus, setFocus] = useState(false);
   const [timeframe, setTimeframe] = useState<Timeframe>("1d");
@@ -261,7 +273,9 @@ export function PriceChart({ symbols, initialSymbol, defaultStyle, savedColors, 
   const { setTool } = drawing;
   const chooseTool = useCallback(
     (next: Tool) => {
-      if (next !== "cursor") setManagerOpen(true); // the line's settings live in the side panel
+      // The line's settings live in the side panel: open it beside the chart. On a phone it would open out of sight under
+      // the chart, so there the button opens it.
+      if (next !== "cursor" && !isNarrow()) setManagerOpen(true);
       setTool(next);
     },
     [setTool],
@@ -270,7 +284,7 @@ export function PriceChart({ symbols, initialSymbol, defaultStyle, savedColors, 
     const opening = !managerOpen;
     setManagerOpen(opening);
     // On a phone the panel opens under the chart, out of sight: bring it into view.
-    if (opening && window.matchMedia("(max-width: 860px)").matches) {
+    if (opening && isNarrow()) {
       window.setTimeout(() => document.querySelector('[aria-label="Side panel"]')?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 60);
     }
   }, [managerOpen]);

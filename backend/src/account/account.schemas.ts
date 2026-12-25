@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { savedColorsSchema, styleSchema, toolPrefsSchema } from '../drawings/drawings.schemas.js';
 import { watchlistSchema } from '../market-data/watchlist.js';
+import { bookmarksSchema } from '../playbooks/bookmarks.js';
 import { THEMES } from '../users/themes.js';
 
 export const preferencesSchema = z
@@ -16,8 +17,10 @@ export const preferencesSchema = z
     toolPrefs: toolPrefsSchema.optional(),
     /** The markets on the dashboard watchlist, in order. May be empty. */
     watchlist: watchlistSchema.optional(),
+    /** The playbooks the user saved, as ids. May be empty. */
+    playbookBookmarks: bookmarksSchema.optional(),
   })
-  .refine((value) => value.theme !== undefined || value.verifyBannerDismissed !== undefined || value.drawingDefaults !== undefined || value.drawingColors !== undefined || value.toolPrefs !== undefined || value.watchlist !== undefined, {
+  .refine((value) => value.theme !== undefined || value.verifyBannerDismissed !== undefined || value.drawingDefaults !== undefined || value.drawingColors !== undefined || value.toolPrefs !== undefined || value.watchlist !== undefined || value.playbookBookmarks !== undefined, {
     message: 'Send at least one setting to change',
   });
 export type PreferencesBody = z.infer<typeof preferencesSchema>;

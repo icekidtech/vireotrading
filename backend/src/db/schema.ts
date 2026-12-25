@@ -15,6 +15,8 @@ export const users = pgTable('users', {
   toolPrefs: jsonb('tool_prefs').$type<Record<string, unknown>>(),
   /** The markets on the user's dashboard watchlist, in order. Null: never changed, so the default list is shown. */
   watchlist: jsonb('watchlist').$type<string[]>(),
+  /** The playbooks the user saved, as ids. Null: none yet. */
+  playbookBookmarks: jsonb('playbook_bookmarks').$type<string[]>(),
   /** The colour theme the user chose; follows them to every device. */
   theme: text().notNull().default('teal'),
   /** Set when the owner proves control of the address (verification link, or a password reset link). */

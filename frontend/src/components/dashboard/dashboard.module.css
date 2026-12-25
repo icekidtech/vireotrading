@@ -5,7 +5,8 @@
     "head"
     "markets"
     "watch"
-    "news";
+    "news"
+    "playbooks";
   gap: 18px;
   margin-top: 0;
 }
@@ -22,6 +23,10 @@
   grid-area: news;
 }
 
+.playbooks {
+  grid-area: playbooks;
+}
+
 .watch {
   grid-area: watch;
   min-height: 460px;
@@ -34,8 +39,9 @@
     grid-template-areas:
       "head watch"
       "markets watch"
-      "news watch";
-    grid-template-rows: auto auto 1fr;
+      "news watch"
+      "playbooks watch";
+    grid-template-rows: auto auto auto 1fr;
     column-gap: 24px;
     row-gap: 22px;
   }
@@ -196,4 +202,11 @@
   .marketName {
     font-size: 14px;
   }
+}
+
+/* cards on the dashboard: three across where the column allows it */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 226px), 1fr));
+  gap: 14px;
 }

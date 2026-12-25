@@ -2,15 +2,17 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { HeroStory, NewsCard } from "@/components/news/NewsCard";
+import { PlaybookCard } from "@/components/playbooks/PlaybookCard";
 import { Watchlist } from "@/components/dashboard/Watchlist";
 import { backendFetch } from "@/lib/backend";
 import { getClientIp, requireUser } from "@/lib/dal";
 import { closedText, symbolsResponseSchema } from "@/lib/market";
 import { frontPage, groupMarkets } from "@/lib/news";
+import { featured } from "@/lib/playbooks";
+import { loadPlaybooks } from "@/lib/playbooks-server";
 import { loadMarketStatus, loadNews, loadQuotes, serverNow } from "@/lib/news-server";
 import { ACCESS_COOKIE } from "@/lib/session-cookies";
 import dashboard from "@/components/dashboard/dashboard.module.css";
-import newsStyles from "@/components/news/news.module.css";
 import styles from "../app.module.css";
 
 export const metadata: Metadata = { title: "Dashboard" };
@@ -20,11 +22,12 @@ const MARKS: Record<string, string> = { forex: "FX", metal: "XAU", crypto: "BTC"
 export default async function DashboardPage() {
   const user = await requireUser();
   const accessToken = (await cookies()).get(ACCESS_COOKIE)?.value;
-  const [markets, news, quotes, symbolsResponse] = await Promise.all([
+  const [markets, news, quotes, symbolsResponse, library] = await Promise.all([
     loadMarketStatus(),
     loadNews(12),
     loadQuotes(user.watchlist),
     backendFetch("/market/symbols", { accessToken, clientIp: await getClientIp() }),
+    loadPlaybooks(),
   ]);
   const symbols = symbolsResponseSchema.safeParse(symbolsResponse.data);
   const groups = markets ? groupMarkets(markets) : [];
@@ -75,7 +78,7 @@ export default async function DashboardPage() {
         {front?.hero ? (
           <>
             <HeroStory item={front.hero} now={now} compact />
-            <div className={newsStyles.cards} style={{ marginTop: 14 }}>
+            <div className={dashboard.cards} style={{ marginTop: 14 }}>
               {front.cards.map((item) => (
                 <NewsCard key={item.id} item={item} now={now} />
               ))}
@@ -83,6 +86,22 @@ export default async function DashboardPage() {
           </>
         ) : (
           <p className={dashboard.empty}>{news ? "No headlines yet. They appear as the news sources report." : "News is not available right now."}</p>
+        )}
+      </section>
+
+      <section className={dashboard.playbooks} aria-labelledby="playbooks-title">
+        <div className={dashboard.sectionHead}>
+          <h2 id="playbooks-title">Playbooks</h2>
+          <Link href="/playbooks">All playbooks</Link>
+        </div>
+        {library && library.playbooks.length > 0 ? (
+          <div className={dashboard.cards}>
+            {featured(library.playbooks, user.playbookBookmarks, 3).map((playbook) => (
+              <PlaybookCard key={playbook.id} playbook={playbook} />
+            ))}
+          </div>
+        ) : (
+          <p className={dashboard.empty}>Playbooks are not available right now.</p>
         )}
       </section>
 

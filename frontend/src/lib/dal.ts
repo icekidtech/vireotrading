@@ -7,6 +7,7 @@ import { backendFetch, firstForwardedIp } from "./backend";
 import { drawingStyleSchema, savedColorsSchema } from "./drawings";
 import { cleanToolPrefs } from "./tool-groups";
 import { themeSchema } from "./schemas";
+import { bookmarkIdsSchema } from "./playbooks";
 import { watchlistIdsSchema } from "./watchlist";
 import { ACCESS_COOKIE } from "./session-cookies";
 
@@ -25,6 +26,8 @@ const userSchema = z.object({
   toolPrefs: z.unknown().transform(cleanToolPrefs),
   /** The markets on the dashboard watchlist, in order. */
   watchlist: watchlistIdsSchema.catch([]),
+  /** The playbooks the user saved. */
+  playbookBookmarks: bookmarkIdsSchema.catch([]),
 });
 
 export type CurrentUser = z.infer<typeof userSchema>;

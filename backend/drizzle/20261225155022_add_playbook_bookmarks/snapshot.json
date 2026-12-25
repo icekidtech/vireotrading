@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "ebffcfa3-4355-406e-ada7-b05134d4aae6",
+  "prevIds": [
+    "f2f6b091-9922-45bd-b298-503e66a828b2"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "users",
+        "playbook_bookmarks"
+      ],
+      "writes": [
+        "s|col|public.users.playbook_bookmarks",
+        "n|col|public.users.playbook_bookmarks",
+        "e|col|public.users.playbook_bookmarks"
+      ],
+      "reads": [
+        "n|tbl|public.users",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "users",
+        "name": "playbook_bookmarks",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

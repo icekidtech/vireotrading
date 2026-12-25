@@ -5,6 +5,7 @@ import type { Database } from '../db/database.js';
 import { legalAcceptances, users } from '../db/schema.js';
 import { savedColorsSchema, styleSchema, toolPrefsSchema, type DrawingStyle, type ToolPrefs } from '../drawings/drawings.schemas.js';
 import { cleanWatchlist } from '../market-data/watchlist.js';
+import { cleanBookmarks } from '../playbooks/bookmarks.js';
 import { DEFAULT_THEME, isTheme, type Theme } from './themes.js';
 
 /** What the rest of the app sees of a user. The password hash never leaves this repository. */
@@ -26,6 +27,8 @@ export interface User {
   toolPrefs: ToolPrefs;
   /** The markets on the dashboard watchlist, in order. */
   watchlist: string[];
+  /** The playbooks the user saved. */
+  playbookBookmarks: string[];
 }
 
 const publicColumns = {
@@ -39,6 +42,7 @@ const publicColumns = {
   drawingColors: users.drawingColors,
   toolPrefs: users.toolPrefs,
   watchlist: users.watchlist,
+  playbookBookmarks: users.playbookBookmarks,
 };
 
 function toUser(row: {
@@ -52,6 +56,7 @@ function toUser(row: {
   drawingColors: string[] | null;
   toolPrefs: Record<string, unknown> | null;
   watchlist: string[] | null;
+  playbookBookmarks: string[] | null;
 }): User {
   return {
     id: row.id,
@@ -66,6 +71,7 @@ function toUser(row: {
     drawingColors: savedColorsSchema.safeParse(row.drawingColors ?? []).data ?? [],
     toolPrefs: toolPrefsSchema.safeParse(row.toolPrefs ?? {}).data ?? { pinned: [], last: {} },
     watchlist: cleanWatchlist(row.watchlist),
+    playbookBookmarks: cleanBookmarks(row.playbookBookmarks),
   };
 }
 
@@ -139,7 +145,7 @@ export class UsersRepository {
   /** Saves the user's own settings. Only what is given changes. */
   async updatePreferences(
     id: string,
-    changes: { theme?: Theme; verifyBannerDismissed?: true; drawingDefaults?: DrawingStyle; drawingColors?: string[]; toolPrefs?: ToolPrefs; watchlist?: string[] },
+    changes: { theme?: Theme; verifyBannerDismissed?: true; drawingDefaults?: DrawingStyle; drawingColors?: string[]; toolPrefs?: ToolPrefs; watchlist?: string[]; playbookBookmarks?: string[] },
   ): Promise<User | null> {
     const set: Partial<typeof users.$inferInsert> = { updatedAt: new Date() };
     if (changes.theme) set.theme = changes.theme;
@@ -148,6 +154,7 @@ export class UsersRepository {
     if (changes.drawingColors) set.drawingColors = changes.drawingColors;
     if (changes.toolPrefs) set.toolPrefs = changes.toolPrefs;
     if (changes.watchlist) set.watchlist = changes.watchlist;
+    if (changes.playbookBookmarks) set.playbookBookmarks = changes.playbookBookmarks;
     const [row] = await this.db.update(users).set(set).where(eq(users.id, id)).returning(publicColumns);
     return row ? toUser(row) : null;
   }

@@ -11,7 +11,7 @@ import { ACCESS_COOKIE, REFRESH_COOKIE, sessionCookies } from "@/lib/session-coo
 //  3. a quick redirect for signed-out visitors. This is only a convenience check: every page and
 //     action still verifies the session with the backend before showing or changing anything.
 
-const PROTECTED_PREFIXES = ["/dashboard", "/chart", "/news", "/settings", "/api/market", "/api/drawings", "/api/indicators", "/api/news"];
+const PROTECTED_PREFIXES = ["/dashboard", "/chart", "/news", "/playbooks", "/settings", "/api/market", "/api/drawings", "/api/indicators", "/api/news"];
 const GUEST_ONLY_PATHS = ["/login", "/register"];
 
 const isProtected = (path: string) => PROTECTED_PREFIXES.some((p) => path === p || path.startsWith(`${p}/`));
