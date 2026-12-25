@@ -19,7 +19,7 @@ export default async function DashboardPage() {
             Your charts are ready
           </h2>
           <p className={styles.panelText}>
-            Gold, Bitcoin and six currency pairs, from the 1-minute chart to the weekly, with drawing tools and indicators.
+            Gold, 30+ crypto pairs and six currency pairs, from the 1-minute chart to the weekly, with drawing tools and indicators.
             AI marking is coming next, and will show up on the chart as it&apos;s released.
           </p>
           <Link href="/chart" className="button">

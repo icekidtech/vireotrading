@@ -23,6 +23,8 @@ export class ProviderBudget {
     private readonly callsPerMinute: Record<ProviderId, number>,
     /** The markets a provider covers: what the shares are divided between. */
     private readonly marketsOf: (provider: ProviderId) => string[],
+    /** Calls a provider allows in a day (UTC), where its plan has such a cap. */
+    private readonly callsPerDay: Partial<Record<ProviderId, number>> = {},
   ) {}
 
   /** Records that someone is looking at this market, so it is counted when the minute's calls are shared out. */
@@ -56,6 +58,11 @@ export class ProviderBudget {
     const total = await read(totalKey);
     if (total + charge > limit) return false;
 
+    // The day's cap comes first: once it is used, nothing more is fetched until UTC midnight.
+    const dayLimit = this.callsPerDay[provider];
+    const dayKey = `md:budget:${provider}:day:${new Date().toISOString().slice(0, 10)}`;
+    if (dayLimit !== undefined && (await read(dayKey)) + charge > dayLimit) return false;
+
     const own = await read(marketKey(market));
     if (own + charge > share) {
       // Past its own share: only what the other markets in use will not need.
@@ -69,6 +76,14 @@ export class ProviderBudget {
     if (now > limit) {
       await this.cache.increment(totalKey, 90, -charge);
       return false;
+    }
+    if (dayLimit !== undefined) {
+      const today = await this.cache.increment(dayKey, 26 * 3600, charge);
+      if (today > dayLimit) {
+        await this.cache.increment(dayKey, 26 * 3600, -charge);
+        await this.cache.increment(totalKey, 90, -charge);
+        return false;
+      }
     }
     await this.cache.increment(marketKey(market), 90, charge);
     return true;

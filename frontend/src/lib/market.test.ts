@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyTick, candlesQuerySchema, candlesToApply, periodStartSeconds, changeFromPrevious, INITIAL_CANDLES, mergeCandles, nextRefreshDelayMs, REFRESH_SECONDS, TIMEFRAMES, type Candle } from "./market";
+import { applyTick, candlesResponseSchema, closedText, candlesQuerySchema, candlesToApply, periodStartSeconds, changeFromPrevious, INITIAL_CANDLES, mergeCandles, nextRefreshDelayMs, REFRESH_SECONDS, TIMEFRAMES, type Candle } from "./market";
 
 const c = (time: number, close = 1): Candle => ({ time, open: 1, high: 2, low: 0.5, close });
 
@@ -170,5 +170,27 @@ describe("applyTick", () => {
     applyTick(held, { price: 500, time: at("2026-12-23T18:39:30Z") }, "1m");
     applyTick(held, { price: 500, time: at("2026-12-23T18:41:30Z") }, "1m");
     expect(JSON.stringify(held)).toBe(snapshot);
+  });
+});
+
+describe("closedText", () => {
+  it("says nothing about a market that is trading, or that we know nothing about", () => {
+    expect(closedText({ open: true })).toBeNull();
+    expect(closedText(null)).toBeNull();
+    expect(closedText(undefined)).toBeNull();
+  });
+
+  it("says why a market is closed and when it opens, in UTC", () => {
+    const sunday = Date.UTC(2026, 11, 27, 22, 0);
+    expect(closedText({ open: false, reason: "weekend", opensAt: sunday })).toBe("Market closed for the weekend · opens Sun 22:00 UTC");
+    expect(closedText({ open: false, reason: "daily break", opensAt: Date.UTC(2026, 11, 23, 23, 0) })).toBe("Market on its daily break · opens Wed 23:00 UTC");
+    expect(closedText({ open: false, reason: "weekend" })).toBe("Market closed for the weekend");
+  });
+
+  it("comes with the candles, and an older answer without it still reads", () => {
+    const base = { symbol: "EURUSD", timeframe: "1d", candles: [], stale: false, fetchedAt: 1 };
+    expect(candlesResponseSchema.safeParse({ ...base, market: { open: false, reason: "weekend", opensAt: 5, closedAt: 3 } }).success).toBe(true);
+    expect(candlesResponseSchema.safeParse(base).success).toBe(true);
+    expect(candlesResponseSchema.safeParse({ ...base, market: { open: "no" } }).success).toBe(false);
   });
 });

@@ -7,6 +7,17 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how entries and commit messages are w
 ## [Unreleased]
 
 ### Added
+- 32 more crypto pairs (every USD pair Alpaca lists except stablecoins), each with its own price precision.
+- The chart says so when a market has no live stream on the current data plan, instead of only showing "Delayed".
+- Twelve Data free-plan limits: 8 calls a minute and a daily cap of 780 (of 800), shared fairly between markets.
+- Six currency pairs (GBPJPY, EURUSD, GBPUSD, CHFJPY, AUDUSD, CADJPY) with per-market price precision.
+- Market-closed display: candle answers say whether the market is open; the chart shows
+  "Market closed for the weekend · opens Sun 22:00 UTC" (or a daily break). While a market is
+  closed, a copy saved after the close is served with no provider call.
+- Fair-share provider budget: each provider's calls per minute are split between the markets in use.
+- Live feeds stay subscribed from startup; symbols Twelve Data refuses to stream are remembered and
+  the chart shows "Delayed" for them instead of waiting.
+- The chart retries by itself (up to 3 times) when market data is briefly busy.
 - Backend: account sign-up, sign-in and sessions. `POST /auth/register`, `POST /auth/login`,
   `POST /auth/refresh`, `POST /auth/logout`, `POST /auth/logout-all` and `GET /auth/me`.
   Short-lived access tokens (JWT, 15 minutes) and single-use refresh tokens that rotate. Reusing a

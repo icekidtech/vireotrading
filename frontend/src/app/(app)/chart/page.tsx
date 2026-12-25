@@ -20,7 +20,7 @@ export default async function ChartPage() {
   return (
     <>
       <h1 className={styles.pageTitle}>Chart</h1>
-      <p className={styles.pageIntro}>Gold, Bitcoin and six currency pairs, from the 1-minute chart to the weekly.</p>
+      <p className={styles.pageIntro}>Gold, 30+ crypto pairs and six currency pairs, from the 1-minute chart to the weekly.</p>
       <div className={styles.sections}>
         {symbols.length > 0 ? (
           <PriceChart symbols={symbols} defaultStyle={user.drawingDefaults ?? DEFAULT_STYLE} savedColors={user.drawingColors} toolPrefs={user.toolPrefs} />

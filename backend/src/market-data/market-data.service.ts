@@ -8,13 +8,16 @@ import {
   type ProviderId,
   type Timeframe,
 } from './market-data.types.js';
+import { marketSession, type MarketSession } from './market-hours.js';
 import { ProviderBudget } from './provider-budget.js';
 import { findSymbol, SYMBOLS } from './symbols.js';
 
 export const MARKET_PROVIDERS = Symbol('MARKET_PROVIDERS');
 
 /** The most calls we make to each provider per minute, kept under their plans' limits. Raise when the plan is upgraded. Providers count each request they receive, so a load that needs several pages costs several. */
-export const PROVIDER_CALLS_PER_MINUTE: Record<ProviderId, number> = { twelvedata: 7, alpaca: 150 };
+export const PROVIDER_CALLS_PER_MINUTE: Record<ProviderId, number> = { twelvedata: 8, alpaca: 150 };
+/** Twelve Data's free plan allows 800 calls a day; a few are kept back for safety. Alpaca has no daily cap. */
+export const PROVIDER_CALLS_PER_DAY: Partial<Record<ProviderId, number>> = { twelvedata: 780 };
 
 export const MAX_CANDLES = 1000;
 export const DEFAULT_CANDLES = 500;
@@ -26,6 +29,8 @@ const NEW_CANDLE_WAIT_SECONDS = 20;
 const NEW_CANDLE_RECHECK_SECONDS = 5;
 /** History older than the newest candle never changes, so it stays fresh for a day. */
 const HISTORY_FRESH_SECONDS = 24 * 60 * 60;
+/** A copy fetched this long after a market closed has the last candles in it (the provider settles them a moment late). */
+const CLOSE_SETTLE_MS = 2 * 60_000;
 
 export interface CandleResult {
   symbol: string;
@@ -35,6 +40,8 @@ export interface CandleResult {
   stale: boolean;
   /** When this copy was fetched from the provider, in seconds since 1970. */
   fetchedAt: number;
+  /** Whether the market is trading now, and if not, until when. Worked out from the clock: it costs no provider call. */
+  market: MarketSession;
 }
 
 interface Stored {
@@ -54,7 +61,7 @@ export class MarketDataService {
     @Inject(CACHE_STORE) private readonly cache: CacheStore,
     @Inject(MARKET_PROVIDERS) private readonly providers: MarketDataProvider[],
   ) {
-    this.budget = new ProviderBudget(cache, PROVIDER_CALLS_PER_MINUTE, (provider) => SYMBOLS.filter((symbol) => symbol.provider === provider).map((symbol) => symbol.id));
+    this.budget = new ProviderBudget(cache, PROVIDER_CALLS_PER_MINUTE, (provider) => SYMBOLS.filter((symbol) => symbol.provider === provider).map((symbol) => symbol.id), PROVIDER_CALLS_PER_DAY);
   }
 
   async getCandles(symbolId: string, timeframe: Timeframe, limit: number, before?: number): Promise<CandleResult> {
@@ -68,17 +75,22 @@ export class MarketDataService {
     const freshFor = before === undefined ? this.latestFreshSeconds(timeframe) : HISTORY_FRESH_SECONDS;
     const stored = await this.read(key);
     const now = Math.floor(Date.now() / 1000);
+    const market = marketSession(symbol, now * 1000);
 
-    if (stored && this.isFresh(stored, timeframe, before === undefined, freshFor, now)) return this.result(symbol.id, timeframe, stored, false);
+    // A closed market has nothing new to fetch: a copy taken since it closed is as fresh as it will get until it opens.
+    if (stored && !market.open && before === undefined && market.closedAt !== undefined && stored.fetchedAt * 1000 >= market.closedAt + CLOSE_SETTLE_MS) {
+      return this.result(symbol.id, timeframe, stored, false, market);
+    }
+    if (stored && this.isFresh(stored, timeframe, before === undefined, freshFor, now)) return this.result(symbol.id, timeframe, stored, false, market);
 
     try {
       const fresh = await this.refresh(key, () => this.fetchFromProvider(symbol.provider, symbol.id, symbol.providerSymbol, timeframe, limit, before));
-      return this.result(symbol.id, timeframe, fresh, false);
+      return this.result(symbol.id, timeframe, fresh, false, market);
     } catch (error) {
       // A copy we already have, even an old one, beats an error page when the provider has a hiccup.
       if (stored) {
         this.logger.warn(`Serving a saved copy of ${symbol.id} ${timeframe}: ${error instanceof Error ? error.message : 'provider error'}`);
-        return this.result(symbol.id, timeframe, stored, true);
+        return this.result(symbol.id, timeframe, stored, true, market);
       }
       this.logger.warn(`Could not get ${symbol.id} ${timeframe}: ${error instanceof Error ? error.message : 'provider error'}`);
       throw new ServiceUnavailableException('Market data is not available right now. Please try again shortly.');
@@ -150,8 +162,8 @@ export class MarketDataService {
     }
   }
 
-  private result(symbol: string, timeframe: Timeframe, stored: Stored, stale: boolean): CandleResult {
-    return { symbol, timeframe, candles: stored.candles, stale, fetchedAt: stored.fetchedAt };
+  private result(symbol: string, timeframe: Timeframe, stored: Stored, stale: boolean, market: MarketSession): CandleResult {
+    return { symbol, timeframe, candles: stored.candles, stale, fetchedAt: stored.fetchedAt, market };
   }
 }
 

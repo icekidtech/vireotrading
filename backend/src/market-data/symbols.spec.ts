@@ -14,7 +14,7 @@ describe('SYMBOLS', () => {
   it('gives every id the shape the app accepts, and its provider the name with a slash', () => {
     for (const symbol of SYMBOLS) {
       expect(symbol.id).toMatch(/^[A-Z0-9]{3,20}$/);
-      expect(symbol.providerSymbol).toMatch(/^[A-Z]{3}\/[A-Z]{3}$/);
+      expect(symbol.providerSymbol).toMatch(/^[A-Z]{3,10}\/[A-Z]{3}$/);
     }
   });
 
@@ -24,6 +24,14 @@ describe('SYMBOLS', () => {
     for (const id of ['GBPJPY', 'CHFJPY', 'CADJPY']) expect(findSymbol(id)!.decimals).toBe(3);
     for (const id of ['XAUUSD', 'BTCUSD']) expect(findSymbol(id)!.decimals).toBe(2);
     for (const symbol of SYMBOLS) expect(Number.isInteger(symbol.decimals) && symbol.decimals >= 0 && symbol.decimals <= 8).toBe(true);
+  });
+
+  it('has every crypto pair on Alpaca, with enough decimals for what it costs', () => {
+    const crypto = SYMBOLS.filter((s) => s.category === 'crypto');
+    expect(crypto.length).toBeGreaterThanOrEqual(30);
+    for (const symbol of crypto) expect(symbol.provider).toBe('alpaca');
+    expect(findSymbol('ETHUSD')!.decimals).toBe(2);
+    expect(findSymbol('SHIBUSD')!.decimals).toBe(8);
   });
 
   it('keeps forex on Twelve Data, which is the provider that covers it', () => {

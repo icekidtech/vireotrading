@@ -12,6 +12,19 @@
   justify-content: space-between;
 }
 
+.marketSelect {
+  height: 42px;
+  max-width: 100%;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 .segment {
   display: inline-flex;
   max-width: 100%;
@@ -63,6 +76,14 @@
   margin-top: 2px;
   color: var(--text-muted);
   font-size: 13px;
+}
+
+.notice {
+  margin-top: 4px;
+  max-width: 52ch;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.4;
 }
 
 .liveOn,

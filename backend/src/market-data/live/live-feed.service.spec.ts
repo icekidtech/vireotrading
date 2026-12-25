@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeLiveFeed } from '../../../test/support/fake-live-feed.js';
 import { LiveFeedService } from './live-feed.service.js';
+import { SYMBOLS } from '../symbols.js';
+
+const ALPACA_ALL = SYMBOLS.filter((symbol) => symbol.provider === 'alpaca').map((symbol) => symbol.providerSymbol);
 import type { LiveEvent } from './live.types.js';
 
 function setup() {
@@ -120,7 +123,7 @@ describe('LiveFeedService', () => {
     it('subscribes every instrument of each provider as the app starts, before anyone watches', () => {
       const { service, alpaca, twelve } = setup();
       service.onApplicationBootstrap();
-      expect(alpaca.watched).toEqual(['BTC/USD']);
+      expect(alpaca.watched).toEqual(ALPACA_ALL);
       expect(twelve.watched).toEqual(['XAU/USD', 'GBP/JPY', 'EUR/USD', 'GBP/USD', 'CHF/JPY', 'AUD/USD', 'CAD/JPY']);
     });
 
@@ -155,7 +158,7 @@ describe('LiveFeedService', () => {
       const alpaca = new FakeLiveFeed('alpaca');
       const service = new LiveFeedService([alpaca]);
       service.onApplicationBootstrap();
-      expect(alpaca.watched).toEqual(['BTC/USD']);
+      expect(alpaca.watched).toEqual(ALPACA_ALL);
       expect(service.canStream('EURUSD')).toBe(false);
     });
   });

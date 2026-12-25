@@ -37,7 +37,7 @@ describe('market data (e2e)', () => {
 
   it('lists the symbols, with how many decimals each price has, and the timeframes', async () => {
     const res = await get('/market/symbols').expect(200);
-    expect(res.body.symbols).toEqual([
+    expect(res.body.symbols.slice(0, 8)).toEqual([
       { id: 'XAUUSD', name: 'Gold / US Dollar', category: 'metal', decimals: 2 },
       { id: 'BTCUSD', name: 'Bitcoin / US Dollar', category: 'crypto', decimals: 2 },
       { id: 'GBPJPY', name: 'British Pound / Japanese Yen', category: 'forex', decimals: 3 },
@@ -47,6 +47,8 @@ describe('market data (e2e)', () => {
       { id: 'AUDUSD', name: 'Australian Dollar / US Dollar', category: 'forex', decimals: 5 },
       { id: 'CADJPY', name: 'Canadian Dollar / Japanese Yen', category: 'forex', decimals: 3 },
     ]);
+    expect(res.body.symbols).toContainEqual({ id: 'ETHUSD', name: 'Ethereum / US Dollar', category: 'crypto', decimals: 2 });
+
     expect(res.body.timeframes).toEqual(['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w']);
   });
 
@@ -80,7 +82,7 @@ describe('market data (e2e)', () => {
   });
 
   it('answers 404 for a symbol we do not offer', async () => {
-    await get('/market/candles?symbol=DOGEUSD&timeframe=15m').expect(404);
+    await get('/market/candles?symbol=NOTAMARKET&timeframe=15m').expect(404);
   });
 
   it('answers 503 with a plain message when the provider is down and nothing is saved', async () => {

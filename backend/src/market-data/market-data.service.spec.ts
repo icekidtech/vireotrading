@@ -167,20 +167,66 @@ describe('MarketDataService', () => {
     expect(twelve.calls).toHaveLength(budget + 1);
   });
 
+  describe('a closed market', () => {
+    it('is not asked about again once a copy taken since it closed is saved: nothing new can have happened', async () => {
+      const { service, twelve } = setup();
+      vi.setSystemTime(new Date('2026-12-25T22:10:00Z')); // Friday, ten minutes after the currencies closed
+      await service.getCandles('EURUSD', '15m', 10);
+      expect(twelve.calls).toHaveLength(1);
+      vi.setSystemTime(new Date('2026-12-26T09:00:00Z')); // Saturday morning
+      const again = await service.getCandles('EURUSD', '15m', 10);
+      vi.setSystemTime(new Date('2026-12-27T20:00:00Z')); // Sunday evening, still closed
+      await service.getCandles('EURUSD', '15m', 10);
+      expect(twelve.calls).toHaveLength(1); // not a single call all weekend
+      expect(again.market).toMatchObject({ open: false, reason: 'weekend' });
+    });
+
+    it('is asked once more if the copy was taken before it closed (the last candles are not in it)', async () => {
+      const { service, twelve } = setup();
+      vi.setSystemTime(new Date('2026-12-25T21:30:00Z')); // before the close
+      await service.getCandles('EURUSD', '15m', 10);
+      vi.setSystemTime(new Date('2026-12-26T09:00:00Z'));
+      await service.getCandles('EURUSD', '15m', 10);
+      expect(twelve.calls).toHaveLength(2);
+      await service.getCandles('EURUSD', '15m', 10);
+      expect(twelve.calls).toHaveLength(2); // and then it is settled
+    });
+
+    it('goes back to asking as soon as the market opens', async () => {
+      const { service, twelve } = setup();
+      vi.setSystemTime(new Date('2026-12-25T22:10:00Z'));
+      await service.getCandles('EURUSD', '15m', 10);
+      vi.setSystemTime(new Date('2026-12-27T22:05:00Z')); // Sunday, just opened
+      const result = await service.getCandles('EURUSD', '15m', 10);
+      expect(twelve.calls).toHaveLength(2);
+      expect(result.market).toEqual({ open: true });
+    });
+
+    it('never stops crypto: it does not close', async () => {
+      const { service, alpaca } = setup();
+      vi.setSystemTime(new Date('2026-12-26T09:00:00Z'));
+      const first = await service.getCandles('BTCUSD', '1m', 10);
+      vi.advanceTimersByTime(30_000);
+      await service.getCandles('BTCUSD', '1m', 10);
+      expect(alpaca.calls.length).toBeGreaterThan(1);
+      expect(first.market).toEqual({ open: true });
+    });
+  });
+
   it('shares the provider\'s calls between the markets in use, so one market cannot use them all', async () => {
     const { service, twelve, cache } = setup();
     // Six other Twelve Data markets are being looked at.
     for (const id of ['GBPJPY', 'EURUSD', 'GBPUSD', 'CHFJPY', 'AUDUSD', 'CADJPY']) await cache.set(`md:active:twelvedata:${id}`, '1', 120);
 
-    // Gold asks for one timeframe after another. It gets its own call, and no more: the others' calls are held for them.
+    // Gold asks for one timeframe after another. It gets its own call and the one spare (8 a minute, 7 markets), and no more.
     await service.getCandles('XAUUSD', '1d', 10);
-    await expect(service.getCandles('XAUUSD', '4h', 10)).rejects.toThrow(/not available/);
+    await service.getCandles('XAUUSD', '4h', 10);
     await expect(service.getCandles('XAUUSD', '1h', 10)).rejects.toThrow(/not available/);
-    expect(twelve.calls).toHaveLength(1);
+    expect(twelve.calls).toHaveLength(2);
 
     // Every other market can still load.
     for (const id of ['GBPJPY', 'EURUSD', 'GBPUSD', 'CHFJPY', 'AUDUSD', 'CADJPY']) await service.getCandles(id, '1d', 10);
-    expect(twelve.calls).toHaveLength(7);
+    expect(twelve.calls).toHaveLength(8);
   });
 
   it('lets a market have the whole budget when it is the only one in use', async () => {

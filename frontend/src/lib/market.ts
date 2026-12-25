@@ -25,6 +25,10 @@ export const candlesResponseSchema = z.object({
   /** The provider could not be reached and this is the last saved copy. */
   stale: z.boolean(),
   fetchedAt: z.number(),
+  /** Whether the market is trading now, and if not, why and until when (milliseconds since 1970). */
+  market: z
+    .object({ open: z.boolean(), opensAt: z.number().optional(), closedAt: z.number().optional(), reason: z.enum(["weekend", "daily break"]).optional() })
+    .optional(),
 });
 export type CandlesResponse = z.infer<typeof candlesResponseSchema>;
 
@@ -126,4 +130,15 @@ export function applyTick(candles: Candle[], tick: Tick, timeframe: Timeframe): 
     return { candles: [...candles, candle], candle };
   }
   return null;
+}
+
+export type MarketState = NonNullable<CandlesResponse["market"]>;
+
+const OPENING = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
+/** What to say about a market that is not trading: "Market closed for the weekend · opens Sun 22:00 UTC". */
+export function closedText(market: MarketState | null | undefined): string | null {
+  if (!market || market.open) return null;
+  const why = market.reason === "daily break" ? "Market on its daily break" : "Market closed for the weekend";
+  return market.opensAt ? `${why} · opens ${OPENING.format(market.opensAt).replace(",", "")} UTC` : why;
 }

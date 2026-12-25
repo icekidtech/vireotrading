@@ -86,7 +86,7 @@ describe('live price stream (e2e)', () => {
 
   it('refuses a symbol we do not offer, or a malformed one, with an ordinary error (so the browser does not retry forever)', async () => {
     const auth = { Authorization: `Bearer ${token}` };
-    await request(app.getHttpServer()).get('/market/stream?symbol=DOGEUSD').set(auth).expect(404);
+    await request(app.getHttpServer()).get('/market/stream?symbol=NOTAMARKET').set(auth).expect(404);
     await request(app.getHttpServer()).get('/market/stream?symbol=bad/symbol').set(auth).expect(400);
     await request(app.getHttpServer()).get('/market/stream').set(auth).expect(400);
   });

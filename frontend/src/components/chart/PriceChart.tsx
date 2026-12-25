@@ -22,8 +22,10 @@ import {
   periodStartSeconds,
   tickSchema,
   TIMEFRAMES,
+  closedText,
   type Candle,
   type CandlesResponse,
+  type MarketState,
   type MarketSymbol,
   type Timeframe,
 } from "@/lib/market";
@@ -42,6 +44,8 @@ const SHOW_ON_OPEN = 120;
 const LIVE_TICK_WINDOW_MS = 5000;
 /** The header and legend follow live prices at most this often; the chart itself updates on every price. */
 const READOUT_MS = 250;
+const MARKET_GROUPS: [string, string][] = [["metal", "Metals"], ["forex", "Forex"], ["crypto", "Crypto"]];
+const NO_LIVE_TEXT = "Live updates are not available for this market on our current data plan. Prices refresh about once a minute, so they can be slightly behind.";
 /** How many times a chart tries again by itself when the data provider is out of calls for the minute. */
 const AUTO_RETRIES = 3;
 
@@ -141,12 +145,16 @@ export function PriceChart({ symbols, defaultStyle, savedColors, toolPrefs }: { 
   const [latest, setLatest] = useState<Candle | null>(null);
   const [stale, setStale] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
+  /** Whether the market is trading, from the last answer for its candles. */
+  const [market, setMarket] = useState<MarketState | null>(null);
   const [attempt, setAttempt] = useState(0);
   /** Shown over the chart while it waits to try again by itself (the provider's calls for the minute were used up). */
   const [busyNote, setBusyNote] = useState("");
   const autoRetries = useRef(0);
   const [refreshFailing, setRefreshFailing] = useState(false);
   const [live, setLive] = useState(false);
+  // True once the server has refused a live stream for this market (our data plan does not stream it).
+  const [noLive, setNoLive] = useState(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -241,6 +249,7 @@ export function PriceChart({ symbols, defaultStyle, savedColors, toolPrefs }: { 
   const getAxis = useCallback(() => ({ candles: candlesRef.current, barSeconds: PERIOD_SECONDS[currentRef.current.timeframe] }), []);
   const drawing = useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis, defaultStyle, savedColors });
   const rail = useToolPrefs(toolPrefs);
+  const closed = closedText(market);
   const hint = toolHint(drawing.tool, drawing.stay);
 
   // The price axis, the crosshair and the last-price label show this market's decimals; lines drawn from the candles follow.
@@ -316,6 +325,7 @@ export function PriceChart({ symbols, defaultStyle, savedColors, toolPrefs }: { 
         setLatest(result.candles.at(-1) ?? null);
         setStale(result.stale);
         setUpdatedAt(result.fetchedAt);
+        setMarket(result.market ?? null);
         autoRetries.current = 0;
         setStatus("ready");
       })
@@ -379,13 +389,19 @@ export function PriceChart({ symbols, defaultStyle, savedColors, toolPrefs }: { 
       }
     });
     // A refused stream (not available, too many open) stays closed; a dropped connection reconnects by itself.
-    source.onerror = () => setLive(false);
+    source.onerror = () => {
+      setLive(false);
+      // A closed source will not retry: the server said no, so tell the user why prices are not live.
+      if (source.readyState === EventSource.CLOSED) setNoLive(true);
+    };
+    source.addEventListener("status", () => setNoLive(false));
 
     return () => {
       source.close();
       window.clearTimeout(readout);
       // Resetting the indicator when the stream is replaced is the point of this cleanup.
       setLive(false);
+      setNoLive(false);
     };
   }, [symbol, refreshIndicators]);
 
@@ -428,6 +444,7 @@ export function PriceChart({ symbols, defaultStyle, savedColors, toolPrefs }: { 
         setLatest(candlesRef.current.at(-1) ?? null);
         setStale(result.stale);
         setUpdatedAt(result.fetchedAt);
+        setMarket(result.market ?? null);
         setRefreshFailing(false);
       } catch {
         // The last candles stay on screen and the next refresh tries again; after a failure the footer says so.
@@ -467,17 +484,28 @@ export function PriceChart({ symbols, defaultStyle, savedColors, toolPrefs }: { 
   return (
     <section className={styles.wrap} aria-label="Price chart" data-wide data-focus={focus}>
       <div className={styles.toolbar}>
-        <div className={styles.segment} role="radiogroup" aria-label="Market">
-          {symbols.map((s) => (
-            <button key={s.id} type="button" role="radio" aria-checked={symbol === s.id} className={styles.option} onClick={() => {
-                autoRetries.current = 0;
-                setSymbol(s.id);
-              }}
-            >
-              {s.id}
-            </button>
-          ))}
-        </div>
+        <select
+          className={styles.marketSelect}
+          aria-label="Market"
+          value={symbol}
+          onChange={(event) => {
+            autoRetries.current = 0;
+            setSymbol(event.target.value);
+          }}
+        >
+          {MARKET_GROUPS.map(([category, label]) => {
+            const group = symbols.filter((s) => s.category === category);
+            return group.length ? (
+              <optgroup key={category} label={label}>
+                {group.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.id} · {s.name}
+                  </option>
+                ))}
+              </optgroup>
+            ) : null;
+          })}
+        </select>
         <div className={styles.right}>
           <div className={styles.segment} role="radiogroup" aria-label="Timeframe">
             {TIMEFRAMES.map((tf) => (
@@ -510,11 +538,19 @@ export function PriceChart({ symbols, defaultStyle, savedColors, toolPrefs }: { 
           <h2 className={styles.name}>{symbolName}</h2>
           <p className={styles.meta}>
             {symbol} · {timeframe} · UTC{" "}
-            <span className={live ? styles.liveOn : styles.liveOff} title={live ? "Prices are streaming live" : "Prices refresh every few seconds"}>
+            <span
+              className={closed ? styles.liveOff : live ? styles.liveOn : styles.liveOff}
+              title={closed ?? (live ? "Prices are streaming live" : noLive ? NO_LIVE_TEXT : "Prices refresh every few seconds")}
+            >
               <span className={styles.dot} aria-hidden="true" />
-              {live ? "Live" : "Delayed"}
+              {closed ? closed.split(" · ")[0] : live ? "Live" : "Delayed"}
             </span>
           </p>
+          {noLive && !closed && !live ? (
+            <p className={styles.notice} role="note">
+              {NO_LIVE_TEXT}
+            </p>
+          ) : null}
         </div>
         {summary ? (
           <div className={styles.price}>

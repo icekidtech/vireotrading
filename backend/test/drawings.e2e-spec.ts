@@ -129,7 +129,7 @@ describe('drawings (e2e)', () => {
     const post = (body: object) => as(alice).post('/drawings', body);
 
     it('unknown markets, unknown kinds and missing fields', async () => {
-      await post(line(100, { symbol: 'DOGEUSD' })).expect(400);
+      await post(line(100, { symbol: 'NOTAMARKET' })).expect(400);
       await post(line(100, { kind: 'rocket' })).expect(400);
       await post({ symbol: 'XAUUSD', kind: 'horizontal-line' }).expect(400);
       await post({ ...line(100), style: undefined }).expect(400);

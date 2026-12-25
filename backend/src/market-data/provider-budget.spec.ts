@@ -99,4 +99,19 @@ describe('ProviderBudget', () => {
     expect(answers.filter(Boolean).length).toBeLessThanOrEqual(7);
     expect(answers.filter(Boolean).length).toBeGreaterThanOrEqual(6);
   });
+
+  it('stops for the day at the daily cap, and starts again at UTC midnight', async () => {
+    const cache = new InMemoryCacheStore();
+    const budget = new ProviderBudget(cache, { twelvedata: 8, alpaca: 150 }, () => ['EURUSD'], { twelvedata: 10 });
+    let taken = 0;
+    for (let minute = 0; minute < 3; minute++) {
+      vi.setSystemTime(new Date(Date.UTC(2026, 11, 25, 12, minute, 30)));
+      for (let i = 0; i < 8; i++) if (await budget.take('twelvedata', 'EURUSD', 1)) taken++;
+    }
+    expect(taken).toBe(10); // 8 in the first minute, 2 in the second, none after
+    vi.setSystemTime(new Date('2026-12-26T00:00:30Z'));
+    expect(await budget.take('twelvedata', 'EURUSD', 1)).toBe(true);
+    // A provider with no daily cap is not held to one.
+    for (let i = 0; i < 100; i++) expect(await budget.take('alpaca', 'BTCUSD', 1)).toBe(true);
+  });
 });
