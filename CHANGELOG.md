@@ -6,6 +6,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how entries and commit messages are w
 
 ## [Unreleased]
 
+### Changed
+- Dashboard and News fill big screens: the page is centred up to 1760px instead of a 1100px column at the left, the
+  News calendar stays in view while scrolling, and the mobile bottom bar fits four links on one row (it wrapped to two).
+  Panels have less padding on phones.
+
 ### Added
 - News and dashboard. A News page with headlines (filter by currency or source, search, load more) and an upcoming
   economic events list in UTC. The dashboard now shows which markets are open (and when closed ones open), the latest

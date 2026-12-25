@@ -51,6 +51,7 @@
 }
 
 .summary {
+  max-width: 90ch;
   margin-top: 6px;
   color: var(--text-muted);
   font-size: 13px;
@@ -76,6 +77,21 @@
   .layout {
     grid-template-columns: minmax(0, 1fr) 340px;
     align-items: start;
+  }
+
+  /* The calendar stays in view while the headlines scroll. */
+  .layout > aside {
+    position: sticky;
+    top: 16px;
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
+  }
+}
+
+@media (min-width: 1500px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr) 420px;
+    gap: 24px;
   }
 }
 
@@ -140,6 +156,12 @@
 .select:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
+}
+
+@media (max-width: 600px) {
+  .select {
+    width: 100%;
+  }
 }
 
 .more {
@@ -240,9 +262,16 @@
   }
 }
 
+@media (min-width: 1500px) {
+  .grid {
+    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+    gap: 24px;
+  }
+}
+
 .markets {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
   gap: 12px;
   margin-top: 14px;
 }

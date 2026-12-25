@@ -14,7 +14,7 @@ export default async function NewsPage() {
   const credits = (news?.sources ?? []).filter((source) => source.credit);
 
   return (
-    <>
+    <div data-roomy>
       <h1 className={styles.pageTitle}>News</h1>
       <p className={styles.pageIntro}>Central bank statements, economic releases and market headlines that move currencies, gold and crypto.</p>
 
@@ -52,6 +52,6 @@ export default async function NewsPage() {
           </div>
         </aside>
       </div>
-    </>
+    </div>
   );
 }

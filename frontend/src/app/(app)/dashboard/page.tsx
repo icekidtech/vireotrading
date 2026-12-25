@@ -18,7 +18,7 @@ export default async function DashboardPage() {
   const now = serverNow();
 
   return (
-    <>
+    <div data-roomy>
       <h1 className={styles.pageTitle}>Dashboard</h1>
       <p className={styles.pageIntro}>What is trading now, what is coming up, and what is moving the markets.</p>
 
@@ -67,6 +67,6 @@ export default async function DashboardPage() {
           {calendar && calendar.events.length > 0 ? <EventList events={calendar.events} /> : <p className={newsStyles.empty}>{calendar ? "No events are listed yet." : "The calendar is not available right now."}</p>}
         </section>
       </div>
-    </>
+    </div>
   );
 }
