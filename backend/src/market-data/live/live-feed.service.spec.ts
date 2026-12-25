@@ -115,4 +115,56 @@ describe('LiveFeedService', () => {
     service.onApplicationShutdown();
     expect(alpaca.closed && twelve.closed).toBe(true);
   });
+
+  describe('kept live from the start', () => {
+    it('subscribes every instrument of each provider as the app starts, before anyone watches', () => {
+      const { service, alpaca, twelve } = setup();
+      service.onApplicationBootstrap();
+      expect(alpaca.watched).toEqual(['BTC/USD']);
+      expect(twelve.watched).toEqual(['XAU/USD', 'GBP/JPY', 'EUR/USD', 'GBP/USD', 'CHF/JPY', 'AUD/USD', 'CAD/JPY']);
+    });
+
+    it('has the price of a market ready, so whoever opens it is live straight away', () => {
+      const { service, twelve } = setup();
+      service.onApplicationBootstrap();
+      twelve.push('EUR/USD', 1.0705, 777); // flowing while nobody is looking
+      const opened = listen(service, 'EURUSD');
+      expect(opened.events).toEqual([
+        { type: 'status', live: false },
+        { type: 'tick', price: 1.0705, time: 777 },
+        { type: 'status', live: true },
+      ]);
+    });
+
+    it('subscribes each instrument once, however many people then watch it, and never lets go of it', () => {
+      const { service, twelve } = setup();
+      service.onApplicationBootstrap();
+      const first = listen(service, 'GBPJPY');
+      const second = listen(service, 'GBPJPY');
+      expect(twelve.watched.filter((s) => s === 'GBP/JPY')).toHaveLength(1);
+      first.stop();
+      second.stop();
+      vi.advanceTimersByTime(10 * 60_000);
+      expect(twelve.unwatched).toEqual([]);
+      const later = listen(service, 'GBPJPY');
+      twelve.push('GBP/JPY', 207.12);
+      expect(later.events.at(-1)).toEqual({ type: 'status', live: true });
+    });
+
+    it('does not subscribe a provider that is not there (its key is missing)', () => {
+      const alpaca = new FakeLiveFeed('alpaca');
+      const service = new LiveFeedService([alpaca]);
+      service.onApplicationBootstrap();
+      expect(alpaca.watched).toEqual(['BTC/USD']);
+      expect(service.canStream('EURUSD')).toBe(false);
+    });
+  });
+
+  it('says a market cannot be streamed once its provider has refused it, so its watchers are not left waiting', () => {
+    const twelve = new FakeLiveFeed('twelvedata');
+    const refusing = Object.assign(twelve, { refuses: (symbol: string) => symbol === 'GBP/JPY' });
+    const service = new LiveFeedService([refusing]);
+    expect(service.canStream('GBPJPY')).toBe(false);
+    expect(service.canStream('EURUSD')).toBe(true);
+  });
 });

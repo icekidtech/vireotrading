@@ -215,6 +215,30 @@ describe('TwelveDataFeed', () => {
     expect(JSON.stringify(warn.mock.calls)).not.toContain('SECRET-API-KEY');
   });
 
+  it('does not ask again for an instrument the plan refused: not now, not after a reconnect, not when someone watches it', () => {
+    const { feed, sockets } = setup();
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    feed.watch('XAU/USD');
+    feed.watch('GBP/JPY');
+    sockets.last().open();
+    sockets.last().receive({ event: 'subscribe-status', status: 'error', success: [{ symbol: 'XAU/USD' }], fails: [{ symbol: 'GBP/JPY' }] });
+    expect(feed.refuses('GBP/JPY')).toBe(true);
+    expect(feed.refuses('XAU/USD')).toBe(false);
+    expect(warn).toHaveBeenCalledTimes(1);
+
+    sockets.last().receive({ event: 'subscribe-status', status: 'error', success: [], fails: [{ symbol: 'GBP/JPY' }] }); // said again: not logged again
+    expect(warn).toHaveBeenCalledTimes(1);
+
+    sockets.last().drop();
+    vi.advanceTimersByTime(2000);
+    sockets.last().open();
+    expect(sockets.last().sent).toEqual([{ action: 'subscribe', params: { symbols: 'XAU/USD' } }]); // after the reconnect only the one it accepted
+
+    const before = sockets.last().sent.length;
+    feed.watch('GBP/JPY');
+    expect(sockets.last().sent).toHaveLength(before);
+  });
+
   it('keeps the key out of its logs when the connection fails', () => {
     const { feed, sockets } = setup();
     const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);

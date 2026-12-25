@@ -11,12 +11,23 @@ const HEARTBEAT_MS = 10_000; // Twelve Data drops a connection that stays silent
 export class TwelveDataFeed extends BaseFeed {
   readonly id = 'twelvedata' as const;
   private heartbeat: ReturnType<typeof setInterval> | undefined;
+  /** Instruments the plan would not stream. They are not asked for again, so nothing keeps failing and filling the log. */
+  private readonly refused = new Set<string>();
 
   constructor(
     private readonly apiKey: string,
     makeSocket: SocketFactory,
   ) {
     super('TwelveDataFeed', makeSocket);
+  }
+
+  refuses(providerSymbol: string): boolean {
+    return this.refused.has(providerSymbol);
+  }
+
+  override watch(providerSymbol: string): void {
+    if (this.refused.has(providerSymbol)) return;
+    super.watch(providerSymbol);
   }
 
   /** Twelve Data takes the key in the address, so this value must never be logged. */
@@ -46,7 +57,12 @@ export class TwelveDataFeed extends BaseFeed {
       this.emit({ symbol: price.data.symbol, price: price.data.price, time: price.data.timestamp * 1000 });
     } else if (base.data.event === 'subscribe-status' && Array.isArray(base.data.fails) && base.data.fails.length > 0) {
       // The plan does not include live prices for this instrument, or the limit of instruments was reached.
-      this.logger.warn(`Twelve Data would not stream ${base.data.fails.map((f: { symbol?: string }) => f.symbol).join(', ')}`);
+      const refusedNow = (base.data.fails as { symbol?: string }[]).flatMap((fail) => (typeof fail.symbol === 'string' && !this.refused.has(fail.symbol) ? [fail.symbol] : []));
+      for (const symbol of refusedNow) {
+        this.refused.add(symbol);
+        this.wanted.delete(symbol); // not asked for again after a reconnect
+      }
+      if (refusedNow.length > 0) this.logger.warn(`Twelve Data would not stream ${refusedNow.join(', ')}: those markets show Delayed (check the plan's live price allowance; restart after changing it)`);
     }
   }
 

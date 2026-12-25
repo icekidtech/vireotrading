@@ -1,6 +1,6 @@
-import { Inject, Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
+import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
 import { Observable, type Subscription } from 'rxjs';
-import { findSymbol } from '../symbols.js';
+import { findSymbol, SYMBOLS } from '../symbols.js';
 import { LIVE_FEEDS, type LiveEvent, type LiveFeed, type Tick } from './live.types.js';
 
 /** How long a price may be quiet before the symbol stops counting as live (a closed market sends nothing). */
@@ -8,11 +8,19 @@ const LIVE_WITHIN_MS = 20_000;
 const STATUS_CHECK_MS = 5000;
 /** After the last watcher leaves, the feed stays subscribed a little, so a page reload does not reconnect. */
 const IDLE_GRACE_MS = 30_000;
+/**
+ * Whether a provider's instruments are all kept subscribed from the moment the app starts, whether or not anyone is
+ * watching. Then the latest price of every market is already here when someone opens it, and the chart says Live at
+ * once instead of waiting for the first price to arrive. Turn a provider off if its plan allows too few live instruments.
+ */
+const KEEP_LIVE: Record<LiveFeed['id'], boolean> = { twelvedata: true, alpaca: true };
 
 interface Watched {
   watchers: number;
   /** The provider has been asked for this instrument and not yet told to stop. */
   subscribed: boolean;
+  /** Kept subscribed even with nobody watching (see KEEP_LIVE). */
+  permanent?: boolean;
   last?: { price: number; time: number; receivedAt: number };
   idleTimer?: ReturnType<typeof setTimeout>;
 }
@@ -22,7 +30,7 @@ interface Watched {
  * instrument subscribes to it, and it is dropped shortly after the last person leaves.
  */
 @Injectable()
-export class LiveFeedService implements OnApplicationShutdown {
+export class LiveFeedService implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly logger = new Logger(LiveFeedService.name);
   private readonly watched = new Map<string, Watched>();
   private readonly subscriptions: Subscription[] = [];
@@ -43,10 +51,28 @@ export class LiveFeedService implements OnApplicationShutdown {
     }
   }
 
+  /** Subscribes every instrument of the providers that are kept live, so their prices are flowing before anyone asks. */
+  onApplicationBootstrap() {
+    for (const feed of this.feeds) {
+      if (!KEEP_LIVE[feed.id]) continue;
+      for (const symbol of SYMBOLS) {
+        if (symbol.provider !== feed.id) continue;
+        const entry = this.watched.get(symbol.id) ?? { watchers: 0, subscribed: false };
+        entry.permanent = true;
+        this.watched.set(symbol.id, entry);
+        if (!entry.subscribed) {
+          entry.subscribed = true;
+          feed.watch(symbol.providerSymbol);
+        }
+      }
+    }
+  }
+
   /** Whether a live feed exists at all for this symbol (its provider's key may be missing). */
   canStream(symbolId: string): boolean {
     const symbol = findSymbol(symbolId);
-    return Boolean(symbol && this.feeds.some((feed) => feed.id === symbol.provider));
+    const feed = symbol && this.feeds.find((candidate) => candidate.id === symbol.provider);
+    return Boolean(symbol && feed && !feed.refuses?.(symbol.providerSymbol));
   }
 
   /** Prices and live/not-live changes for one symbol. Subscribing starts the upstream feed; unsubscribing may stop it. */
@@ -96,7 +122,7 @@ export class LiveFeedService implements OnApplicationShutdown {
       return () => {
         clearInterval(statusTimer);
         set.delete(listener);
-        if (--entry.watchers === 0) {
+        if (--entry.watchers === 0 && !entry.permanent) {
           entry.idleTimer = setTimeout(() => {
             feed.unwatch(symbol.providerSymbol);
             this.watched.delete(symbolId);

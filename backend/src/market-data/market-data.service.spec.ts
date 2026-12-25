@@ -167,6 +167,28 @@ describe('MarketDataService', () => {
     expect(twelve.calls).toHaveLength(budget + 1);
   });
 
+  it('shares the provider\'s calls between the markets in use, so one market cannot use them all', async () => {
+    const { service, twelve, cache } = setup();
+    // Six other Twelve Data markets are being looked at.
+    for (const id of ['GBPJPY', 'EURUSD', 'GBPUSD', 'CHFJPY', 'AUDUSD', 'CADJPY']) await cache.set(`md:active:twelvedata:${id}`, '1', 120);
+
+    // Gold asks for one timeframe after another. It gets its own call, and no more: the others' calls are held for them.
+    await service.getCandles('XAUUSD', '1d', 10);
+    await expect(service.getCandles('XAUUSD', '4h', 10)).rejects.toThrow(/not available/);
+    await expect(service.getCandles('XAUUSD', '1h', 10)).rejects.toThrow(/not available/);
+    expect(twelve.calls).toHaveLength(1);
+
+    // Every other market can still load.
+    for (const id of ['GBPJPY', 'EURUSD', 'GBPUSD', 'CHFJPY', 'AUDUSD', 'CADJPY']) await service.getCandles(id, '1d', 10);
+    expect(twelve.calls).toHaveLength(7);
+  });
+
+  it('lets a market have the whole budget when it is the only one in use', async () => {
+    const { service, twelve } = setup();
+    for (const timeframe of ['1m', '5m', '15m', '30m', '1h', '4h', '1d'] as const) await service.getCandles('XAUUSD', timeframe, 10);
+    expect(twelve.calls).toHaveLength(7);
+  });
+
   it('charges a load that needs many provider requests against the budget accordingly', async () => {
     const { service, alpaca } = setup();
     alpaca.cost = 100;

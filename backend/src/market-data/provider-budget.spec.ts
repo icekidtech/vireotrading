@@ -1,0 +1,102 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { InMemoryCacheStore } from '../../test/support/in-memory-cache.js';
+import { ProviderBudget } from './provider-budget.js';
+
+const SEVEN = ['XAUUSD', 'GBPJPY', 'EURUSD', 'GBPUSD', 'CHFJPY', 'AUDUSD', 'CADJPY'];
+const setup = (limit = 7, markets = SEVEN) => {
+  const cache = new InMemoryCacheStore();
+  const budget = new ProviderBudget(cache, { twelvedata: limit, alpaca: 150 }, (provider) => (provider === 'twelvedata' ? markets : ['BTCUSD']));
+  return { cache, budget };
+};
+const useAll = async (budget: ProviderBudget, markets: string[]) => {
+  for (const market of markets) await budget.noteInUse('twelvedata', market);
+};
+
+describe('ProviderBudget', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-25T12:00:30Z'));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('gives each of seven markets in use its own call, so one cannot use up the others', async () => {
+    const { budget } = setup();
+    await useAll(budget, SEVEN);
+    // The first market asks for everything it can: it gets its share, and what the others will not need is held back.
+    expect(await budget.take('twelvedata', 'EURUSD', 1)).toBe(true);
+    expect(await budget.take('twelvedata', 'EURUSD', 1)).toBe(false);
+    expect(await budget.take('twelvedata', 'EURUSD', 1)).toBe(false);
+    for (const market of SEVEN.filter((m) => m !== 'EURUSD')) expect(await budget.take('twelvedata', market, 1), market).toBe(true);
+    // The minute is now used: no more for anyone.
+    for (const market of SEVEN) expect(await budget.take('twelvedata', market, 1)).toBe(false);
+  });
+
+  it('lets a market use more than its share when the others are not in use', async () => {
+    const { budget } = setup();
+    await useAll(budget, ['EURUSD', 'GBPUSD']); // two in use: three calls each, one left over
+    let taken = 0;
+    for (let i = 0; i < 10; i++) if (await budget.take('twelvedata', 'EURUSD', 1)) taken++;
+    expect(taken).toBe(4); // its share of three, and the one nobody else's share needs (3 of the other's 3 are held back)
+    expect(await budget.take('twelvedata', 'GBPUSD', 1)).toBe(true); // still has its own
+    expect(await budget.take('twelvedata', 'GBPUSD', 1)).toBe(true);
+    expect(await budget.take('twelvedata', 'GBPUSD', 1)).toBe(true);
+    expect(await budget.take('twelvedata', 'GBPUSD', 1)).toBe(false);
+  });
+
+  it('gives a lone market the whole budget', async () => {
+    const { budget } = setup();
+    await useAll(budget, ['XAUUSD']);
+    for (let i = 0; i < 7; i++) expect(await budget.take('twelvedata', 'XAUUSD', 1)).toBe(true);
+    expect(await budget.take('twelvedata', 'XAUUSD', 1)).toBe(false);
+  });
+
+  it('counts a market as in use even if it was never noted, when it is the one asking', async () => {
+    const { budget } = setup();
+    expect(await budget.take('twelvedata', 'CADJPY', 1)).toBe(true);
+  });
+
+  it('stops counting a market once nobody has asked for it for a couple of minutes', async () => {
+    const { budget } = setup();
+    await useAll(budget, SEVEN);
+    vi.advanceTimersByTime(3 * 60_000); // all of them go quiet; the minute has changed too
+    await useAll(budget, ['EURUSD']);
+    let taken = 0;
+    for (let i = 0; i < 10; i++) if (await budget.take('twelvedata', 'EURUSD', 1)) taken++;
+    expect(taken).toBe(7);
+  });
+
+  it('starts the budget again each minute', async () => {
+    const { budget } = setup();
+    await useAll(budget, ['XAUUSD']);
+    for (let i = 0; i < 7; i++) await budget.take('twelvedata', 'XAUUSD', 1);
+    expect(await budget.take('twelvedata', 'XAUUSD', 1)).toBe(false);
+    vi.advanceTimersByTime(60_000);
+    expect(await budget.take('twelvedata', 'XAUUSD', 1)).toBe(true);
+  });
+
+  it('charges a load that needs several provider calls, and never more than the whole minute', async () => {
+    const { budget } = setup();
+    await useAll(budget, ['XAUUSD']);
+    expect(await budget.take('twelvedata', 'XAUUSD', 5)).toBe(true);
+    expect(await budget.take('twelvedata', 'XAUUSD', 3)).toBe(false); // 5 + 3 > 7: taken nothing
+    expect(await budget.take('twelvedata', 'XAUUSD', 2)).toBe(true);
+    const { budget: another } = setup();
+    expect(await another.take('twelvedata', 'XAUUSD', 50)).toBe(true); // a cost beyond the limit is capped at the limit, not refused for ever
+  });
+
+  it('keeps providers apart: Alpaca has its own budget and its own market', async () => {
+    const { budget } = setup();
+    await useAll(budget, SEVEN);
+    for (let i = 0; i < 150; i++) expect(await budget.take('alpaca', 'BTCUSD', 1)).toBe(true);
+    expect(await budget.take('alpaca', 'BTCUSD', 1)).toBe(false);
+    expect(await budget.take('twelvedata', 'EURUSD', 1)).toBe(true);
+  });
+
+  it('never goes over the limit when requests arrive together', async () => {
+    const { budget } = setup();
+    await useAll(budget, ['XAUUSD', 'EURUSD']);
+    const answers = await Promise.all(Array.from({ length: 30 }, (_, i) => budget.take('twelvedata', i % 2 ? 'XAUUSD' : 'EURUSD', 1)));
+    expect(answers.filter(Boolean).length).toBeLessThanOrEqual(7);
+    expect(answers.filter(Boolean).length).toBeGreaterThanOrEqual(6);
+  });
+});

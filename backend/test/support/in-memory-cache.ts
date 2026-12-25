@@ -18,10 +18,12 @@ export class InMemoryCacheStore implements CacheStore {
     this.values.set(key, { value, expiresAt: Date.now() + ttlSeconds * 1000 });
   }
 
+  /** Atomic, like Redis' INCRBY: nothing can happen between reading the count and writing the new one. */
   async increment(key: string, ttlSeconds: number, by = 1) {
-    const current = Number((await this.get(key)) ?? 0) + by;
     const existing = this.values.get(key);
-    this.values.set(key, { value: String(current), expiresAt: existing?.expiresAt ?? Date.now() + ttlSeconds * 1000 });
+    const live = existing && existing.expiresAt > Date.now() ? existing : undefined;
+    const current = Number(live?.value ?? 0) + by;
+    this.values.set(key, { value: String(current), expiresAt: live?.expiresAt ?? Date.now() + ttlSeconds * 1000 });
     return current;
   }
 

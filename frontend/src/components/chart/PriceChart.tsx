@@ -42,6 +42,8 @@ const SHOW_ON_OPEN = 120;
 const LIVE_TICK_WINDOW_MS = 5000;
 /** The header and legend follow live prices at most this often; the chart itself updates on every price. */
 const READOUT_MS = 250;
+/** How many times a chart tries again by itself when the data provider is out of calls for the minute. */
+const AUTO_RETRIES = 3;
 
 const price = { format: formatPrice }; // always with the decimals of the market on screen
 
@@ -140,6 +142,9 @@ export function PriceChart({ symbols, defaultStyle, savedColors, toolPrefs }: { 
   const [stale, setStale] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
   const [attempt, setAttempt] = useState(0);
+  /** Shown over the chart while it waits to try again by itself (the provider's calls for the minute were used up). */
+  const [busyNote, setBusyNote] = useState("");
+  const autoRetries = useRef(0);
   const [refreshFailing, setRefreshFailing] = useState(false);
   const [live, setLive] = useState(false);
 
@@ -287,10 +292,12 @@ export function PriceChart({ symbols, defaultStyle, savedColors, toolPrefs }: { 
     // Resetting the display when the choice changes is the point of this effect.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setStatus("loading");
+    setBusyNote("");
     setSummary(null);
     setLegend(null);
     setLatest(null);
 
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
     loadCandles({ symbol, timeframe, limit: INITIAL_CANDLES[timeframe] }, controller.signal)
       .then((result) => {
         if (currentRef.current.epoch !== epoch) return;
@@ -309,15 +316,28 @@ export function PriceChart({ symbols, defaultStyle, savedColors, toolPrefs }: { 
         setLatest(result.candles.at(-1) ?? null);
         setStale(result.stale);
         setUpdatedAt(result.fetchedAt);
+        autoRetries.current = 0;
         setStatus("ready");
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted || currentRef.current.epoch !== epoch) return;
+        if (error instanceof LoadError && error.status === 503 && autoRetries.current < AUTO_RETRIES) {
+          // The data provider's calls for this minute are used up. They come back with the next minute, so wait for it
+          // (with a little spread, so several charts do not all ask at the same instant) and try again by ourselves.
+          autoRetries.current++;
+          setBusyNote("Market data is busy for a moment. Trying again shortly…");
+          const untilNextMinute = 60_000 - (Date.now() % 60_000);
+          retryTimer = setTimeout(() => setAttempt((n) => n + 1), Math.min(untilNextMinute + 800 + Math.random() * 2500, 62_000));
+          return;
+        }
         setMessage(errorText(error));
         setStatus("error");
       });
 
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      clearTimeout(retryTimer);
+    };
   }, [symbol, timeframe, attempt, refreshIndicators]);
 
   // ---- live prices ----
@@ -449,7 +469,11 @@ export function PriceChart({ symbols, defaultStyle, savedColors, toolPrefs }: { 
       <div className={styles.toolbar}>
         <div className={styles.segment} role="radiogroup" aria-label="Market">
           {symbols.map((s) => (
-            <button key={s.id} type="button" role="radio" aria-checked={symbol === s.id} className={styles.option} onClick={() => setSymbol(s.id)}>
+            <button key={s.id} type="button" role="radio" aria-checked={symbol === s.id} className={styles.option} onClick={() => {
+                autoRetries.current = 0;
+                setSymbol(s.id);
+              }}
+            >
               {s.id}
             </button>
           ))}
@@ -457,7 +481,11 @@ export function PriceChart({ symbols, defaultStyle, savedColors, toolPrefs }: { 
         <div className={styles.right}>
           <div className={styles.segment} role="radiogroup" aria-label="Timeframe">
             {TIMEFRAMES.map((tf) => (
-              <button key={tf} type="button" role="radio" aria-checked={timeframe === tf} className={styles.option} onClick={() => setTimeframe(tf)}>
+              <button key={tf} type="button" role="radio" aria-checked={timeframe === tf} className={styles.option} onClick={() => {
+                autoRetries.current = 0;
+                setTimeframe(tf);
+              }}
+              >
                 {tf}
               </button>
             ))}
@@ -525,11 +553,15 @@ export function PriceChart({ symbols, defaultStyle, savedColors, toolPrefs }: { 
         <div className={styles.plot}>
           <div ref={containerRef} className={styles.canvas} />
           {hint ? <p className={styles.hint}>{hint}</p> : null}
-          {status === "loading" ? <div className={styles.overlay}>Loading candles…</div> : null}
+          {status === "loading" ? <div className={styles.overlay}>{busyNote || "Loading candles…"}</div> : null}
           {status === "error" ? (
             <div className={styles.overlay} role="alert">
               <p>{message}</p>
-              <button type="button" className="button buttonQuiet buttonSmall" onClick={() => setAttempt((n) => n + 1)}>
+              <button type="button" className="button buttonQuiet buttonSmall" onClick={() => {
+                  autoRetries.current = 0;
+                  setAttempt((n) => n + 1);
+                }}
+              >
                 Try again
               </button>
             </div>

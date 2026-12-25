@@ -8,7 +8,8 @@ import {
   type ProviderId,
   type Timeframe,
 } from './market-data.types.js';
-import { findSymbol } from './symbols.js';
+import { ProviderBudget } from './provider-budget.js';
+import { findSymbol, SYMBOLS } from './symbols.js';
 
 export const MARKET_PROVIDERS = Symbol('MARKET_PROVIDERS');
 
@@ -46,14 +47,22 @@ export class MarketDataService {
   private readonly logger = new Logger(MarketDataService.name);
   private readonly inFlight = new Map<string, Promise<Stored>>();
 
+  /** Shares each provider's calls per minute fairly between the markets in use (see ProviderBudget). */
+  private readonly budget: ProviderBudget;
+
   constructor(
     @Inject(CACHE_STORE) private readonly cache: CacheStore,
     @Inject(MARKET_PROVIDERS) private readonly providers: MarketDataProvider[],
-  ) {}
+  ) {
+    this.budget = new ProviderBudget(cache, PROVIDER_CALLS_PER_MINUTE, (provider) => SYMBOLS.filter((symbol) => symbol.provider === provider).map((symbol) => symbol.id));
+  }
 
   async getCandles(symbolId: string, timeframe: Timeframe, limit: number, before?: number): Promise<CandleResult> {
     const symbol = findSymbol(symbolId);
     if (!symbol) throw new NotFoundException('Unknown symbol');
+
+    // Someone is looking at this market: it counts when the provider's calls are shared out, even if the cache answers.
+    await this.budget.noteInUse(symbol.provider, symbol.id);
 
     const key = `md:v1:${symbol.id}:${timeframe}:${limit}:${before ?? 'latest'}`;
     const freshFor = before === undefined ? this.latestFreshSeconds(timeframe) : HISTORY_FRESH_SECONDS;
@@ -63,7 +72,7 @@ export class MarketDataService {
     if (stored && this.isFresh(stored, timeframe, before === undefined, freshFor, now)) return this.result(symbol.id, timeframe, stored, false);
 
     try {
-      const fresh = await this.refresh(key, () => this.fetchFromProvider(symbol.provider, symbol.providerSymbol, timeframe, limit, before));
+      const fresh = await this.refresh(key, () => this.fetchFromProvider(symbol.provider, symbol.id, symbol.providerSymbol, timeframe, limit, before));
       return this.result(symbol.id, timeframe, fresh, false);
     } catch (error) {
       // A copy we already have, even an old one, beats an error page when the provider has a hiccup.
@@ -117,16 +126,14 @@ export class MarketDataService {
     return promise;
   }
 
-  private async fetchFromProvider(providerId: ProviderId, providerSymbol: string, timeframe: Timeframe, limit: number, before?: number): Promise<Candle[]> {
+  private async fetchFromProvider(providerId: ProviderId, market: string, providerSymbol: string, timeframe: Timeframe, limit: number, before?: number): Promise<Candle[]> {
     const provider = this.providers.find((candidate) => candidate.id === providerId);
     if (!provider) throw new ProviderUnavailableError(providerId, `${providerId} is not configured`);
 
-    // Stay inside the provider's plan: past the budget for this minute, do not call at all.
-    const minute = Math.floor(Date.now() / 60_000);
+    // Stay inside the provider's plan, and leave each market its fair share: past that, do not call at all.
     const query = { providerSymbol, timeframe, limit, before };
     const cost = Math.min(provider.estimateCost?.(query) ?? 1, PROVIDER_CALLS_PER_MINUTE[providerId]);
-    const used = await this.cache.increment(`md:budget:${providerId}:${minute}`, 90, cost);
-    if (used > PROVIDER_CALLS_PER_MINUTE[providerId]) throw new ProviderUnavailableError(providerId, `${providerId} call budget for this minute is used`);
+    if (!(await this.budget.take(providerId, market, cost))) throw new ProviderUnavailableError(providerId, `${providerId} call budget for this minute is used (${market} has had its share)`);
 
     const candles = await provider.fetchCandles(query);
     return normalise(candles, limit);

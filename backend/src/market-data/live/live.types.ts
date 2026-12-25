@@ -28,6 +28,8 @@ export interface LiveFeed {
   /** Starts (or keeps) receiving prices for this instrument. Counted by the service, not here. */
   watch(providerSymbol: string): void;
   unwatch(providerSymbol: string): void;
+  /** The provider has said its plan will not stream this instrument, so it will not be asked for again (until the app restarts). */
+  refuses?(providerSymbol: string): boolean;
   /** Stops reconnecting and closes the connection. */
   close(): void;
 }
