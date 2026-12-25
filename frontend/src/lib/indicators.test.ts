@@ -205,6 +205,18 @@ describe("indicator requests", () => {
     expect(updateIndicatorSchema.safeParse({ style: { color2: "#4a90ff" } }).success).toBe(true);
     expect(updateIndicatorSchema.safeParse({ style: {} }).success).toBe(false);
     expect(updateIndicatorSchema.safeParse({ params: { fast: 5, slow: 20, signal: 4, source: "open" } }).success).toBe(true);
+    // every kind's settings come through an update whole: none is cut down to a shorter kind's shape
+    for (const params of [
+      { type: "ema", period: 9, source: "close" },
+      { period: 20, multiplier: 1.5, source: "hl2" },
+      { fast: 5, slow: 20, signal: 4, source: "open" },
+      { period: 14, source: "close" },
+      { anchor: "week" },
+      {},
+    ]) {
+      const parsed = updateIndicatorSchema.safeParse({ params });
+      expect(parsed.success && parsed.data.params, JSON.stringify(params)).toEqual(params);
+    }
   });
 
   it("every kind has a starting look the server accepts", () => {

@@ -46,7 +46,9 @@ export type Indicator = z.infer<typeof indicatorSchema>;
 export type IndicatorKind = Indicator["kind"];
 export const indicatorListSchema = z.object({ indicators: z.array(indicatorSchema) });
 
-const anyParams = z.union([maParamsSchema, rsiParamsSchema, macdParamsSchema, bollingerParamsSchema, vwapParamsSchema, volumeParamsSchema]);
+// The most particular settings first: a shorter shape (RSI: period and price) would also match a longer one (Bollinger)
+// and quietly drop what it does not know about. The empty settings of the volume match anything, so they go last.
+const anyParams = z.union([maParamsSchema, bollingerParamsSchema, macdParamsSchema, rsiParamsSchema, vwapParamsSchema, volumeParamsSchema]);
 /** What the page may ask the app's server to create or change. The backend validates it again. */
 export const createIndicatorSchema = z.discriminatedUnion("kind", [
   make("moving-average", maParamsSchema).extend({ visible: z.boolean().optional() }),

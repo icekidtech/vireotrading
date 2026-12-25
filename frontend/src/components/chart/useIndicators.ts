@@ -90,13 +90,16 @@ export function useIndicators({ chartRef, candlesRef, barSeconds }: Options) {
     for (const indicator of wanted) {
       let handle = handles.current.get(indicator.id);
       if (!handle) {
-        handle = createHandle(chart, indicator, paneOf(indicator));
+        // One with a pane of its own always starts a new pane (at the end), never joins one that is there already.
+        handle = createHandle(chart, indicator, OWN_PANE[indicator.kind] ? chart.panes().length : 0);
         handles.current.set(indicator.id, handle);
       }
       handle.apply(indicator, candles);
       if (OWN_PANE[indicator.kind]) {
-        const pane = Math.min(paneOf(indicator), chart.panes().length - 1);
-        for (const series of handle.series) if (series.getPane().paneIndex() !== pane) series.moveToPane(pane);
+        // Then the panes are put in order, one under another, in the order the indicators were added.
+        const pane = handle.series[0]!.getPane();
+        const want = Math.min(paneOf(indicator), chart.panes().length - 1);
+        if (pane.paneIndex() !== want) pane.moveTo(want);
       }
     }
 
