@@ -7,6 +7,10 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how entries and commit messages are w
 ## [Unreleased]
 
 ### Changed
+- The News page is laid out like a news front page: a strip of the latest stories, a featured story beside a dark
+  "Upcoming events" panel, "Don't miss" cards with a numbered "Top stories" list, the full searchable headline grid,
+  and the economic calendar below. Stories are tinted by their currency, with the code as a watermark (no photos: the
+  sources give none we may keep). The strip scrolls sideways on a phone.
 - Dashboard and News fill big screens: the page is centred up to 1760px instead of a 1100px column at the left, the
   News calendar stays in view while scrolling, and the mobile bottom bar fits four links on one row (it wrapped to two).
   Panels have less padding on phones.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calendarResponseSchema, eventDay, eventTime, groupMarkets, newsQuerySchema, newsResponseSchema, timeAgo, type MarketStatus } from "./news";
+import { calendarResponseSchema, eventDay, eventTime, frontPage, groupMarkets, newsQuerySchema, newsResponseSchema, timeAgo, type MarketStatus, type NewsItem } from "./news";
 
 const item = { id: "a", title: "ECB holds", url: "https://example.com/a", source: "ecb", publisher: "European Central Bank", publishedAt: 1, currencies: ["EUR"] };
 
@@ -68,5 +68,28 @@ describe("groupMarkets", () => {
     expect(groups.map((g) => [g.label, g.open, g.count])).toEqual([["Forex", false, 2], ["Gold", false, 1], ["Crypto", true, 1]]);
     expect(groups[0]).toMatchObject({ opensAt: 100, reason: "weekend" });
     expect(groups[2]!.opensAt).toBeUndefined();
+  });
+});
+
+describe("frontPage", () => {
+  const story = (id: string, source: string, minutesAgo: number, summary?: string): NewsItem => ({ id, title: id, url: "https://example.com/" + id, source, publisher: source, publishedAt: 1_000_000 - minutesAgo * 60_000, currencies: [], ...(summary && { summary }) });
+
+  it("features the newest official story that has a summary, and shows nothing twice below the strip", () => {
+    const items = [story("t1", "tradingview", 1), story("t2", "tradingview", 2), story("e1", "ecb", 3), story("e2", "ecb", 4, "A summary"), story("f1", "fed", 5, "Another"), story("c1", "currents", 6), story("t3", "tradingview", 7), story("t4", "tradingview", 8), story("t5", "tradingview", 9), story("t6", "tradingview", 10)];
+    const page = frontPage(items);
+    expect(page.hero!.id).toBe("e2");
+    expect(page.ticker.map((i) => i.id)).toEqual(["t1", "t2", "e1", "e2"]);
+    const below = [...page.cards, ...page.top].map((i) => i.id);
+    expect(new Set(below).size).toBe(below.length);
+    expect(below).not.toContain("e2");
+    expect(page.cards).toHaveLength(6);
+    expect(page.cards.map((i) => i.source)).toEqual(expect.arrayContaining(["tradingview", "ecb", "fed", "currents"]));
+    expect(page.cards.map((i) => i.publishedAt)).toEqual([...page.cards.map((i) => i.publishedAt)].sort((a, b) => b - a));
+  });
+
+  it("falls back to the newest story, and copes with few or none", () => {
+    expect(frontPage([story("t1", "tradingview", 1), story("t2", "tradingview", 2)]).hero!.id).toBe("t1");
+    expect(frontPage([story("e1", "ecb", 1)]).hero!.id).toBe("e1");
+    expect(frontPage([])).toEqual({ ticker: [], hero: null, cards: [], top: [] });
   });
 });

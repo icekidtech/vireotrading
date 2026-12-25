@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CURRENCY_FILTERS, newsResponseSchema, type NewsItem, type NewsResponse } from "@/lib/news";
-import { NewsItemList } from "./NewsItemList";
+import { NewsCard } from "./NewsCard";
 import styles from "./news.module.css";
 
 const PAGE = 20;
@@ -87,7 +87,11 @@ export function NewsFeed({ initial, sources }: { initial: NewsResponse; sources:
       {state.items.length === 0 && state.status !== "loading" ? (
         <p className={styles.empty}>{state.status === "error" ? "News could not be loaded. Try again in a moment." : "No headlines match."}</p>
       ) : (
-        <NewsItemList items={state.items} now={now} />
+        <div className={styles.cards}>
+          {state.items.map((item) => (
+            <NewsCard key={item.id} item={item} now={now} />
+          ))}
+        </div>
       )}
 
       {state.status === "loading" ? (

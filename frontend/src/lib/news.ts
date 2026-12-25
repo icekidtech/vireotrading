@@ -126,3 +126,36 @@ export function groupMarkets(markets: MarketStatus[]): MarketGroup[] {
       return { category, label: GROUP_LABELS[category] ?? category, count: list.length, open, ...(!open && next && { opensAt: next.opensAt, reason: next.reason }) };
     });
 }
+
+export interface FrontPage {
+  /** The newest few, for the strip across the top. */
+  ticker: NewsItem[];
+  /** The featured story: the newest official one with a summary, else the newest official one, else the newest. */
+  hero: NewsItem | null;
+  /** Cards for "Don't miss": the newest of each source in turn, so one busy source does not fill the page. */
+  cards: NewsItem[];
+  /** The next few newest, for the numbered list. */
+  top: NewsItem[];
+}
+
+const OFFICIAL_SOURCES = new Set(["fed", "ecb"]);
+
+/** Chooses what goes where on the news page, from the newest stories (newest first). Each story appears once below the strip. */
+export function frontPage(items: NewsItem[], cardCount = 6, topCount = 5): FrontPage {
+  const ticker = items.slice(0, 4);
+  const hero = items.find((i) => OFFICIAL_SOURCES.has(i.source) && i.summary) ?? items.find((i) => OFFICIAL_SOURCES.has(i.source)) ?? items[0] ?? null;
+  const rest = items.filter((i) => i.id !== hero?.id);
+
+  const bySource = new Map<string, NewsItem[]>();
+  for (const item of rest) bySource.set(item.source, [...(bySource.get(item.source) ?? []), item]);
+  const queues = [...bySource.values()].sort((a, b) => b[0]!.publishedAt - a[0]!.publishedAt);
+  const cards: NewsItem[] = [];
+  for (let round = 0; cards.length < cardCount && queues.some((q) => q[round]); round++) {
+    for (const queue of queues) if (queue[round] && cards.length < cardCount) cards.push(queue[round]!);
+  }
+  cards.sort((a, b) => b.publishedAt - a.publishedAt);
+
+  const taken = new Set(cards.map((c) => c.id));
+  const top = rest.filter((i) => !taken.has(i.id)).slice(0, topCount);
+  return { ticker, hero, cards, top };
+}
