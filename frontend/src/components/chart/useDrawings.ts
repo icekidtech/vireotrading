@@ -47,7 +47,7 @@ const GRAB_MOUSE_PX = 6;
 const GRAB_TOUCH_PX = 14;
 
 /** What shows one drawing on the chart. A horizontal line is a price line; a trend line is drawn by the chart plugin. */
-interface View {
+export interface View {
   apply(drawing: Drawing, selected: boolean, hovered?: boolean): void;
   /** Distance, in pixels, from a spot to this drawing, when it has a shape of its own to measure. */
   distance?(x: number, y: number, paneWidth: number): number | null;
@@ -123,7 +123,7 @@ function boxLabel(kind: BoxKind, bias: Bias | undefined): string {
   return `${bias === "bearish" ? "Bearish" : "Bullish"} ${name}`;
 }
 
-function makeView(series: ISeriesApi<"Candlestick">, drawing: Drawing, getAxis: () => TimeAxis): View {
+export function makeView(series: ISeriesApi<"Candlestick">, drawing: Drawing, getAxis: () => TimeAxis): View {
   if (drawing.kind === "horizontal-line") {
     const line: IPriceLine = series.createPriceLine(lineOptions(drawing, false));
     return {
@@ -1342,5 +1342,6 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
     defaultStyle,
     palette,
     changeDefault,
+    place,
   };
 }
