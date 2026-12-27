@@ -32,6 +32,7 @@ export interface ForwardOptions {
   schema?: ZodType;
   /** Wording for answers that mean something particular here (the limit reached, not found), instead of the drawings wording. */
   messages?: Partial<Record<number, string>>;
+  timeoutMs?: number;
 }
 
 /** Messages in the app's own words for what the backend can answer. Nothing the backend said is repeated. */
@@ -42,7 +43,7 @@ const FAILURES: Record<number, string> = {
   429: "Too many requests. Wait a moment.",
 };
 
-export async function forward(request: NextRequest, { method, path, schema, messages }: ForwardOptions): Promise<NextResponse> {
+export async function forward(request: NextRequest, { method, path, schema, messages, timeoutMs }: ForwardOptions): Promise<NextResponse> {
   const accessToken = (await cookies()).get(ACCESS_COOKIE)?.value;
   if (!accessToken) return reply({ message: "Unauthorized" }, 401);
 
@@ -57,7 +58,7 @@ export async function forward(request: NextRequest, { method, path, schema, mess
     }
   }
 
-  const response = await backendFetch(path, { method, body, accessToken, clientIp: firstForwardedIp(request.headers.get("x-forwarded-for")) });
+  const response = await backendFetch(path, { method, body, accessToken, timeoutMs, clientIp: firstForwardedIp(request.headers.get("x-forwarded-for")) });
 
   if (response.status >= 200 && response.status < 300) {
     return response.status === 204 ? new NextResponse(null, { status: 204, headers: NO_STORE }) : reply(response.data, response.status);

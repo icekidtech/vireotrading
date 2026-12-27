@@ -771,3 +771,144 @@
 .addItem .note {
   font-weight: 400;
 }
+
+/* ---- the Manual and AI mode tabs ---- */
+
+.tabs {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: grid;
+  flex: none;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-raised);
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tab[aria-selected="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.tabPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tabPanel[hidden] {
+  display: none;
+}
+
+.ai {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.aiCard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.aiCard h3,
+.aiCard p {
+  margin: 0;
+}
+
+.aiCard h3 {
+  font-size: 14px;
+}
+
+.aiPrimary {
+  flex: none;
+  height: 36px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.aiPrimary:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.askInput {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  resize: vertical;
+}
+
+.askInput:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.example {
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.example:hover:enabled {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.aiReply {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-raised);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.suggestions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

@@ -7,6 +7,20 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how entries and commit messages are w
 ## [Unreleased]
 
 ### Added
+- The chart's side panel has two tabs, **Manual** and **AI mode**. A small bot in the lower left says hello once and
+  offers to open AI mode.
+- AI marking, in the AI mode tab. "Ask AI" takes an instruction in your own words ("draw a fib from the last
+  swing low to the high") and suggests zones, lines and levels; it needs at least one of `GROQ_API_KEY`,
+  `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` on the backend and says so when there is none. They are tried in the order
+  set by `AI_PROVIDERS` (Groq first), moving on when one fails. Limited to 5 requests a minute and 50 a day each. `POST /ai/marks`, `GET /ai/status`. The privacy
+  policy now names all three.
+- "Find patterns" looks
+  through the loaded candles and shows what it finds as dashed suggestions; keep the ones you want (or all) and they
+  become ordinary boxes you can move, restyle and delete. It follows fixed rules and needs no key. A gap is three
+  candles whose first and third do not overlap, at least a quarter of the average candle range (14 candles). A breaker
+  is an order block behind a break of structure that price later closes back through. A zone is dropped once a candle
+  closes beyond it (a wick does not count). The newest three of each kind and direction are shown, from finished
+  candles only.
 - Playbooks: a strategy library. Each playbook sets out a trading approach as rules (how it works, what to look for,
   entry, stop, target), a checklist to answer before a trade, where it goes wrong and common mistakes, the chart
   tools it uses, and a market to practise on. First five (written by "Vireo Learning" as educational material, for

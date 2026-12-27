@@ -54,6 +54,22 @@ export const envSchema = z
     ALPACA_API_KEY_ID: optional(z.string().min(1)),
     ALPACA_API_SECRET_KEY: optional(z.string().min(1)),
 
+    /** The AI assistant: any one key is enough. With none, asking the AI is unavailable and says so. */
+    GROQ_API_KEY: optional(z.string().min(1)),
+    OPENAI_API_KEY: optional(z.string().min(1)),
+    ANTHROPIC_API_KEY: optional(z.string().min(1)),
+    /** Which provider is tried first, comma separated; the next is used when one fails. The free one leads. */
+    AI_PROVIDERS: z.preprocess(
+      (value) => (value === '' || value === undefined ? 'groq,openai,anthropic' : value),
+      z
+        .string()
+        .transform((value) => [...new Set(value.split(',').map((id) => id.trim().toLowerCase()).filter(Boolean))])
+        .pipe(z.array(z.enum(['groq', 'openai', 'anthropic'])).min(1)),
+    ),
+    GROQ_MODEL: z.preprocess((value) => (value === '' ? undefined : value), z.string().default('openai/gpt-oss-120b')),
+    OPENAI_MODEL: z.preprocess((value) => (value === '' ? undefined : value), z.string().default('gpt-6.2-sol')),
+    ANTHROPIC_MODEL: z.preprocess((value) => (value === '' ? undefined : value), z.string().default('claude-opus-5-6')),
+
     /** Messages below this level are not logged: verbose, debug, log, warn, error, fatal. */
     LOG_LEVEL: z.enum(['verbose', 'debug', 'log', 'warn', 'error', 'fatal']).default('log'),
     /** Also append every log line, as JSON, to this file. Not rotated: use logrotate or your host's log tools. */

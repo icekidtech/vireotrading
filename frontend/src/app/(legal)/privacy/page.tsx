@@ -42,11 +42,12 @@ export default function PrivacyPage() {
       <ul>
         <li><strong>Sign-in cookies</strong>, which keep you signed in. They cannot be read by scripts on the page and expire within 14 days unless renewed by use.</li>
         <li><strong>A theme cookie and a menu cookie</strong>, which remember how you like the app to look.</li>
-        <li><strong>Browser storage on our website</strong>, which remembers the theme you picked there.</li>
+        <li><strong>Browser storage</strong>, which remembers the theme you picked on our website, and in the app that you have answered the AI helper.</li>
       </ul>
       <h2>Who we share it with</h2>
       <p>We share information only with companies that help us run the Service, and only what each needs:</p>
       <ul>
+        <li><strong>Groq, OpenAI and Anthropic</strong>, which power the AI assistant when you ask it something: whichever of them answers receives what you type and the chart&apos;s market and candles, not your name or email address.</li>
         <li><strong>Resend</strong>, which delivers our emails and receives your email address and the message.</li>
         <li><strong>Hosting, database and cache providers</strong>, which store and process the information above.</li>
         <li><strong>Application monitoring</strong> (NestJS Observe), where switched on, which receives technical logs and error details.</li>

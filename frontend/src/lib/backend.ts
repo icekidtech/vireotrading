@@ -12,6 +12,8 @@ interface BackendRequest {
   accessToken?: string;
   /** The browser's IP, forwarded so the backend rate-limits the user, not this server. */
   clientIp?: string;
+  /** For a call that is slow by nature (the AI); the default suits everything else. */
+  timeoutMs?: number;
 }
 
 const TIMEOUT_MS = 10_000;
@@ -39,7 +41,7 @@ export async function backendFetch(path: string, request: BackendRequest = {}): 
       body: request.body === undefined ? undefined : JSON.stringify(request.body),
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(request.timeoutMs ?? TIMEOUT_MS),
     });
     const text = await response.text();
     let data: unknown = null;
