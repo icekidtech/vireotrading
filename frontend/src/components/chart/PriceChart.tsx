@@ -299,7 +299,8 @@ export function PriceChart({ symbols, initialSymbol, defaultStyle, savedColors, 
   const openAiMode = useCallback(() => {
     setPanelTab("ai");
     setManagerOpen(true);
-    if (isNarrow()) window.setTimeout(() => document.querySelector('[aria-label="Side panel"]')?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 60);
+    // On a phone the panel is under the chart: scroll to its tabs once it has been laid out.
+    if (isNarrow()) window.setTimeout(() => document.querySelector('[aria-label="Side panel"]')?.scrollIntoView({ behavior: "smooth", block: "center" }), 300);
   }, []);
 
   // A new market or timeframe starts at the normal view, whatever the last one was zoomed to.
