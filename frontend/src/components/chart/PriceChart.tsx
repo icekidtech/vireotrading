@@ -292,7 +292,7 @@ export function PriceChart({ symbols, initialSymbol, defaultStyle, savedColors, 
     setManagerOpen(opening);
     // On a phone the panel opens under the chart, out of sight: bring it into view.
     if (opening && isNarrow()) {
-      window.setTimeout(() => document.querySelector('[aria-label="Side panel"]')?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 60);
+      window.setTimeout(() => document.querySelector('aside[aria-label="Side panel"]')?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 60);
     }
   }, [managerOpen]);
 
@@ -300,7 +300,7 @@ export function PriceChart({ symbols, initialSymbol, defaultStyle, savedColors, 
     setPanelTab("ai");
     setManagerOpen(true);
     // On a phone the panel is under the chart: scroll to its tabs once it has been laid out.
-    if (isNarrow()) window.setTimeout(() => document.querySelector('[aria-label="Side panel"]')?.scrollIntoView({ behavior: "smooth", block: "center" }), 300);
+    if (isNarrow()) window.setTimeout(() => document.querySelector('aside[aria-label="Side panel"]')?.scrollIntoView({ behavior: "smooth", block: "start" }), 300);
   }, []);
 
   // A new market or timeframe starts at the normal view, whatever the last one was zoomed to.
