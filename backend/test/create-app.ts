@@ -5,6 +5,8 @@ import { getDrizzleToken } from '@nestjs/drizzle';
 import { Test } from '@nestjs/testing';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
+import type { AiProvider } from '../src/ai/ai.providers.js';
+import { AI_PROVIDERS } from '../src/ai/ai.service.js';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
 import { AppLogger } from '../src/logging/app-logger.js';
@@ -35,7 +37,7 @@ export interface SentEmail {
  * Only two things are replaced, and only here in the tests: the database server, and the Resend
  * client, which records messages instead of sending them.
  */
-export async function createApp(options: { mailConfigured?: boolean } = {}) {
+export async function createApp(options: { mailConfigured?: boolean; aiProviders?: AiProvider[] } = {}) {
   const client = new PGlite();
   const db = drizzle({ client, relations });
   await migrate(db, { migrationsFolder: './drizzle' });
@@ -76,6 +78,9 @@ export async function createApp(options: { mailConfigured?: boolean } = {}) {
     .useValue([alpacaLive, twelveLive])
     .overrideProvider(NEWS_FEEDS)
     .useValue(newsFeeds)
+    // No model calls in tests, whatever .env holds: none, or the stand-in a test passes.
+    .overrideProvider(AI_PROVIDERS)
+    .useValue(options.aiProviders ?? [])
     .overrideProvider(RESEND_CLIENT)
     .useValue(options.mailConfigured === false ? null : mailClient)
     // The real hash costs ~0.3 s and 128 MiB each; the algorithm is the same, only cheaper.
