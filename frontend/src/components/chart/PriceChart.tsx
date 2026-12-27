@@ -30,10 +30,12 @@ import {
   type Timeframe,
 } from "@/lib/market";
 import { candleOptions, chartOptions, readChartColors } from "./chart-theme";
-import { SidePanel, ToolRail } from "./DrawingTools";
+import { SidePanel, ToolRail, type PanelTab } from "./DrawingTools";
+import { AiHelper } from "./AiHelper";
 import type { DrawingStyle } from "@/lib/drawings";
 import { useDrawings, type Tool } from "./useDrawings";
 import { useIndicators } from "./useIndicators";
+import { usePatterns } from "./usePatterns";
 import { MarketPicker } from "./MarketPicker";
 import { useToolPrefs } from "./useToolPrefs";
 import type { ToolPrefs } from "@/lib/tool-groups";
@@ -147,6 +149,7 @@ export function PriceChart({ symbols, initialSymbol, defaultStyle, savedColors, 
   const narrow = useSyncExternalStore(subscribeNarrow, isNarrow, () => false);
   const [managerChoice, setManagerOpen] = useState<boolean | null>(null);
   const managerOpen = managerChoice ?? !narrow;
+  const [panelTab, setPanelTab] = useState<PanelTab>("manual");
   /** The chart fills the whole window: the most room for drawing. */
   const [focus, setFocus] = useState(false);
   const [timeframe, setTimeframe] = useState<Timeframe>("1d");
@@ -261,6 +264,9 @@ export function PriceChart({ symbols, initialSymbol, defaultStyle, savedColors, 
   const getAxis = useCallback(() => ({ candles: candlesRef.current, barSeconds: PERIOD_SECONDS[currentRef.current.timeframe] }), []);
   const drawing = useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis, defaultStyle, savedColors });
   const rail = useToolPrefs(toolPrefs);
+  // Pattern marking reads finished candles only: while the market trades, the newest one is still changing.
+  const getFinished = useCallback(() => (market && !market.open ? candlesRef.current : candlesRef.current.slice(0, -1)), [market]);
+  const patterns = usePatterns({ symbol, timeframe, seriesRef, getAxis, getFinished, drawings: drawing.items, place: drawing.place });
   const closed = closedText(market);
   const hint = toolHint(drawing.tool, drawing.stay);
 
@@ -275,6 +281,7 @@ export function PriceChart({ symbols, initialSymbol, defaultStyle, savedColors, 
     (next: Tool) => {
       // The line's settings live in the side panel: open it beside the chart. On a phone it would open out of sight under
       // the chart, so there the button opens it.
+      if (next !== "cursor") setPanelTab("manual");
       if (next !== "cursor" && !isNarrow()) setManagerOpen(true);
       setTool(next);
     },
@@ -288,6 +295,12 @@ export function PriceChart({ symbols, initialSymbol, defaultStyle, savedColors, 
       window.setTimeout(() => document.querySelector('[aria-label="Side panel"]')?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 60);
     }
   }, [managerOpen]);
+
+  const openAiMode = useCallback(() => {
+    setPanelTab("ai");
+    setManagerOpen(true);
+    if (isNarrow()) window.setTimeout(() => document.querySelector('[aria-label="Side panel"]')?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 60);
+  }, []);
 
   // A new market or timeframe starts at the normal view, whatever the last one was zoomed to.
   const { resetZoom } = drawing;
@@ -613,6 +626,9 @@ export function PriceChart({ symbols, initialSymbol, defaultStyle, savedColors, 
         {managerOpen ? (
           <SidePanel
             indicators={indicators.api}
+            patterns={patterns}
+            tab={panelTab}
+            onTab={setPanelTab}
             items={drawing.items}
             selected={drawing.selected}
             tool={drawing.tool}
@@ -633,6 +649,8 @@ export function PriceChart({ symbols, initialSymbol, defaultStyle, savedColors, 
           />
         ) : null}
       </div>
+
+      {focus ? null : <AiHelper onAccept={openAiMode} />}
 
       <p className={styles.footnote}>
         {stale ? <span className={styles.warn}>Showing saved prices: the data provider is not responding. </span> : null}
