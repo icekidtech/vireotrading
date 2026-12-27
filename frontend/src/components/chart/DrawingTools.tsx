@@ -10,6 +10,8 @@ import { DEFAULT_COLOR2, indicatorLabel, INDICATOR_NAMES, MA_SOURCES, MA_SOURCE_
 import { isPositionDrawing, positionStats, type PositionData } from "@/lib/position";
 import { formatMoment } from "./trend-line";
 import type { Tool } from "./useDrawings";
+import type { PatternsApi } from "./usePatterns";
+import { MAX_INSTRUCTION_LENGTH } from "@/lib/ai";
 import styles from "./DrawingTools.module.css";
 
 const price = { format: formatPrice }; // always with the decimals of the market on screen
@@ -535,6 +537,100 @@ function IndicatorsSection({ indicators, palette }: { indicators: IndicatorsApi;
   );
 }
 
+const EXAMPLES = ["Mark the main support and resistance", "Draw a fib on the last big move", "Draw the current trend line"];
+
+/** Everything to do with the AI: find patterns by rules or ask in words, then keep the suggestions you want. */
+function AiSection({ patterns }: { patterns: PatternsApi }) {
+  const { suggestions, available, asking, reply } = patterns;
+  const [instruction, setInstruction] = useState("");
+  return (
+    <div className={styles.ai}>
+      <section className={styles.aiCard} aria-labelledby="ai-find">
+        <h3 id="ai-find">Find patterns</h3>
+        <p className={styles.note}>Marks fair value gaps and breaker blocks on this chart.</p>
+        <button type="button" className={styles.aiPrimary} onClick={patterns.find}>
+          Find patterns
+        </button>
+      </section>
+
+      <form
+        className={styles.aiCard}
+        aria-labelledby="ai-ask"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (available && !asking && instruction.trim()) patterns.ask(instruction.trim());
+        }}
+      >
+        <h3 id="ai-ask">Ask AI</h3>
+        <textarea
+          className={styles.askInput}
+          aria-label="Tell the AI what to mark"
+          placeholder="Tell me what to mark…"
+          rows={3}
+          maxLength={MAX_INSTRUCTION_LENGTH}
+          value={instruction}
+          disabled={available === false}
+          onChange={(event) => setInstruction(event.target.value)}
+        />
+        <div className={styles.examples}>
+          {EXAMPLES.map((example) => (
+            <button key={example} type="button" className={styles.example} disabled={available === false} onClick={() => setInstruction(example)}>
+              {example}
+            </button>
+          ))}
+        </div>
+        <button type="submit" className={styles.aiPrimary} disabled={available !== true || asking || !instruction.trim()}>
+          {asking ? "Thinking…" : "Ask AI"}
+        </button>
+        {available === false ? <p className={styles.note}>Asking in words is not set up on this server yet.</p> : null}
+      </form>
+
+      {reply ? (
+        <p className={styles.aiReply} role="status">
+          {reply}
+        </p>
+      ) : null}
+
+      {suggestions === null ? (
+        <p className={styles.note}>Suggestions can be wrong: check each one before you rely on it.</p>
+      ) : (
+        <section className={styles.aiCard} aria-label="Suggestions">
+          <p className={styles.note}>{suggestions.length === 0 ? "Nothing new to suggest on these candles." : `${suggestions.length} suggested. They are not saved until you keep them.`}</p>
+          {suggestions.length > 0 ? (
+            <>
+              <ul className={styles.suggestions}>
+                {suggestions.map(({ drawing, name, where, reason }) => (
+                  <li key={drawing.id} className={styles.row}>
+                    <button type="button" className={styles.rowButton} onClick={() => patterns.keep(drawing.id)} aria-label={`Keep ${name} ${where}`} title={reason ? `Keep this one. ${reason}` : "Keep this one"}>
+                      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                        <circle cx="7" cy="7" r="6" fill={drawing.style.color} />
+                      </svg>
+                      <span className={styles.rowName}>{name}</span>
+                      <span className={styles.value}>{where}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <button type="button" className={styles.aiPrimary} onClick={patterns.keepAll}>
+                Keep all
+              </button>
+              <button type="button" className={styles.textButton} onClick={patterns.clear}>
+                Clear suggestions
+              </button>
+            </>
+          ) : null}
+        </section>
+      )}
+    </div>
+  );
+}
+
+const PANEL_TABS = [
+  { id: "manual", label: "Manual" },
+  { id: "ai", label: "AI mode" },
+] as const;
+export type PanelTab = (typeof PANEL_TABS)[number]["id"];
+
 /** A whole number or a decimal in a box: applied when you press Enter or leave it; a number that can't be used is put back. */
 function NumberField({ label, value, min, max, whole = true, onCommit }: { label: string; value: number; min: number; max: number; whole?: boolean; onCommit: (value: number) => void }) {
   const [draft, setDraft] = useState<string | null>(null);
@@ -998,6 +1094,9 @@ function Properties({
 /** Every line on this market, to pick any of them and delete the picked ones, or all, with one click. */
 function SidePanelView({
   indicators,
+  patterns,
+  tab,
+  onTab,
   items,
   selected,
   tool,
@@ -1017,6 +1116,9 @@ function SidePanelView({
   onDelete,
 }: {
   indicators: IndicatorsApi;
+  patterns: PatternsApi;
+  tab: PanelTab;
+  onTab: (tab: PanelTab) => void;
   items: Drawing[];
   selected: Drawing | null;
   tool: Tool;
@@ -1051,6 +1153,39 @@ function SidePanelView({
 
   return (
     <aside className={styles.manager} aria-label="Side panel">
+      <div className={styles.tabs} role="tablist" aria-label="How to mark the chart">
+        {PANEL_TABS.map(({ id, label }) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            id={`panel-tab-${id}`}
+            aria-controls={`panel-${id}`}
+            aria-selected={tab === id}
+            tabIndex={tab === id ? 0 : -1}
+            className={styles.tab}
+            onClick={() => onTab(id)}
+            onKeyDown={(event) => {
+              if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+              const other = id === "ai" ? "manual" : "ai";
+              onTab(other);
+              document.getElementById(`panel-tab-${other}`)?.focus();
+            }}
+          >
+            {id === "ai" ? (
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M11 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM19 15l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1z" />
+              </svg>
+            ) : null}
+            {label}
+          </button>
+        ))}
+      </div>
+      {/* Both stay in place, so what you typed or ticked is still there when you come back. */}
+      <div className={styles.tabPanel} role="tabpanel" id="panel-ai" aria-labelledby="panel-tab-ai" hidden={tab !== "ai"}>
+        <AiSection patterns={patterns} />
+      </div>
+      <div className={styles.tabPanel} role="tabpanel" id="panel-manual" aria-labelledby="panel-tab-manual" hidden={tab !== "manual"}>
       <StayToggle stay={stay} onToggle={onToggleStay} />
       <Properties selected={selected} defaultStyle={defaultStyle} tool={tool} palette={palette} onRestyle={onRestyle} onChangeDefault={onChangeDefault} onChangeLevels={onChangeLevels} onChangeExtendRight={onChangeExtendRight} onChangeBias={onChangeBias} onChangeClockwise={onChangeClockwise} onChangePosition={onChangePosition} onDelete={onDeleteSelected} />
       <IndicatorsSection indicators={indicators} palette={palette} />
@@ -1116,6 +1251,7 @@ function SidePanelView({
             Delete all
           </button>
         )}
+      </div>
       </div>
     </aside>
   );
