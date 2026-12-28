@@ -1,5 +1,6 @@
 import "server-only";
 import { cookies } from "next/headers";
+import type { SurveyResponse } from "@/components/survey/Results";
 import { backendFetch } from "./backend";
 import { getClientIp } from "./dal";
 import { ACCESS_COOKIE } from "./session-cookies";
@@ -23,6 +24,10 @@ export async function isSupportTeam(): Promise<boolean> {
 
 export async function loadInbox(): Promise<Inbox | null> {
   return inboxSchema.safeParse(await get("/support/inbox")).data ?? null;
+}
+
+export async function loadSurvey(): Promise<SurveyResponse[] | null> {
+  return ((await get("/support/survey")) as { responses?: SurveyResponse[] } | null)?.responses ?? null;
 }
 
 /** Set with SUPPORT_WHATSAPP. There is no default: a made-up number would send traders to a stranger. */
