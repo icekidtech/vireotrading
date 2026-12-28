@@ -8,7 +8,8 @@ export default function LegalLayout({ children }: { children: React.ReactNode })
       <article className={styles.document}>
         <Brand />
         {children}
-        <nav className={styles.links} aria-label="Legal">
+        <nav className={styles.links} aria-label="Legal and support">
+          <Link href="/contact">Support and contact</Link>
           <Link href="/terms">Terms of Service</Link>
           <Link href="/privacy">Privacy Policy</Link>
           <Link href="/register">Create account</Link>
