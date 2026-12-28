@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
 import { CACHE_STORE, type CacheStore } from '../cache/cache.store.js';
+import { onFunctionHost } from '../runtime.js';
 import { currenciesOfMarket } from './currencies.js';
 import { NEWS_STORE, type NewsStore } from './news.store.js';
 import type { CalendarEvent, FeedDefinition, NewsItem, SourceInfo } from './news.types.js';
@@ -82,6 +83,8 @@ export class NewsService implements OnApplicationBootstrap, OnModuleDestroy {
   ) {}
 
   onApplicationBootstrap() {
+    // On Vercel there is no process to hold a timer: the scheduled job calls GET /news/refresh instead.
+    if (onFunctionHost()) return;
     const all = this.all();
     if (all.length === 0) {
       this.logger.warn('No news feeds are set up');

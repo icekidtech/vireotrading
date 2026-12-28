@@ -12,6 +12,7 @@ import { TwelveDataProvider } from './providers/twelvedata.provider.js';
 import { AlpacaFeed } from './live/alpaca-feed.js';
 import { LiveController } from './live/live.controller.js';
 import { LiveFeedService } from './live/live-feed.service.js';
+import { onFunctionHost } from '../runtime.js';
 import { LIVE_FEEDS, type LiveFeed, type SocketLike } from './live/live.types.js';
 import { TwelveDataFeed } from './live/twelvedata-feed.js';
 
@@ -56,6 +57,8 @@ const twelveEnv = (config: ConfigService<Env, true>): TwelveDataKeyEnv => ({
         // Node's built-in WebSocket; the feeds only use the small part described by SocketLike.
         const open = (url: string) => new WebSocket(url) as unknown as SocketLike;
         const feeds: LiveFeed[] = [];
+        // A function cannot hold a provider's price connection open (it would stop between requests, and every copy would open its own, which the providers refuse). Without feeds, live prices are reported as unavailable and charts use the stored prices.
+        if (onFunctionHost()) return feeds;
         const alpacaKeyId = config.get('ALPACA_API_KEY_ID', { infer: true });
         const alpacaSecret = config.get('ALPACA_API_SECRET_KEY', { infer: true });
         if (alpacaKeyId && alpacaSecret) feeds.push(new AlpacaFeed({ keyId: alpacaKeyId, secretKey: alpacaSecret }, open));

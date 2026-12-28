@@ -11,8 +11,8 @@ export const envSchema = z
     PORT: z.coerce.number().int().min(1).max(65535).default(4000),
 
     DATABASE_URL: z.string().min(1),
-    /** Connections in the pool. */
-    DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
+    /** Connections in the pool. Default: 10 on a server that stays running, 2 per copy on Vercel (every busy moment starts more copies). */
+    DATABASE_POOL_MAX: optional(z.coerce.number().int().min(1).max(100)),
     /** Supabase and most hosted Postgres require TLS: set true there. */
     DATABASE_SSL: z.stringbool().default(false),
     /**
@@ -20,6 +20,11 @@ export const envSchema = z
      * certs/supabase-prod-ca-2021.crt). The certificate is always checked; this only says whom to believe.
      */
     DATABASE_SSL_CA: optional(z.string().min(1)),
+    /**
+     * Vercel sends this as `Authorization: Bearer <secret>` when its scheduled job calls GET /news/refresh (the news timer cannot run
+     * in a function). At least 32 characters (`openssl rand -hex 32`). Without it, that route does not exist.
+     */
+    CRON_SECRET: optional(z.string().min(32)),
 
     /** HS256 signing key for access tokens: at least 32 bytes (`openssl rand -base64 32`). */
     JWT_SECRET: z
