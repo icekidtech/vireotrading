@@ -49,6 +49,11 @@ const ITEMS = {
       </>
     ),
   },
+  support: {
+    href: "/support",
+    label: "Support",
+    icon: <path d="M21 11.5a8.4 8.4 0 0 1-12.3 7.4L3 21l2.1-5.6A8.4 8.4 0 1 1 21 11.5z" />,
+  },
   settings: {
     href: "/settings",
     label: "Settings",
