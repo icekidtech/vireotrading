@@ -117,9 +117,6 @@ importers:
       typescript:
         specifier: ^6.0.2
         version: 6.0.3
-      vite:
-        specifier: ^8.0.0
-        version: 8.4.5(@types/node@24.19.5)
       vitest:
         specifier: ^4.1.2
         version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(@vitest/coverage-v8@4.1.12)(vite@8.4.5(@types/node@24.19.5))
