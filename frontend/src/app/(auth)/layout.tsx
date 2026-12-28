@@ -1,4 +1,4 @@
-import { Brand } from "@/components/Brand";
+import { SiteHeader } from "@/components/SiteHeader";
 import styles from "./auth.module.css";
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
@@ -6,7 +6,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
     <main className={styles.page}>
       <div className={styles.card}>
         <section className={styles.formSide}>
-          <Brand />
+          <SiteHeader />
           {children}
         </section>
         <aside className={styles.artSide} aria-hidden="true">
