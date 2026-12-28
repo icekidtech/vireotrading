@@ -509,6 +509,11 @@ h1 {
   position: relative;
 }
 
+.section-head .cta {
+  justify-content: center;
+  margin-top: 22px;
+}
+
 .section-head.center {
   margin: 0 auto;
   text-align: center;
