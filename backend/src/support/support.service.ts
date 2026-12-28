@@ -5,14 +5,18 @@ import { asc, desc, eq, sql } from 'drizzle-orm';
 import { CACHE_STORE, type CacheStore } from '../cache/cache.store.js';
 import type { Env } from '../config/env.js';
 import type { Database } from '../db/database.js';
-import { contactMessages, feedback, supportMessages, users } from '../db/schema.js';
+import { contactMessages, feedback, supportMessages, surveyResponses, users } from '../db/schema.js';
 import type { User } from '../users/users.repository.js';
-import type { ContactBody, FeedbackBody } from './support.schemas.js';
+import type { ContactBody, FeedbackBody, SurveyBody } from './support.schemas.js';
 
 /** Most messages and pieces of feedback one person can send in an hour. */
 export const MAX_SENDS_PER_HOUR = 40;
 /** Most messages the public contact form takes from one address in an hour. */
 export const MAX_CONTACTS_PER_HOUR = 10;
+/** Surveys taken from one address in an hour. Generous: many phones on one mobile network share an address. */
+export const MAX_SURVEYS_PER_HOUR = 30;
+/** The most survey responses read at once. */
+const SURVEY_READ_LIMIT = 1000;
 /** The most of a conversation, and of the feedback, that is read at once. */
 const READ_LIMIT = 200;
 
@@ -54,6 +58,18 @@ export class SupportService {
     const used = await this.cache.increment(`support:contact:${ip}:${Math.floor(Date.now() / 3_600_000)}`, 3600);
     if (used > MAX_CONTACTS_PER_HOUR) throw new HttpException('Too many messages. Try again in a while, or email us.', HttpStatus.TOO_MANY_REQUESTS);
     await this.db.insert(contactMessages).values({ name, email, message });
+  }
+
+  async addSurvey(ip: string, { answers, website }: SurveyBody): Promise<void> {
+    if (website) return;
+    const used = await this.cache.increment(`support:survey:${ip}:${Math.floor(Date.now() / 3_600_000)}`, 3600);
+    if (used > MAX_SURVEYS_PER_HOUR) throw new HttpException('Too many surveys. Try again in a while.', HttpStatus.TOO_MANY_REQUESTS);
+    await this.db.insert(surveyResponses).values({ answers });
+  }
+
+  async surveys(user: User) {
+    this.requireTeam(user);
+    return this.db.select().from(surveyResponses).orderBy(desc(surveyResponses.createdAt)).limit(SURVEY_READ_LIMIT);
   }
 
   async addFeedback(userId: string, body: FeedbackBody): Promise<void> {
