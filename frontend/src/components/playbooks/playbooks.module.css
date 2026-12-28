@@ -214,6 +214,10 @@
   outline-offset: 1px;
 }
 
+.selectBox {
+  width: 170px;
+}
+
 .clear {
   height: 38px;
   padding: 0 8px;
@@ -237,8 +241,9 @@
 }
 
 @media (max-width: 600px) {
-  .select {
+  .selectBox {
     flex: 1 1 45%;
+    width: auto;
   }
 }
 

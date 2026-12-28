@@ -6,6 +6,14 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how entries and commit messages are w
 
 ## [Unreleased]
 
+### Changed
+- Support page redone in the look of the rest of the app: a survey banner, a real chat panel and a feedback card. The
+  chat has day headings, grouped bubbles with times, a message you just sent shown at once ("Sending…", put back in the
+  box if it fails), a box that grows as you type, Enter to send, starter prompts when empty, and rests short
+  conversations at the bottom. Feedback uses choice buttons and thumbs instead of menus.
+- Dropdowns in the product's own style (`components/ui/Select`: keyboard, type-to-find, groups, opens upward when there
+  is no room) replace the browser's menus on the Support form, the playbook filters and the news source filter.
+
 ### Added
 - A way home from every page: the logo leads to the dashboard when signed in and to the landing page
   (`LANDING_URL`) when not, and the public and sign-in pages show a "Home" or "Dashboard" link beside it.

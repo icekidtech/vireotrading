@@ -19,25 +19,52 @@ export default async function SupportPage() {
     <div data-roomy>
       <h1 className={styles.pageTitle}>Support</h1>
       <p className={styles.pageIntro}>You trade, we build. Tell us what helps, what gets in the way and what is missing.</p>
+
       {team ? (
-        <p style={{ marginTop: 12 }}>
-          <Link href="/support/inbox">Open the team inbox</Link> · <Link href="/support/survey">Survey results</Link>
-        </p>
+        <nav className={supportStyles.teamLinks} aria-label="For the team">
+          <Link href="/support/inbox">Team inbox</Link>
+          <Link href="/support/survey">Survey results</Link>
+        </nav>
       ) : null}
 
-      <p style={{ marginTop: 12 }}>
-        Got three minutes? <Link href="/survey">Take the trader survey</Link>.
-      </p>
+      <section className={supportStyles.banner} aria-labelledby="survey-title">
+        <div>
+          <h2 id="survey-title">Got three minutes?</h2>
+          <p>Tell us how you trade and what you would like the chart to do. It decides what we build next.</p>
+        </div>
+        <Link href="/survey" className={`button ${supportStyles.bannerButton}`}>
+          Take the trader survey
+        </Link>
+      </section>
 
       <div className={supportStyles.layout}>
-        <div className={supportStyles.column}>
-          <section className={supportStyles.card} aria-labelledby="chat-title">
-            <h2 id="chat-title">Chat with us</h2>
-            <Chat path="messages" initial={messages} label="Your conversation with the team" />
+        <section className={supportStyles.chatPanel} aria-labelledby="chat-title">
+          <header className={supportStyles.chatHead}>
+            <span className={supportStyles.teamAvatar} aria-hidden="true">
+              V
+            </span>
+            <div>
+              <h2 id="chat-title">Chat with the Vireo team</h2>
+              <p>A person reads every message. Answers can take a while, and they appear here.</p>
+            </div>
+          </header>
+          {messages === null ? (
+            <p className={supportStyles.error} role="alert">
+              The conversation could not be loaded. Refresh the page in a moment.
+            </p>
+          ) : null}
+          <Chat path="messages" initial={messages} label="Your conversation with the team" tall />
+        </section>
+
+        <div className={supportStyles.side}>
+          <section className={supportStyles.card} aria-labelledby="feedback-title">
+            <h2 id="feedback-title">Share feedback</h2>
+            <p className={supportStyles.quiet}>An idea, a problem or a question. It goes to the team with the tool you pick, if any.</p>
+            <FeedbackForm />
           </section>
           <section className={supportStyles.card} aria-labelledby="contact-title">
             <h2 id="contact-title">Contact us</h2>
-            <p className={supportStyles.quiet}>
+            <p className={supportStyles.contactLine}>
               Email <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
               {whatsapp ? ", or send us a message on WhatsApp." : "."}
             </p>
@@ -48,10 +75,6 @@ export default async function SupportPage() {
             ) : null}
           </section>
         </div>
-        <section className={supportStyles.card} aria-labelledby="feedback-title">
-          <h2 id="feedback-title">Submit feedback</h2>
-          <FeedbackForm />
-        </section>
       </div>
     </div>
   );

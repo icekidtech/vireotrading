@@ -1,27 +1,51 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { chatSchema, MAX_MESSAGE_LENGTH, supportRequest, type ChatMessage } from "@/lib/support";
 import styles from "./support.module.css";
 
 /** How often an open conversation looks for an answer. */
 const POLL_MS = 15_000;
+/** The counter of characters left shows when the message is getting long. */
+const SHOW_COUNT_FROM = Math.floor(MAX_MESSAGE_LENGTH * 0.8);
+const MAX_COMPOSER_HEIGHT = 140;
+
+const STARTERS = ["I have a question about a tool", "Something is not working for me", "I have an idea for the chart"];
+
+interface Pending {
+  key: string;
+  body: string;
+}
+
+/** "Today", "Yesterday", or the date: the heading above a day's messages. */
+function dayLabel(iso: string): string {
+  const day = new Date(iso);
+  const start = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  const difference = Math.round((start(new Date()) - start(day)) / 86_400_000);
+  if (difference === 0) return "Today";
+  if (difference === 1) return "Yesterday";
+  return day.toLocaleDateString(undefined, { dateStyle: "medium" });
+}
+
+const dayKey = (iso: string) => new Date(iso).toDateString();
+const clock = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 
 /**
  * One conversation: a trader's with the team (`path` "messages"), or the team's with one trader ("inbox/<id>").
- * `asTeam` says which side is ours.
+ * `asTeam` says which side is ours. A message just sent shows at once, marked as sending, until the server has it.
  */
-export function Chat({ path, initial, asTeam = false, label, onSent }: { path: string; initial: ChatMessage[] | null; asTeam?: boolean; label: string; onSent?: () => void }) {
+export function Chat({ path, initial, asTeam = false, label, onSent, tall = false }: { path: string; initial: ChatMessage[] | null; asTeam?: boolean; label: string; onSent?: () => void; tall?: boolean }) {
   const [messages, setMessages] = useState(initial);
+  const [pending, setPending] = useState<Pending[]>([]);
   const [draft, setDraft] = useState("");
-  const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const log = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const sending = pending.length > 0;
 
   const load = useCallback(async () => {
     try {
-      const next = chatSchema.parse(await supportRequest(path)).messages;
-      setMessages(next);
+      setMessages(chatSchema.parse(await supportRequest(path)).messages);
     } catch {
       // Keeps what is on screen; the next look may work.
     }
@@ -38,62 +62,162 @@ export function Chat({ path, initial, asTeam = false, label, onSent }: { path: s
     };
   }, [initial, load]);
 
+  const total = (messages?.length ?? 0) + pending.length;
   useEffect(() => {
     log.current?.scrollTo({ top: log.current.scrollHeight });
-  }, [messages?.length]);
+  }, [total]);
+
+  // The box grows with what is typed, up to a limit, then scrolls.
+  function resize() {
+    const element = box.current;
+    if (!element) return;
+    element.style.height = "auto";
+    element.style.height = `${Math.min(element.scrollHeight, MAX_COMPOSER_HEIGHT)}px`;
+  }
 
   async function send(event?: React.FormEvent) {
     event?.preventDefault();
     const body = draft.trim();
     if (!body || sending) return;
-    setSending(true);
+    const key = `pending-${Date.now()}`;
+    setPending([{ key, body }]);
+    setDraft("");
     setError(null);
+    requestAnimationFrame(resize);
     try {
       await supportRequest(path, { body });
-      setDraft("");
       onSent?.();
       await load();
     } catch (failure) {
+      setDraft(body); // nothing is lost: it is back in the box to send again
       setError((failure as Error).message);
+      requestAnimationFrame(resize);
     } finally {
-      setSending(false);
+      setPending([]);
     }
   }
 
+  // The conversation by day, and by who spoke, so a run of messages from one side shows one name.
+  const groups = useMemo(() => {
+    const days: { key: string; label: string; runs: { fromTeam: boolean; items: ChatMessage[] }[] }[] = [];
+    for (const message of messages ?? []) {
+      let day = days.at(-1);
+      if (!day || day.key !== dayKey(message.createdAt)) days.push((day = { key: dayKey(message.createdAt), label: dayLabel(message.createdAt), runs: [] }));
+      const run = day.runs.at(-1);
+      if (run && run.fromTeam === message.fromTeam) run.items.push(message);
+      else day.runs.push({ fromTeam: message.fromTeam, items: [message] });
+    }
+    return days;
+  }, [messages]);
+
+  const empty = messages !== null && messages.length === 0 && !sending;
+
   return (
-    <div className={styles.chat}>
-      <div className={styles.log} ref={log} role="log" aria-label={label}>
-        {messages?.length ? (
-          messages.map((message) => (
-            <div key={message.id} className={styles.message} data-mine={message.fromTeam === asTeam}>
-              <p>{message.body}</p>
-              <span>
-                {message.fromTeam === asTeam ? "You" : message.fromTeam ? "Vireo team" : "Trader"} · <time dateTime={message.createdAt} suppressHydrationWarning>{new Date(message.createdAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</time>
-              </span>
+    <div className={styles.chat} data-tall={tall}>
+      <div className={styles.log} ref={log} role="log" aria-label={label} aria-live="polite">
+        {messages === null ? <p className={styles.quiet}>Loading the conversation…</p> : null}
+
+        {empty ? (
+          <div className={styles.starter}>
+            <p className={styles.starterTitle}>{asTeam ? "No messages yet." : "Say hello"}</p>
+            {asTeam ? null : (
+              <>
+                <p className={styles.quiet}>A person on the team reads every message, so an answer can take a while. You can start with one of these.</p>
+                <div className={styles.starters}>
+                  {STARTERS.map((text) => (
+                    <button
+                      key={text}
+                      type="button"
+                      onClick={() => {
+                        setDraft(`${text}: `);
+                        box.current?.focus();
+                      }}
+                    >
+                      {text}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        ) : null}
+
+        {groups.map((day) => (
+          <div key={day.key} className={styles.day}>
+            <p className={styles.dayLabel} suppressHydrationWarning>
+              <span suppressHydrationWarning>{day.label}</span>
+            </p>
+            {day.runs.map((run) => {
+              const mine = run.fromTeam === asTeam;
+              return (
+                <div key={run.items[0]!.id} className={styles.run} data-mine={mine}>
+                  {mine ? null : (
+                    <span className={styles.avatar} aria-hidden="true">
+                      {run.fromTeam ? "V" : "T"}
+                    </span>
+                  )}
+                  <div className={styles.bubbles}>
+                    <span className={styles.who}>{mine ? "You" : run.fromTeam ? "Vireo team" : "Trader"}</span>
+                    {run.items.map((message) => (
+                      <div key={message.id} className={styles.message} data-mine={mine}>
+                        <p>{message.body}</p>
+                        <time dateTime={message.createdAt} suppressHydrationWarning>
+                          {clock(message.createdAt)}
+                        </time>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ))}
+
+        {pending.map((message) => (
+          <div key={message.key} className={styles.run} data-mine="true">
+            <div className={styles.bubbles}>
+              <div className={styles.message} data-mine="true" data-pending="true">
+                <p>{message.body}</p>
+                <time>Sending…</time>
+              </div>
             </div>
-          ))
-        ) : (
-          <p className={styles.quiet}>{messages ? "No messages yet. Say hello: a person on the team reads these, so an answer can take a while." : "Loading the conversation…"}</p>
-        )}
+          </div>
+        ))}
       </div>
+
+      {error ? (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      ) : null}
+
       <form className={styles.compose} onSubmit={send}>
         <textarea
-          className={styles.textarea}
-          rows={2}
+          ref={box}
+          className={styles.composer}
+          rows={1}
           maxLength={MAX_MESSAGE_LENGTH}
           value={draft}
           aria-label="Your message"
           placeholder="Write a message"
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => {
+            setDraft(event.target.value);
+            resize();
+          }}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) send(event);
           }}
         />
-        <button type="submit" className="button buttonSmall" disabled={sending || !draft.trim()}>
-          Send
+        <button type="submit" className={styles.sendButton} disabled={sending || !draft.trim()} aria-label="Send message">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M22 2 11 13M22 2l-7 20-4-9-9-4z" />
+          </svg>
         </button>
       </form>
-      {error ? <p className={styles.error} role="alert">{error}</p> : null}
+      <p className={styles.hint}>
+        Enter to send, Shift and Enter for a new line.
+        {draft.length >= SHOW_COUNT_FROM ? <span className={styles.count}>{MAX_MESSAGE_LENGTH - draft.length} left</span> : null}
+      </p>
     </div>
   );
 }

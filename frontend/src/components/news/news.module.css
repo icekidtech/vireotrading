@@ -728,3 +728,13 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.selectBox {
+  width: 190px;
+}
+
+@media (max-width: 600px) {
+  .selectBox {
+    width: 100%;
+  }
+}

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CURRENCY_FILTERS, newsResponseSchema, type NewsItem, type NewsResponse } from "@/lib/news";
+import { Select } from "@/components/ui/Select";
 import { NewsCard } from "./NewsCard";
 import styles from "./news.module.css";
 
@@ -60,6 +61,7 @@ export function NewsFeed({ initial, sources }: { initial: NewsResponse; sources:
   }, [load]);
 
   const last = state.items.at(-1);
+  const sourceOptions = [{ value: "", label: "All sources" }, ...sources.map((s) => ({ value: s.id, label: s.label }))];
 
   return (
     <div>
@@ -73,14 +75,7 @@ export function NewsFeed({ initial, sources }: { initial: NewsResponse; sources:
         </div>
         <div className={styles.searchRow}>
           <input className={styles.search} type="search" aria-label="Search headlines" placeholder="Search headlines" maxLength={60} value={typed} onChange={(event) => setTyped(event.target.value)} />
-          <select className={styles.select} aria-label="Source" value={source} onChange={(event) => setSource(event.target.value)}>
-            <option value="">All sources</option>
-            {sources.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.label}
-              </option>
-            ))}
-          </select>
+<Select compact className={styles.selectBox} label="Source" value={source} onChange={setSource} options={sourceOptions} />
         </div>
       </div>
 
