@@ -12,6 +12,8 @@ import { DEFAULT_THEME, isTheme, type Theme } from './themes.js';
 export interface User {
   id: string;
   email: string;
+  /** Their full name, or null if they have not given one yet. */
+  name: string | null;
   createdAt: Date;
   /** True once the owner has proved control of the address. */
   emailVerified: boolean;
@@ -34,6 +36,7 @@ export interface User {
 const publicColumns = {
   id: users.id,
   email: users.email,
+  name: users.name,
   createdAt: users.createdAt,
   emailVerifiedAt: users.emailVerifiedAt,
   theme: users.theme,
@@ -48,6 +51,7 @@ const publicColumns = {
 function toUser(row: {
   id: string;
   email: string;
+  name: string | null;
   createdAt: Date;
   emailVerifiedAt: Date | null;
   theme: string;
@@ -61,6 +65,7 @@ function toUser(row: {
   return {
     id: row.id,
     email: row.email,
+    name: row.name,
     createdAt: row.createdAt,
     emailVerified: row.emailVerifiedAt !== null,
     // The column is free text; a value we no longer offer falls back to the default instead of breaking the app.
@@ -88,10 +93,10 @@ export class UsersRepository {
   constructor(@InjectDrizzle() private readonly db: Database) {}
 
   /** Creates the account and records what was accepted, together: neither exists without the other. */
-  async create(email: string, passwordHash: string, accepted: { terms: string; privacy: string }): Promise<User> {
+  async create(email: string, passwordHash: string, accepted: { terms: string; privacy: string }, name: string | null = null): Promise<User> {
     try {
       const row = await this.db.transaction(async (tx) => {
-        const [created] = await tx.insert(users).values({ email, passwordHash }).returning(publicColumns);
+        const [created] = await tx.insert(users).values({ email, passwordHash, name }).returning(publicColumns);
         await tx.insert(legalAcceptances).values([
           { userId: created!.id, document: 'terms', version: accepted.terms },
           { userId: created!.id, document: 'privacy', version: accepted.privacy },
@@ -157,6 +162,17 @@ export class UsersRepository {
     if (changes.playbookBookmarks) set.playbookBookmarks = changes.playbookBookmarks;
     const [row] = await this.db.update(users).set(set).where(eq(users.id, id)).returning(publicColumns);
     return row ? toUser(row) : null;
+  }
+
+  async updateName(id: string, name: string): Promise<User | null> {
+    const [row] = await this.db.update(users).set({ name, updatedAt: new Date() }).where(eq(users.id, id)).returning(publicColumns);
+    return row ? toUser(row) : null;
+  }
+
+  /** Deletes the account. Everything that belongs to it (drawings, indicators, messages, sessions...) goes with it. */
+  async delete(id: string): Promise<boolean> {
+    const rows = await this.db.delete(users).where(eq(users.id, id)).returning({ id: users.id });
+    return rows.length > 0;
   }
 
   async updatePasswordHash(id: string, passwordHash: string): Promise<void> {

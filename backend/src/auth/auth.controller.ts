@@ -4,12 +4,16 @@ import { Throttle } from '@nestjs/throttler';
 import type { User } from '../users/users.repository.js';
 import { AuthService } from './auth.service.js';
 import {
+  changePasswordSchema,
+  deleteAccountSchema,
   forgotPasswordSchema,
   loginSchema,
   refreshSchema,
   registerSchema,
   resetPasswordSchema,
   verifyEmailSchema,
+  type ChangePasswordBody,
+  type DeleteAccountBody,
   type ForgotPasswordBody,
   type LoginBody,
   type RefreshBody,
@@ -29,7 +33,7 @@ export class AuthController {
   @Throttle({ auth: { limit: 5, ttl: ONE_MINUTE } })
   @Post('register')
   register(@Body({ schema: registerSchema }) body: RegisterBody) {
-    return this.auth.register(body.email, body.password);
+    return this.auth.register(body.email, body.password, body.name);
   }
 
   /** Limited per IP, and separately per IP and email, so one account can't be guessed at. */
@@ -97,6 +101,20 @@ export class AuthController {
   @HttpCode(204)
   async logoutAll(@CurrentUser() user: User) {
     await this.auth.logoutEverywhere(user.id);
+  }
+
+  @Throttle({ auth: { limit: 5, ttl: ONE_MINUTE } })
+  @Post('change-password')
+  @HttpCode(200)
+  changePassword(@CurrentUser() user: User, @Body({ schema: changePasswordSchema }) body: ChangePasswordBody) {
+    return this.auth.changePassword(user, body.currentPassword, body.newPassword);
+  }
+
+  @Throttle({ auth: { limit: 5, ttl: ONE_MINUTE } })
+  @Post('delete-account')
+  @HttpCode(204)
+  async deleteAccount(@CurrentUser() user: User, @Body({ schema: deleteAccountSchema }) body: DeleteAccountBody) {
+    await this.auth.deleteAccount(user, body.password);
   }
 
   @Get('me')

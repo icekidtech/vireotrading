@@ -46,7 +46,7 @@ function firstFieldErrors(issues: { path: PropertyKey[]; message: string }[]): F
   const fieldErrors: NonNullable<FormState["fieldErrors"]> = {};
   for (const issue of issues) {
     const key = issue.path[0];
-    if ((key === "email" || key === "password" || key === "confirmPassword" || key === "acceptTerms") && !fieldErrors[key]) {
+    if ((key === "name" || key === "email" || key === "password" || key === "confirmPassword" || key === "acceptTerms") && !fieldErrors[key]) {
       fieldErrors[key] = issue.message;
     }
   }
@@ -78,18 +78,21 @@ export async function loginAction(_previous: FormState, formData: FormData): Pro
 
 export async function registerAction(_previous: FormState, formData: FormData): Promise<FormState> {
   const email = String(formData.get("email") ?? "");
+  const name = String(formData.get("name") ?? "");
   const parsed = registerSchema.safeParse({
+    name,
     email,
     password: formData.get("password"),
     confirmPassword: formData.get("confirmPassword"),
     acceptTerms: formData.get("acceptTerms"),
   });
   const accepted = formData.get("acceptTerms") === "on";
-  if (!parsed.success) return { email, accepted, fieldErrors: firstFieldErrors(parsed.error.issues) };
+  if (!parsed.success) return { name, email, accepted, fieldErrors: firstFieldErrors(parsed.error.issues) };
 
   const response = await backendFetch("/auth/register", {
     method: "POST",
     body: {
+      name: parsed.data.name,
       email: parsed.data.email,
       password: parsed.data.password,
       termsVersion: LEGAL_VERSIONS.terms,
@@ -100,13 +103,18 @@ export async function registerAction(_previous: FormState, formData: FormData): 
 
   if (response.status === 201) {
     const tokens = parseTokenPair(response.data);
-    if (!tokens) return { email, accepted, error: GENERIC_ERROR };
+    if (!tokens) return { name, email, accepted, error: GENERIC_ERROR };
     await startSession(tokens, response.data);
     redirect("/dashboard");
   }
-  if (response.status === 409) return { email, accepted, fieldErrors: { email: "An account with this email already exists." } };
-  if (response.status === 429) return { email, accepted, error: "Too many attempts. Wait a minute and try again." };
-  return { email, accepted, error: GENERIC_ERROR };
+  if (response.status === 409) return { name, email, accepted, fieldErrors: { email: "An account with this email already exists." } };
+  if (response.status === 429) return { name, email, accepted, error: "Too many attempts. Wait a minute and try again." };
+  // A name the rules do not allow: the backend says why in words made for this, so they are shown beside the field.
+  if (response.status === 400) {
+    const problem = response.data as { field?: unknown; message?: unknown } | null;
+    if (problem?.field === "name" && typeof problem.message === "string") return { name, email, accepted, fieldErrors: { name: problem.message } };
+  }
+  return { name, email, accepted, error: GENERIC_ERROR };
 }
 
 export async function logoutAction(): Promise<void> {

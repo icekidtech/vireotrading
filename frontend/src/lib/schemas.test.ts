@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { firstForwardedIp } from "./backend";
-import { loginSchema, registerSchema, themeSchema } from "./schemas";
+import { changePasswordSchema, deleteAccountSchema, fullName, loginSchema, NAME_MAX_LENGTH, profileSchema, registerSchema, themeSchema } from "./schemas";
 
 describe("registerSchema", () => {
-  const ok = { email: "  Trader@Example.com ", password: "correct horse battery", confirmPassword: "correct horse battery", acceptTerms: "on" };
+  const ok = { name: "Ada Lovelace", email: "  Trader@Example.com ", password: "correct horse battery", confirmPassword: "correct horse battery", acceptTerms: "on" };
 
   it("needs the terms box ticked", () => {
     expect(registerSchema.safeParse({ ...ok, acceptTerms: null }).success).toBe(false);
@@ -26,6 +26,56 @@ describe("registerSchema", () => {
     expect(registerSchema.safeParse({ ...ok, password: "short", confirmPassword: "short" }).success).toBe(false);
     expect(registerSchema.safeParse({ ...ok, confirmPassword: "different password" }).success).toBe(false);
     expect(registerSchema.safeParse({ ...ok, email: "nope" }).success).toBe(false);
+  });
+});
+
+describe("the full name", () => {
+  it("takes one name or several, in any alphabet, with hyphens, apostrophes and full stops", () => {
+    for (const name of ["Ngozi", "Ada Lovelace", "Jean-Luc Picard", "Shaun O'Brien", "Zoë Müller", "李雷", "J. R. R. Tolkien", "محمد علي"]) expect(fullName.safeParse(name).success, name).toBe(true);
+  });
+
+  it("needs at least 2 letters, and says so (not that the characters are wrong)", () => {
+    for (const name of ["A", "李", "--", "x"]) {
+      const result = fullName.safeParse(name);
+      expect(!result.success && result.error.issues.at(-1)?.message, name).toBe("Use at least 2 letters.");
+    }
+    for (const name of ["Al", "Bo", "李雷", "A B"]) expect(fullName.safeParse(name).success, name).toBe(true);
+  });
+
+  it("is tidied of spaces at the ends, and is required", () => {
+    expect(fullName.parse("  Ada Lovelace  ")).toBe("Ada Lovelace");
+    expect(fullName.safeParse("   ").success).toBe(false);
+    expect(registerSchema.safeParse({ name: "", email: "a@example.com", password: "abcdefgh", confirmPassword: "abcdefgh", acceptTerms: "on" }).success).toBe(false);
+  });
+
+  it("refuses digits, symbols, addresses and long names, with a message beside the field", () => {
+    for (const name of ["Ada2", "Ada_L", "ada@example.com", "<b>Ada</b>", "Ada!", "x".repeat(NAME_MAX_LENGTH + 1)]) expect(fullName.safeParse(name).success, name).toBe(false);
+    const result = profileSchema.safeParse({ name: "Ada2" });
+    expect(!result.success && result.error.issues[0]?.message).toBe("Use letters, spaces, hyphens and apostrophes only.");
+  });
+});
+
+describe("changePasswordSchema", () => {
+  const change = { currentPassword: "the old one", newPassword: "a brand new one", confirmNewPassword: "a brand new one" };
+
+  it("needs the current password, a new one of enough length, and the same one twice", () => {
+    expect(changePasswordSchema.safeParse(change).success).toBe(true);
+    expect(changePasswordSchema.safeParse({ ...change, currentPassword: "" }).success).toBe(false);
+    expect(changePasswordSchema.safeParse({ ...change, newPassword: "short", confirmNewPassword: "short" }).success).toBe(false);
+    expect(changePasswordSchema.safeParse({ ...change, confirmNewPassword: "different" }).success).toBe(false);
+  });
+
+  it("refuses a new password that is the old one, beside the new field", () => {
+    const result = changePasswordSchema.safeParse({ currentPassword: "same password", newPassword: "same password", confirmNewPassword: "same password" });
+    expect(!result.success && result.error.issues[0]?.path[0]).toBe("newPassword");
+  });
+});
+
+describe("deleteAccountSchema", () => {
+  it("needs the password and the ticked box", () => {
+    expect(deleteAccountSchema.safeParse({ password: "pw", confirm: "on" }).success).toBe(true);
+    expect(deleteAccountSchema.safeParse({ password: "pw", confirm: null }).success).toBe(false);
+    expect(deleteAccountSchema.safeParse({ password: "", confirm: "on" }).success).toBe(false);
   });
 });
 

@@ -7,6 +7,7 @@ import {
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
+import { Inject } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
   EmailVerificationService,
@@ -15,13 +16,18 @@ import {
   TokenService,
   type TokenPair,
 } from '@nestjs/authentication';
+import { CACHE_STORE, type CacheStore } from '../cache/cache.store.js';
 import type { Env } from '../config/env.js';
 import { describeWait, EmailRateLimiter } from '../email/email-rate-limiter.js';
 import { EmailService } from '../email/email.service.js';
 import { LEGAL_VERSIONS } from '../legal/versions.js';
 import { AppLogger } from '../logging/app-logger.js';
 import { hashEmail } from '../logging/identity.js';
+import { checkName } from '../users/names.js';
 import { UsersRepository, type User } from '../users/users.repository.js';
+
+/** Most tries at the password in 15 minutes for one account: changing it, or deleting the account. */
+export const MAX_PASSWORD_CHECKS_PER_15_MINUTES = 10;
 
 export interface AuthResult extends TokenPair {
   user: User;
@@ -39,12 +45,21 @@ export class AuthService {
     private readonly rateLimiter: EmailRateLimiter,
     private readonly config: ConfigService<Env, true>,
     private readonly logger: AppLogger,
+    @Inject(CACHE_STORE) private readonly cache: CacheStore,
   ) {}
 
-  async register(email: string, password: string): Promise<AuthResult> {
+  /** Throws a 400 saying what is wrong with a name, in words fit to show beside the field. */
+  validName(raw: string): string {
+    const checked = checkName(raw);
+    if (!checked.ok) throw new BadRequestException({ message: checked.message, field: 'name' });
+    return checked.name;
+  }
+
+  async register(email: string, password: string, name?: string): Promise<AuthResult> {
+    const checkedName = name === undefined ? null : this.validName(name);
     // Insert and let the unique index decide (409): a lookup first would race.
     // The sign-up route only lets through requests that accept these versions.
-    const user = await this.users.create(email, await this.passwordHasher.hash(password), LEGAL_VERSIONS);
+    const user = await this.users.create(email, await this.passwordHasher.hash(password), LEGAL_VERSIONS, checkedName);
     this.logger.security('log', 'account_created', { userId: user.id });
     this.sendVerificationInBackground(user);
     return { user, ...(await this.issue(user)) };
@@ -107,6 +122,51 @@ export class AuthService {
         url: `${this.config.get('APP_URL', { infer: true })}/forgot-password`,
       });
     }
+  }
+
+  /** Counts a try at the password for an account; too many in a short time are refused. */
+  private async limitPasswordChecks(userId: string): Promise<void> {
+    const window = Math.floor(Date.now() / (15 * 60_000));
+    const used = await this.cache.increment(`auth:password-checks:${userId}:${window}`, 15 * 60);
+    if (used > MAX_PASSWORD_CHECKS_PER_15_MINUTES) {
+      this.logger.security('warn', 'password_check_limit_reached', { userId });
+      throw new HttpException('Too many attempts. Wait a few minutes and try again.', HttpStatus.TOO_MANY_REQUESTS);
+    }
+  }
+
+  /** Checks the password the person types against the one on their account. Wrong is a 400, not a 401, which would read as "signed out". */
+  private async requirePassword(user: User, password: string, event: string): Promise<void> {
+    const found = await this.users.findCredentials(user.email);
+    const valid = await this.passwordHasher.verify(password, found?.passwordHash);
+    if (!valid || !found) {
+      this.logger.security('warn', event, { userId: user.id });
+      throw new BadRequestException('Your current password is not right.');
+    }
+  }
+
+  /**
+   * Sets a new password for a signed-in person who knows the current one. Every device is signed out, this one gets a
+   * fresh session straight away, and an email says it happened (so it is noticed if it was not them).
+   */
+  async changePassword(user: User, currentPassword: string, newPassword: string): Promise<TokenPair> {
+    await this.limitPasswordChecks(user.id);
+    await this.requirePassword(user, currentPassword, 'password_change_failed');
+    if (newPassword === currentPassword) throw new BadRequestException('Choose a password that is different from the current one.');
+
+    await this.users.updatePasswordHash(user.id, await this.passwordHasher.hash(newPassword));
+    await this.tokens.revokeAll(user.id);
+    this.logger.security('log', 'password_changed', { userId: user.id });
+    this.email.sendInBackground('password-changed', user.email, { email: user.email, url: `${this.config.get('APP_URL', { infer: true })}/forgot-password` });
+    return this.issue(user);
+  }
+
+  /** Deletes the account and everything in it, for a signed-in person who confirms with their password. */
+  async deleteAccount(user: User, password: string): Promise<void> {
+    await this.limitPasswordChecks(user.id);
+    await this.requirePassword(user, password, 'account_delete_failed');
+    await this.tokens.revokeAll(user.id);
+    await this.users.delete(user.id);
+    this.logger.security('log', 'account_deleted', { userId: user.id });
   }
 
   /** Spends a verification link, and welcomes the user. */

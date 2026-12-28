@@ -24,3 +24,6 @@ export const preferencesSchema = z
     message: 'Send at least one setting to change',
   });
 export type PreferencesBody = z.infer<typeof preferencesSchema>;
+
+export const profileSchema = z.object({ name: z.string().max(200) });
+export type ProfileBody = z.infer<typeof profileSchema>;

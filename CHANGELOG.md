@@ -6,6 +6,22 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how entries and commit messages are w
 
 ## [Unreleased]
 
+### Added
+- Full names. Sign-up now asks for a full name (one name or several), and Settings lets you change it; the top bar and
+  profile show it instead of the email address, and the team's emails say who wrote. A rule set decides which names
+  cannot be used (`backend/src/users/names.ts`, plain lists to extend): words that pass for the team or product
+  ("Admin", "Support", "Moderator", "Vireo..."), placeholders ("Test", "Guest", "Null"), look-alike letters from
+  other alphabets, spaced or dotted spellings ("a.d.m.i.n"), web addresses, digits and symbols. A refused name gets one
+  plain message that does not say which rule it broke. Existing accounts have no name until they add one
+  (`users.name`, run `pnpm migrate`).
+- Settings are a section of their own: Profile, Security and Appearance, each its own page (`/settings/profile`,
+  `/security`, `/appearance`), with a menu that marks where you are. Password, signing out and deleting the account are
+  together on Security.
+- Change password (`POST /auth/change-password`): needs the current password, signs every other device out, keeps this
+  one signed in with a fresh session, and emails you that it changed. Delete account (`POST /auth/delete-account`):
+  asks for the password again and a tick, then removes the account and everything in it. Both are limited to 5 requests
+  a minute, and to 10 password checks per account per 15 minutes.
+
 ### Changed
 - Support: `SUPPORT_TEAM_EMAILS` is now the list of addresses that are emailed when a trader writes in the support chat,
   sends feedback or finishes the survey (each message, with who sent it; the survey is anonymous). The inbox, the

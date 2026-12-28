@@ -4,6 +4,8 @@ export const users = pgTable('users', {
   id: uuid().primaryKey().defaultRandom(),
   /** Stored lower-cased; the unique index is the final guard against duplicates. */
   email: text().notNull().unique(),
+  /** The person's full name, as they gave it (checked by users/names.ts). Null for accounts made before names were asked for. */
+  name: text(),
   passwordHash: text('password_hash').notNull(),
   /** Set when the user closed the "confirm your email" bar. They can still confirm from Settings. */
   verifyBannerDismissedAt: timestamp('verify_banner_dismissed_at', { withTimezone: true }),

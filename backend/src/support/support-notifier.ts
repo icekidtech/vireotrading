@@ -14,6 +14,11 @@ const CATEGORY_LABELS: Record<string, string> = { idea: 'An idea', problem: 'Som
 
 type Answer = string | string[] | number;
 
+/** "Ada Lovelace (ada@example.com)", or just the address for someone who has not given a name. */
+export function describeSender(user: { email: string; name?: string | null }): string {
+  return user.name ? `${user.name} (${user.email})` : user.email;
+}
+
 /** The answers one per line, "question: answer". Question ids are plain words; the answers are the person's own and are escaped by the template. */
 export function describeAnswers(answers: Record<string, Answer>): string {
   return Object.entries(answers)
@@ -61,19 +66,19 @@ export class SupportNotifier implements OnApplicationBootstrap {
     void task().catch((error: unknown) => this.logger.warn(`Could not email the team: ${error instanceof Error ? error.name : 'unknown error'}`));
   }
 
-  chat(from: { id: string; email: string }, message: string): void {
+  chat(from: { id: string; email: string; name?: string | null }, message: string): void {
     this.later(async () => {
       const used = await this.cache.increment(`support:chat-emails:${from.id}:${Math.floor(Date.now() / 3_600_000)}`, 3600);
       if (used > MAX_CHAT_EMAILS_PER_PERSON_PER_HOUR || !(await this.allowed())) return;
-      this.email.sendInBackground('team-chat', this.team, { from: from.email, message });
+      this.email.sendInBackground('team-chat', this.team, { from: describeSender(from), message });
     });
   }
 
-  feedback(from: { email: string }, body: FeedbackBody): void {
+  feedback(from: { email: string; name?: string | null }, body: FeedbackBody): void {
     this.later(async () => {
       if (!(await this.allowed())) return;
       this.email.sendInBackground('team-feedback', this.team, {
-        from: from.email,
+        from: describeSender(from),
         kind: body.source === 'tool' ? 'How a tool went' : (CATEGORY_LABELS[body.category ?? ''] ?? 'Feedback'),
         tool: body.tool ?? '',
         rating: body.rating === 'up' ? 'Good' : body.rating === 'down' ? 'Not good' : '',

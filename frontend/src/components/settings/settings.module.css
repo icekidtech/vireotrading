@@ -1,0 +1,255 @@
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  margin-top: 24px;
+}
+
+@media (min-width: 1000px) {
+  .layout {
+    grid-template-columns: 220px minmax(0, 780px);
+    gap: 32px;
+    align-items: start;
+  }
+}
+
+/* ---- section links ---- */
+
+.nav {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.nav a {
+  flex: none;
+  padding: 7px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.nav a:hover,
+.nav a:focus-visible {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.nav a[aria-current="page"] {
+  border-color: var(--accent);
+  background: var(--surface-raised);
+  color: var(--text);
+}
+
+@media (min-width: 1000px) {
+  .nav {
+    position: sticky;
+    top: 16px;
+    flex-direction: column;
+    gap: 2px;
+    overflow: visible;
+  }
+
+  .nav a {
+    padding: 9px 14px;
+    border: 0;
+    border-radius: 10px;
+    font-size: 14px;
+  }
+
+  .nav a:hover,
+  .nav a:focus-visible,
+  .nav a[aria-current="page"] {
+    background: var(--surface-raised);
+  }
+}
+
+.sections {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.section {
+  scroll-margin-top: 16px;
+}
+
+/* ---- the profile ---- */
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.bigAvatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 26px;
+  font-weight: 700;
+}
+
+.identity h2 {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.identity p {
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px 24px;
+  margin: 22px 0 0;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+
+.fact dt {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.fact dd {
+  margin: 3px 0 0;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.badge {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.confirmed {
+  background: color-mix(in srgb, var(--up, #3fb68b) 22%, transparent);
+  color: var(--up, #3fb68b);
+}
+
+.unconfirmed {
+  background: color-mix(in srgb, #d9a441 22%, transparent);
+  color: #d9a441;
+}
+
+/* ---- forms ---- */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.help {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.ok {
+  color: var(--success);
+  font-size: 14px;
+}
+
+.subhead {
+  margin: 26px 0 4px;
+  padding-top: 22px;
+  border-top: 1px solid var(--border);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+/* ---- deleting the account ---- */
+
+.dangerPanel {
+  border-color: color-mix(in srgb, var(--danger) 55%, var(--border));
+}
+
+.danger {
+  align-self: flex-start;
+  border-color: color-mix(in srgb, var(--danger) 60%, var(--border));
+  color: var(--danger);
+}
+
+.confirm {
+  margin-top: 14px;
+}
+
+.warning {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.list {
+  margin: 0;
+  padding-left: 20px;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.check input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  accent-color: var(--accent);
+}
+
+/* the button that deletes for good looks like what it does */
+.destroy {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
+
+.destroy:hover:not(:disabled) {
+  filter: brightness(1.1);
+}

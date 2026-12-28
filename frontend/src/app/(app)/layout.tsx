@@ -6,6 +6,7 @@ import { SidebarToggle } from "@/components/SidebarToggle";
 import { ThemeSync } from "@/components/ThemeProvider";
 import { VerifyEmailBanner } from "@/components/VerifyEmailBanner";
 import { requireUser } from "@/lib/dal";
+import { displayName, initialOf } from "@/lib/display";
 import { NAV_COOKIE } from "@/lib/nav-cookie";
 import { logoutAction } from "../(auth)/actions";
 import styles from "./app.module.css";
@@ -14,7 +15,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
   // Verified with the backend on every render: a revoked or deleted session never sees the app.
   const user = await requireUser();
   const collapsed = (await cookies()).get(NAV_COOKIE)?.value === "collapsed";
-  const initial = user.email.charAt(0).toUpperCase();
+  const initial = initialOf(user);
 
   return (
     <div className={styles.shell} data-shell data-collapsed={collapsed}>
@@ -51,7 +52,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
             <span className={styles.avatar} aria-hidden="true">
               {initial}
             </span>
-            <span className={styles.userEmail}>{user.email}</span>
+            <span className={styles.userEmail}>{displayName(user)}</span>
           </Link>
         </header>
         {user.emailVerified || user.verifyBannerDismissed ? null : <VerifyEmailBanner />}

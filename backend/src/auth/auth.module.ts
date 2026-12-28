@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { CacheModule } from '../cache/cache.module.js';
 import { EmailModule } from '../email/email.module.js';
 import { UsersModule } from '../users/users.module.js';
 import { AccountEmailVerification, AccountPasswordReset } from './account-email.handlers.js';
@@ -10,7 +11,7 @@ import { DrizzleRefreshTokenStore } from './refresh-token.store.js';
 import { DrizzleSessionStore } from './session.store.js';
 
 @Module({
-  imports: [UsersModule, EmailModule],
+  imports: [UsersModule, EmailModule, CacheModule],
   controllers: [AuthController],
   providers: [
     AuthService,

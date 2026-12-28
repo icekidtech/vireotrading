@@ -5,7 +5,7 @@ import { useActionState } from "react";
 import { PasswordField } from "@/components/PasswordField";
 import { SubmitButton } from "@/components/SubmitButton";
 import { TextField } from "@/components/TextField";
-import { MIN_PASSWORD_LENGTH, type FormState } from "@/lib/schemas";
+import { MIN_PASSWORD_LENGTH, NAME_MAX_LENGTH, type FormState } from "@/lib/schemas";
 import { registerAction } from "../actions";
 import styles from "../auth.module.css";
 
@@ -24,6 +24,14 @@ export function RegisterForm() {
             {state.error}
           </p>
         ) : null}
+        <TextField
+          name="name"
+          label="Full name"
+          autoComplete="name"
+          defaultValue={state.name}
+          maxLength={NAME_MAX_LENGTH}
+          error={state.fieldErrors?.name}
+        />
         <TextField
           name="email"
           label="Email"

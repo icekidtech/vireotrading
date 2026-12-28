@@ -7,9 +7,10 @@ interface Props {
   autoComplete?: string;
   defaultValue?: string;
   error?: string;
+  maxLength?: number;
 }
 
-export function TextField({ name, label, type = "text", autoComplete, defaultValue, error }: Props) {
+export function TextField({ name, label, type = "text", autoComplete, defaultValue, error, maxLength = 254 }: Props) {
   const id = useId();
   return (
     <div className="field">
@@ -23,7 +24,7 @@ export function TextField({ name, label, type = "text", autoComplete, defaultVal
         className="input"
         autoComplete={autoComplete}
         defaultValue={defaultValue}
-        maxLength={254}
+        maxLength={maxLength}
         required
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${id}-error` : undefined}

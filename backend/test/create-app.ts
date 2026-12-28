@@ -20,8 +20,8 @@ import { FakeLiveFeed } from './support/fake-live-feed.js';
 import { FakeProvider } from './support/fake-provider.js';
 import { InMemoryCacheStore } from './support/in-memory-cache.js';
 
-/** What a sign-up sends to say the current documents were accepted. */
-export const ACCEPTED = { termsVersion: '1.0', privacyVersion: '1.0' };
+/** What a sign-up sends besides email and password: the documents accepted, and a name. */
+export const ACCEPTED = { termsVersion: '1.0', privacyVersion: '1.0', name: 'Test Person' };
 
 export interface SentEmail {
   from: string;
