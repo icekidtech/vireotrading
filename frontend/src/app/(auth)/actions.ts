@@ -72,6 +72,7 @@ export async function loginAction(_previous: FormState, formData: FormData): Pro
   }
   // One message for a wrong password and an unknown email, so the form never reveals which accounts exist.
   if (response.status === 401) return { email, error: "Invalid email or password." };
+  if (response.status === 403) return { email, error: "This account is suspended. Contact support." };
   if (response.status === 429) return { email, error: "Too many attempts. Wait a few minutes and try again." };
   return { email, error: GENERIC_ERROR };
 }
