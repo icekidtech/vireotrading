@@ -7,7 +7,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how entries and commit messages are w
 ## [Unreleased]
 
 ### Added
-- Backend can run on Vercel: `api/index.js` and `src/serverless.ts` run the compiled build as one function, `vercel.json` sets the build, the migrations run from the build on production deploys only (`scripts/vercel-build.mjs`, on the same address with the Session pooler port), and `GET /news/refresh` (guarded by `CRON_SECRET`) replaces the news timer. On Vercel the live price connections are not opened, and the database pool is smaller.
+- Backend can run on Vercel: `api/index.js` and `src/serverless.ts` run the compiled build as one function, `vercel.json` sets the build, the backend is packed into one file (`scripts/bundle-serverless.mjs`) because Vercel refuses `require()` of ES modules, the migrations run from the build on production deploys only (`scripts/vercel-build.mjs`, on the same address with the Session pooler port), and `GET /news/refresh` (guarded by `CRON_SECRET`) replaces the news timer. On Vercel the live price connections are not opened, and the database pool is smaller.
 
 ### Added
 - `pnpm check:redis` (backend): tests a `REDIS_URL` the way the app uses it (connect, set with expiry, count) and, if it fails,

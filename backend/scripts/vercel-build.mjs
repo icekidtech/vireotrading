@@ -26,3 +26,4 @@ if (process.env.VERCEL_ENV === 'production') {
   console.log(`Skipping migrations (VERCEL_ENV=${process.env.VERCEL_ENV ?? 'not set'}): they run on production deploys only.`);
 }
 run('pnpm', ['build']);
+run('node', ['scripts/bundle-serverless.mjs']);

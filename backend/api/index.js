@@ -1,16 +1,14 @@
 // The Vercel entry point. It runs the backend exactly as our own build compiled it (dist/), instead of leaving Vercel to
 // compile the TypeScript, which does not reliably keep what NestJS needs to wire its parts together.
+// dist/serverless.bundle.mjs is the whole backend and its packages in one file (scripts/bundle-serverless.mjs), so Vercel has no
+// packages to find or ship separately.
 // Loading is inside the try on purpose: any failure, even a missing file, is written to the runtime log with its reason and
 // answered with a plain 503, instead of Vercel's unexplained FUNCTION_INVOCATION_FAILED page.
 let loaded;
 
-// Packages that NestJS and the database driver load by name while running. Vercel decides which packages to ship by reading
-// the code for import statements, and cannot see these, so they are named here. Never called.
-void [() => import('pg'), () => import('@nestjs/platform-express'), () => import('ioredis')];
-
 export default async function handler(req, res) {
   try {
-    loaded ??= await import('../dist/serverless.js');
+    loaded ??= await import('../dist/serverless.bundle.mjs');
     (await loaded.handler())(req, res);
   } catch (error) {
     loaded = undefined; // try again on the next request
