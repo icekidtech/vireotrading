@@ -7,6 +7,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how entries and commit messages are w
 ## [Unreleased]
 
 ### Added
+- A way home from every page: the logo leads to the dashboard when signed in and to the landing page
+  (`LANDING_URL`) when not, and the public and sign-in pages show a "Home" or "Dashboard" link beside it.
 - A **trader survey** at `/survey`, linked from the landing page: one question at a time with the bot as host, about
   how people trade, where, what annoys them, whether they would link a trading account, and what they would pay.
   No account needed. The team sees the totals at `/support/survey` (`POST`/`GET /support/survey`; run `pnpm migrate`).
