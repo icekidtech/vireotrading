@@ -38,6 +38,7 @@ import {
   type HorizontalLine,
   type Point,
 } from "@/lib/drawings";
+import { noteToolUse } from "@/lib/feedback-prompt";
 
 /** The cursor, one of the drawing tools, the eraser (click or sweep across drawings to delete them) or zoom (drag a box to zoom into it). */
 export type Tool = "cursor" | DrawingKind | "eraser" | "zoom";
@@ -918,6 +919,7 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
       series.priceScale().setVisibleRange({ from: low, to: high });
       setZoomed(true);
       setTool("cursor"); // one box per pick, like TradingView
+      noteToolUse("zoom");
       return true;
     };
 
@@ -961,6 +963,7 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
         event.preventDefault();
         event.stopPropagation();
         place({ id: crypto.randomUUID(), symbol: symbolRef.current, kind: "horizontal-line", data: { price: roundPrice(price) }, style: defaultStyleRef.current });
+        noteToolUse("horizontal-line");
         if (!stayRef.current) setTool("cursor"); // like TradingView: one line per pick, unless "stay in drawing mode" is on
         return;
       }
@@ -971,6 +974,7 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
         event.preventDefault();
         event.stopPropagation();
         place({ id: crypto.randomUUID(), symbol: symbolRef.current, kind: "vertical-line", data: { time }, style: defaultStyleRef.current });
+        noteToolUse("vertical-line");
         if (!stayRef.current) setTool("cursor");
         return;
       }
@@ -993,6 +997,7 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
         }
         cancelPending();
         place(buildDrawing(placing, [...placed, point], { id: crypto.randomUUID(), symbol: symbolRef.current, style: defaultStyleRef.current }, false, getAxis().barSeconds));
+        noteToolUse(placing);
         if (!stayRef.current) setTool("cursor");
         return;
       }
@@ -1145,6 +1150,7 @@ export function useDrawings({ symbol, chartRef, seriesRef, containerRef, getAxis
           if (entry) entry.view.apply(entry.drawing, false, false);
         }
         removeMany(marked); // one request, and one step to undo, however many were swept
+        if (marked.length) noteToolUse("eraser");
         return;
       }
       if (zooming) {
