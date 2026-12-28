@@ -8,6 +8,7 @@ import { BOX_NAMES, isBoxKind, type Drawing } from "@/lib/drawings";
 import type { Candle } from "@/lib/market";
 import { findPatterns, isAlreadyDrawn, patternDrawing } from "@/lib/patterns";
 import { formatPrice } from "@/lib/precision";
+import { noteToolUse } from "@/lib/feedback-prompt";
 import { makeView } from "./useDrawings";
 
 export interface Suggestion {
@@ -140,6 +141,7 @@ export function usePatterns({ symbol, timeframe, seriesRef, getAxis, getFinished
             return;
           }
           const answer = answerSchema.parse(body);
+          noteToolUse("ai-ask");
           setReply(answer.provider ? `${answer.reply} (Answered by ${PROVIDER_NAMES[answer.provider]}.)` : answer.reply);
           show(
             answer.marks.flatMap((mark) => {
@@ -164,6 +166,7 @@ export function usePatterns({ symbol, timeframe, seriesRef, getAxis, getFinished
       if (!found) return;
       hide(id);
       place(found.drawing);
+      noteToolUse("ai-marks");
       setSuggestions((all) => all?.filter((s) => s.drawing.id !== id) ?? null);
     },
     [suggestions, hide, place],
@@ -175,6 +178,7 @@ export function usePatterns({ symbol, timeframe, seriesRef, getAxis, getFinished
       place(drawing);
     }
     setSuggestions(null);
+    if (suggestions?.length) noteToolUse("ai-marks");
   }, [suggestions, hide, place]);
 
   useEffect(() => clear, [symbol, timeframe, clear]);
