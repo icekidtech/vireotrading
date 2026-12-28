@@ -1,6 +1,7 @@
 // Packs the compiled backend (dist/) and every package it uses into ONE file, dist/serverless.bundle.mjs, for Vercel.
 // Why: Vercel's runtime refuses require() of ES modules, and some packages (@nestjs/throttler) do exactly that to Nest's own
 // ESM-only packages. Inside a bundle those links are resolved at build time, so nothing is loaded that way while running.
+import { cpSync } from 'node:fs';
 import { build } from 'esbuild';
 
 // Packages that are optional for the libraries using them and are not installed: left as they are, so each library's own
@@ -34,4 +35,6 @@ await build({
     },
   ],
 });
+// The certificates (public, not secret) travel with the bundle: only dist/ is shipped to Vercel.
+cpSync('certs', 'dist/certs', { recursive: true });
 console.log('Wrote dist/serverless.bundle.mjs');
