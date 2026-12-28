@@ -5,27 +5,20 @@ import { FeedbackForm } from "@/components/support/FeedbackForm";
 import supportStyles from "@/components/support/support.module.css";
 import { requireUser } from "@/lib/dal";
 import { SUPPORT_EMAIL } from "@/lib/support";
-import { isSupportTeam, loadChat, supportWhatsapp } from "@/lib/support-server";
+import { loadChat, supportWhatsapp } from "@/lib/support-server";
 import styles from "../app.module.css";
 
 export const metadata: Metadata = { title: "Support" };
 
 export default async function SupportPage() {
   await requireUser();
-  const [messages, team] = await Promise.all([loadChat(), isSupportTeam()]);
+  const messages = await loadChat();
   const whatsapp = supportWhatsapp();
 
   return (
     <div data-roomy>
       <h1 className={styles.pageTitle}>Support</h1>
       <p className={styles.pageIntro}>You trade, we build. Tell us what helps, what gets in the way and what is missing.</p>
-
-      {team ? (
-        <nav className={supportStyles.teamLinks} aria-label="For the team">
-          <Link href="/support/inbox">Team inbox</Link>
-          <Link href="/support/survey">Survey results</Link>
-        </nav>
-      ) : null}
 
       <section className={supportStyles.banner} aria-labelledby="survey-title">
         <div>

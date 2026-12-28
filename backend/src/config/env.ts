@@ -70,10 +70,13 @@ export const envSchema = z
     OPENAI_MODEL: z.preprocess((value) => (value === '' ? undefined : value), z.string().default('gpt-6.2-sol')),
     ANTHROPIC_MODEL: z.preprocess((value) => (value === '' ? undefined : value), z.string().default('claude-opus-5-6')),
 
-    /** The accounts (by confirmed email, comma separated) that can read feedback and answer the support chat. */
+    /** The team's addresses (comma separated): emailed when a trader writes in the support chat, sends feedback or finishes the survey. */
     SUPPORT_TEAM_EMAILS: z.preprocess(
       (value) => value ?? '',
-      z.string().transform((value) => value.split(',').map((email) => email.trim().toLowerCase()).filter(Boolean)),
+      z
+        .string()
+        .transform((value) => [...new Set(value.split(',').map((email) => email.trim().toLowerCase()).filter(Boolean))])
+        .pipe(z.array(z.email().max(254)).max(20)),
     ),
 
     /** Messages below this level are not logged: verbose, debug, log, warn, error, fatal. */

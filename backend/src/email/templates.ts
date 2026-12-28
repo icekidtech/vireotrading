@@ -4,6 +4,12 @@ export interface EmailTemplates {
   welcome: { url: string };
   'password-reset': { email: string; url: string; expiresIn: string };
   'password-changed': { email: string; url: string };
+  /** For the team: a trader wrote in the support chat. */
+  'team-chat': { from: string; message: string };
+  /** For the team: a trader sent feedback. `tool` and `rating` are empty when not given. */
+  'team-feedback': { from: string; kind: string; tool: string; rating: string; message: string };
+  /** For the team: someone finished the survey. `answers` is one "question: answer" per line. */
+  'team-survey': { answers: string };
 }
 
 export type EmailTemplateName = keyof EmailTemplates;
@@ -25,6 +31,9 @@ export const EMAIL_TEMPLATE_META: Record<EmailTemplateName, { subject: string; p
     subject: 'Your Vireo Trading password was changed',
     preheader: "If this wasn't you, reset your password right away.",
   },
+  'team-chat': { subject: 'New message from a trader', preheader: 'Someone wrote to the team in the support chat.' },
+  'team-feedback': { subject: 'New feedback from a trader', preheader: 'Someone sent the team feedback.' },
+  'team-survey': { subject: 'A trader finished the survey', preheader: 'New survey answers have come in.' },
 };
 
 /** "1 hour", "45 minutes": how long a link lives, for the email text. */

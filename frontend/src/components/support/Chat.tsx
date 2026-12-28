@@ -31,10 +31,10 @@ const dayKey = (iso: string) => new Date(iso).toDateString();
 const clock = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 
 /**
- * One conversation: a trader's with the team (`path` "messages"), or the team's with one trader ("inbox/<id>").
- * `asTeam` says which side is ours. A message just sent shows at once, marked as sending, until the server has it.
+ * A trader's conversation with the team. A message just sent shows at once, marked as sending, until the server has it.
+ * Answers from the team appear here too (they are given in the admin dashboard).
  */
-export function Chat({ path, initial, asTeam = false, label, onSent, tall = false }: { path: string; initial: ChatMessage[] | null; asTeam?: boolean; label: string; onSent?: () => void; tall?: boolean }) {
+export function Chat({ path, initial, label, tall = false }: { path: string; initial: ChatMessage[] | null; label: string; tall?: boolean }) {
   const [messages, setMessages] = useState(initial);
   const [pending, setPending] = useState<Pending[]>([]);
   const [draft, setDraft] = useState("");
@@ -86,7 +86,6 @@ export function Chat({ path, initial, asTeam = false, label, onSent, tall = fals
     requestAnimationFrame(resize);
     try {
       await supportRequest(path, { body });
-      onSent?.();
       await load();
     } catch (failure) {
       setDraft(body); // nothing is lost: it is back in the box to send again
@@ -119,9 +118,8 @@ export function Chat({ path, initial, asTeam = false, label, onSent, tall = fals
 
         {empty ? (
           <div className={styles.starter}>
-            <p className={styles.starterTitle}>{asTeam ? "No messages yet." : "Say hello"}</p>
-            {asTeam ? null : (
-              <>
+            <p className={styles.starterTitle}>Say hello</p>
+            <>
                 <p className={styles.quiet}>A person on the team reads every message, so an answer can take a while. You can start with one of these.</p>
                 <div className={styles.starters}>
                   {STARTERS.map((text) => (
@@ -137,8 +135,7 @@ export function Chat({ path, initial, asTeam = false, label, onSent, tall = fals
                     </button>
                   ))}
                 </div>
-              </>
-            )}
+            </>
           </div>
         ) : null}
 
@@ -148,16 +145,16 @@ export function Chat({ path, initial, asTeam = false, label, onSent, tall = fals
               <span suppressHydrationWarning>{day.label}</span>
             </p>
             {day.runs.map((run) => {
-              const mine = run.fromTeam === asTeam;
+              const mine = !run.fromTeam;
               return (
                 <div key={run.items[0]!.id} className={styles.run} data-mine={mine}>
                   {mine ? null : (
                     <span className={styles.avatar} aria-hidden="true">
-                      {run.fromTeam ? "V" : "T"}
+                      V
                     </span>
                   )}
                   <div className={styles.bubbles}>
-                    <span className={styles.who}>{mine ? "You" : run.fromTeam ? "Vireo team" : "Trader"}</span>
+                    <span className={styles.who}>{mine ? "You" : "Vireo team"}</span>
                     {run.items.map((message) => (
                       <div key={message.id} className={styles.message} data-mine={mine}>
                         <p>{message.body}</p>

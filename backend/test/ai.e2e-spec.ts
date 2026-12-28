@@ -1,6 +1,7 @@
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { anthropicProvider, createProviders, groqProvider, type AiProvider } from '../src/ai/ai.providers.js';
+import { providersFromConfig } from '../src/ai/ai.module.js';
+import { anthropicProvider, createProviders, groqProvider, requireProviders, type AiProvider } from '../src/ai/ai.providers.js';
 import { usableMarks } from '../src/ai/ai.service.js';
 import type { Mark } from '../src/ai/ai.schemas.js';
 import { ACCEPTED, createApp } from './create-app.js';
@@ -89,8 +90,12 @@ describe('AI assistant (e2e)', () => {
   it('answers a refusal or a failure with an ordinary error, then limits how often one person can ask', async () => {
     parse.mockResolvedValueOnce({ stop_reason: 'refusal', parsed_output: null });
     parse.mockRejectedValueOnce(new Error('secret detail'));
-    expect((await ask(question).expect(503)).body.message).not.toContain('refusal');
-    expect((await ask(question).expect(503)).body.message).not.toContain('secret');
+    const first = (await ask(question).expect(503)).body.message as string;
+    const second = (await ask(question).expect(503)).body.message as string;
+    for (const message of [first, second]) {
+      expect(message).toBe('We are having a network problem. Please try again in a moment.');
+      expect(message).not.toMatch(/refusal|secret|key|set up|provider|groq|openai|anthropic|claude/i); // nothing about why, or who
+    }
 
     parse.mockResolvedValue({ stop_reason: 'end_turn', parsed_output: { reply: 'ok', marks: [] } });
     const statuses: number[] = [];
@@ -98,8 +103,8 @@ describe('AI assistant (e2e)', () => {
     expect(statuses).toContain(429);
   });
 
-  it('says when it is not set up', async () => {
-    expect((await http().get('/ai/status').set(auth).expect(200)).body).toEqual({ available: true, providers: ['groq', 'anthropic'] });
+  it('says whether asking works, and never which companies answer', async () => {
+    expect((await http().get('/ai/status').set(auth).expect(200)).body).toEqual({ available: true });
   });
 });
 
@@ -111,5 +116,28 @@ describe('which AI providers are used', () => {
     expect(ids(createProviders(env))).toEqual([]);
     expect(ids(createProviders({ ...env, ANTHROPIC_API_KEY: 'k', GROQ_API_KEY: 'k' }))).toEqual(['groq', 'anthropic']);
     expect(ids(createProviders({ ...env, AI_PROVIDERS: ['openai', 'groq'], OPENAI_API_KEY: 'k', GROQ_API_KEY: 'k', ANTHROPIC_API_KEY: 'k' }))).toEqual(['openai', 'groq']);
+  });
+});
+
+describe('starting without an AI provider', () => {
+  const provider = { id: 'groq', candles: 100, ask: async () => ({ reply: '', marks: [] }) } as unknown as AiProvider;
+
+  it('stops the server with a message that says what to set, rather than starting without it', () => {
+    expect(() => requireProviders([])).toThrow(/GROQ_API_KEY.*OPENAI_API_KEY.*ANTHROPIC_API_KEY/);
+    expect(requireProviders([provider])).toEqual([provider]);
+  });
+});
+
+describe('the AI module at startup', () => {
+  const config = (values: Record<string, unknown>) => ({ get: (key: string) => ({ AI_PROVIDERS: ['groq', 'openai', 'anthropic'], GROQ_MODEL: 'g', OPENAI_MODEL: 'o', ANTHROPIC_MODEL: 'a', ...values })[key] }) as never;
+
+  it('refuses to start with no key at all, and with a key for a provider that is not in the list', () => {
+    expect(() => providersFromConfig(config({}))).toThrow(/No AI provider is set up/);
+    expect(() => providersFromConfig(config({ AI_PROVIDERS: ['openai'], GROQ_API_KEY: 'k' }))).toThrow(/No AI provider is set up/);
+  });
+
+  it('starts with one key, and lists them in the order set', () => {
+    expect(providersFromConfig(config({ GROQ_API_KEY: 'k' })).map((p) => p.id)).toEqual(['groq']);
+    expect(providersFromConfig(config({ GROQ_API_KEY: 'k', ANTHROPIC_API_KEY: 'k' })).map((p) => p.id)).toEqual(['groq', 'anthropic']);
   });
 });

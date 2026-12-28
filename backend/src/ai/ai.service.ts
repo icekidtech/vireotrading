@@ -12,7 +12,8 @@ export const MAX_ASKS_PER_MINUTE = 5;
 export const MAX_ASKS_PER_DAY = 50;
 export const CANDLES_READ = 300;
 const MAX_MARKS = 20;
-const UNAVAILABLE = 'The AI could not answer just now. Please try again shortly.';
+/** What a trader sees when no provider answers. It does not say why: that is for the logs, not for them. */
+const UNAVAILABLE = 'We are having a network problem. Please try again in a moment.';
 
 const SYSTEM = `You mark price charts for a trader. You are given finished candles and the trader's instruction.
 
@@ -46,7 +47,7 @@ export class AiService {
 
   /** Asks the first provider in the list, and the next one if it gives no usable answer. */
   async ask(userId: string, { symbol, timeframe, instruction }: AskBody): Promise<Answer & { provider: ProviderId }> {
-    if (this.providers.length === 0) throw new ServiceUnavailableException('The AI assistant is not set up on this server.');
+    if (this.providers.length === 0) throw new ServiceUnavailableException(UNAVAILABLE);
     await this.count(userId);
 
     // The server's own candles, so what the model reads is what the market did, whatever the request says.

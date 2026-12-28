@@ -9,10 +9,10 @@ import { AiService } from './ai.service.js';
 export class AiController {
   constructor(private readonly ai: AiService) {}
 
+  /** Whether asking can work. Which companies provide the answers is the server's business, so it is not told. */
   @Get('status')
   status() {
-    const providers = this.ai.available;
-    return { available: providers.length > 0, providers };
+    return { available: this.ai.available.length > 0 };
   }
 
   @Post('marks')

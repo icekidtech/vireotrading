@@ -84,3 +84,14 @@ export function createProviders(env: ProviderEnv): AiProvider[] {
   };
   return env.AI_PROVIDERS.flatMap((id) => make[id]() ?? []);
 }
+
+/**
+ * The server must not run without an AI provider: a missing key is a mistake to fix at once, not something to find out
+ * when a trader asks. Called at startup, it stops the server with a message that says what to set.
+ */
+export function requireProviders(providers: AiProvider[]): AiProvider[] {
+  if (providers.length === 0) {
+    throw new Error('No AI provider is set up. Set GROQ_API_KEY, OPENAI_API_KEY or ANTHROPIC_API_KEY (the provider must also be listed in AI_PROVIDERS, which by default lists all three).');
+  }
+  return providers;
+}

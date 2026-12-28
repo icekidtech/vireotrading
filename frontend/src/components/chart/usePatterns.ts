@@ -137,7 +137,7 @@ export function usePatterns({ symbol, timeframe, seriesRef, getAxis, getFinished
           const body: unknown = await response.json().catch(() => null);
           if (controller.signal.aborted) return;
           if (!response.ok) {
-            setReply((body as { message?: string } | null)?.message ?? "The AI could not answer just now.");
+            setReply((body as { message?: string } | null)?.message ?? "We are having a network problem. Please try again in a moment.");
             return;
           }
           const answer = answerSchema.parse(body);

@@ -10,7 +10,6 @@ export const CATEGORIES = [
   { id: "question", label: "A question" },
   { id: "other", label: "Something else" },
 ] as const;
-type Category = (typeof CATEGORIES)[number]["id"];
 
 export const feedbackSchema = z.object({
   source: z.enum(["form", "tool"]),
@@ -36,26 +35,6 @@ export const SUPPORT_EMAIL = "info@vireofinance.app";
 const chatMessageSchema = z.object({ id: z.string(), fromTeam: z.boolean(), body: z.string(), createdAt: z.string() });
 export type ChatMessage = z.infer<typeof chatMessageSchema>;
 export const chatSchema = z.object({ messages: z.array(chatMessageSchema) });
-
-export const inboxSchema = z.object({
-  contacts: z.array(z.object({ id: z.string(), name: z.string(), email: z.string(), message: z.string(), createdAt: z.string() })),
-  feedback: z.array(
-    z.object({
-      id: z.string(),
-      email: z.string(),
-      source: z.enum(["form", "tool"]),
-      category: z.string().nullable(),
-      tool: z.string().nullable(),
-      rating: z.enum(["up", "down"]).nullable(),
-      message: z.string().nullable(),
-      createdAt: z.string(),
-    }),
-  ),
-  threads: z.array(z.object({ userId: z.string(), email: z.string(), fromTeam: z.boolean(), body: z.string(), createdAt: z.string() })),
-});
-export type Inbox = z.infer<typeof inboxSchema>;
-
-export const categoryLabel = (id: string | null): string => CATEGORIES.find((c) => c.id === (id as Category))?.label ?? "";
 
 const AI_TOOLS: Record<string, string> = { "ai-marks": "AI suggestions", "ai-ask": "Ask the AI" };
 const WORDS: Record<string, string> = { fib: "Fibonacci", fvg: "Fair value gap" };

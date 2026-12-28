@@ -20,6 +20,9 @@ const SAMPLES: { [K in EmailTemplateName]: EmailTemplates[K] } = {
   welcome: { url: 'https://app.example/dashboard' },
   'password-reset': { email: 'a@example.com', url: 'https://app.example/reset-password?token=abc', expiresIn: '1 hour' },
   'password-changed': { email: 'a@example.com', url: 'https://app.example/forgot-password' },
+  'team-chat': { from: 'trader@example.com', message: 'The fib levels look off\nand this is a second line' },
+  'team-feedback': { from: 'trader@example.com', kind: 'An idea', tool: 'fib-retracement', rating: 'Good', message: 'Add alerts' },
+  'team-survey': { answers: 'markets: gold, btc\nwish: more tools' },
 };
 
 describe('renderTemplate', () => {
@@ -79,9 +82,25 @@ describe('EmailService templates', () => {
     expect(html).toContain('info@vireofinance.app');
     expect(text).not.toContain('<');
     expect(text.length).toBeGreaterThan(40);
-    const url = (SAMPLES[name] as { url: string }).url;
-    expect(html).toContain(url);
-    expect(text).toContain(url);
+    const url = (SAMPLES[name] as { url?: string }).url;
+    if (url) {
+      expect(html).toContain(url);
+      expect(text).toContain(url);
+    }
+  });
+
+  it('shows what a trader wrote as text, never as markup, in the emails to the team', () => {
+    const hostile = '<script>x()</script> <b>bold</b> & "q"';
+    const chat = service().render('team-chat', { from: 'a@example.com', message: hostile });
+    const feedback = service().render('team-feedback', { from: 'a@example.com', kind: 'An idea', tool: '', rating: '', message: hostile });
+    const survey = service().render('team-survey', { answers: `wish: ${hostile}` });
+    for (const { html } of [chat, feedback, survey]) {
+      expect(html).not.toContain('<script>');
+      expect(html).not.toContain('<b>bold</b>');
+      expect(html).toContain('&lt;script&gt;x()&lt;/script&gt;');
+    }
+    expect(feedback.html).not.toContain('Tool:'); // left out when there is none
+    expect(feedback.html).not.toContain('How it is:');
   });
 
   it('cannot be tricked by a hostile address', () => {

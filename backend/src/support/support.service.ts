@@ -1,12 +1,11 @@
-import { ForbiddenException, HttpException, HttpStatus, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { asc, desc, eq, sql } from 'drizzle-orm';
+import { desc, eq } from 'drizzle-orm';
 import { CACHE_STORE, type CacheStore } from '../cache/cache.store.js';
-import type { Env } from '../config/env.js';
 import type { Database } from '../db/database.js';
-import { contactMessages, feedback, supportMessages, surveyResponses, users } from '../db/schema.js';
+import { contactMessages, feedback, supportMessages, surveyResponses } from '../db/schema.js';
 import type { User } from '../users/users.repository.js';
+import { SupportNotifier } from './support-notifier.js';
 import type { ContactBody, FeedbackBody, SurveyBody } from './support.schemas.js';
 
 /** Most messages and pieces of feedback one person can send in an hour. */
@@ -15,36 +14,23 @@ export const MAX_SENDS_PER_HOUR = 40;
 export const MAX_CONTACTS_PER_HOUR = 10;
 /** Surveys taken from one address in an hour. Generous: many phones on one mobile network share an address. */
 export const MAX_SURVEYS_PER_HOUR = 30;
-/** The most survey responses read at once. */
-const SURVEY_READ_LIMIT = 1000;
 /** The most of a conversation, and of the feedback, that is read at once. */
 const READ_LIMIT = 200;
 
 const messageColumns = { id: supportMessages.id, fromTeam: supportMessages.fromTeam, body: supportMessages.body, createdAt: supportMessages.createdAt };
 
 /**
- * Feedback from traders, and one conversation per person with the team. The team are the accounts whose address is in
- * SUPPORT_TEAM_EMAILS and has been confirmed: an unconfirmed address proves nothing about who signed up with it.
+ * Feedback from traders, the survey, the contact form, and one conversation per person with the team. Everything is kept in
+ * the database; the team is also told by email (see SupportNotifier). Reading and answering is done in the admin
+ * dashboard, which has its own access rules, so nothing here reads other people's messages.
  */
 @Injectable()
 export class SupportService {
-  private readonly team: Set<string>;
-
   constructor(
     @InjectDrizzle() private readonly db: Database,
     @Inject(CACHE_STORE) private readonly cache: CacheStore,
-    config: ConfigService<Env, true>,
-  ) {
-    this.team = new Set(config.get('SUPPORT_TEAM_EMAILS', { infer: true }));
-  }
-
-  isTeam(user: User): boolean {
-    return user.emailVerified && this.team.has(user.email.toLowerCase());
-  }
-
-  private requireTeam(user: User): void {
-    if (!this.isTeam(user)) throw new ForbiddenException('Only the team can see this');
-  }
+    private readonly notifier: SupportNotifier,
+  ) {}
 
   private async countSend(userId: string): Promise<void> {
     const used = await this.cache.increment(`support:sends:${userId}:${Math.floor(Date.now() / 3_600_000)}`, 3600);
@@ -65,16 +51,13 @@ export class SupportService {
     const used = await this.cache.increment(`support:survey:${ip}:${Math.floor(Date.now() / 3_600_000)}`, 3600);
     if (used > MAX_SURVEYS_PER_HOUR) throw new HttpException('Too many surveys. Try again in a while.', HttpStatus.TOO_MANY_REQUESTS);
     await this.db.insert(surveyResponses).values({ answers });
+    this.notifier.survey(answers);
   }
 
-  async surveys(user: User) {
-    this.requireTeam(user);
-    return this.db.select().from(surveyResponses).orderBy(desc(surveyResponses.createdAt)).limit(SURVEY_READ_LIMIT);
-  }
-
-  async addFeedback(userId: string, body: FeedbackBody): Promise<void> {
-    await this.countSend(userId);
-    await this.db.insert(feedback).values({ userId, ...body, message: body.message || null });
+  async addFeedback(user: User, body: FeedbackBody): Promise<void> {
+    await this.countSend(user.id);
+    await this.db.insert(feedback).values({ userId: user.id, ...body, message: body.message || null });
+    this.notifier.feedback(user, body);
   }
 
   /** The newest part of a person's conversation, oldest first. */
@@ -83,47 +66,10 @@ export class SupportService {
     return newest.reverse();
   }
 
-  async send(userId: string, body: string) {
-    await this.countSend(userId);
-    const [message] = await this.db.insert(supportMessages).values({ userId, body }).returning(messageColumns);
-    return message!;
-  }
-
-  /** What the team reads: the latest feedback, and each conversation with its last message. */
-  async inbox(user: User) {
-    this.requireTeam(user);
-    const latestFeedback = await this.db
-      .select({ id: feedback.id, email: users.email, source: feedback.source, category: feedback.category, tool: feedback.tool, rating: feedback.rating, message: feedback.message, createdAt: feedback.createdAt })
-      .from(feedback)
-      .innerJoin(users, eq(users.id, feedback.userId))
-      .orderBy(desc(feedback.createdAt))
-      .limit(READ_LIMIT);
-    const last = this.db
-      .selectDistinctOn([supportMessages.userId], { userId: supportMessages.userId, fromTeam: supportMessages.fromTeam, body: supportMessages.body, createdAt: supportMessages.createdAt })
-      .from(supportMessages)
-      .orderBy(asc(supportMessages.userId), desc(supportMessages.createdAt))
-      .as('last');
-    const threads = await this.db
-      .select({ userId: last.userId, email: users.email, fromTeam: last.fromTeam, body: last.body, createdAt: last.createdAt })
-      .from(last)
-      .innerJoin(users, eq(users.id, last.userId))
-      .orderBy(desc(last.createdAt))
-      .limit(READ_LIMIT);
-    const contacts = await this.db.select().from(contactMessages).orderBy(desc(contactMessages.createdAt)).limit(READ_LIMIT);
-    return { contacts, feedback: latestFeedback, threads };
-  }
-
-  async thread(user: User, userId: string) {
-    this.requireTeam(user);
-    return this.messages(userId);
-  }
-
-  async reply(user: User, userId: string, body: string) {
-    this.requireTeam(user);
-    // The team answers conversations; it does not open them.
-    const [found] = await this.db.select({ count: sql<number>`count(*)::int` }).from(supportMessages).where(eq(supportMessages.userId, userId));
-    if (!found?.count) throw new NotFoundException('No such conversation');
-    const [message] = await this.db.insert(supportMessages).values({ userId, body, fromTeam: true }).returning(messageColumns);
+  async send(user: User, body: string) {
+    await this.countSend(user.id);
+    const [message] = await this.db.insert(supportMessages).values({ userId: user.id, body }).returning(messageColumns);
+    this.notifier.chat(user, body);
     return message!;
   }
 }

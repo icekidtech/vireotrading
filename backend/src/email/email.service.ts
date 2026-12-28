@@ -64,7 +64,7 @@ export class EmailService {
   }
 
   /** Sends one email. Throws if email is not configured or Resend refuses it. */
-  async send<T extends EmailTemplateName>(name: T, to: string, values: EmailTemplates[T]): Promise<void> {
+  async send<T extends EmailTemplateName>(name: T, to: string | string[], values: EmailTemplates[T]): Promise<void> {
     if (!this.client || !this.from) throw new EmailNotConfiguredError();
     const { subject, html, text } = this.render(name, values);
 
@@ -80,7 +80,7 @@ export class EmailService {
    * Sends without making the caller wait or fail. For emails that follow an action that already
    * succeeded (a sign-up, a password change): if the email fails, the action still stands.
    */
-  sendInBackground<T extends EmailTemplateName>(name: T, to: string, values: EmailTemplates[T]): void {
+  sendInBackground<T extends EmailTemplateName>(name: T, to: string | string[], values: EmailTemplates[T]): void {
     if (!this.isConfigured()) {
       this.logger.warn(`Skipped the "${name}" email: email is not configured`);
       return;

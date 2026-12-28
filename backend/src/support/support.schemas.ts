@@ -22,8 +22,6 @@ export type FeedbackBody = z.infer<typeof feedbackSchema>;
 export const messageSchema = z.object({ body: z.string().trim().min(1).max(MAX_MESSAGE_LENGTH) });
 export type MessageBody = z.infer<typeof messageSchema>;
 
-export const userIdSchema = z.uuid();
-
 export const contactSchema = z.object({
   name: z.string().trim().min(1).max(100),
   email: z.string().trim().pipe(z.email().max(254)),

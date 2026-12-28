@@ -582,7 +582,7 @@ function AiSection({ patterns }: { patterns: PatternsApi }) {
         <button type="submit" className={styles.aiPrimary} disabled={available !== true || asking || !instruction.trim()}>
           {asking ? "Thinking…" : "Ask AI"}
         </button>
-        {available === false ? <p className={styles.note}>Asking in words is not set up on this server yet.</p> : null}
+        {available === false ? <p className={styles.note}>Asking in words is not available right now. Try again in a moment.</p> : null}
       </form>
 
       {reply ? (

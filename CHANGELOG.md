@@ -7,6 +7,15 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how entries and commit messages are w
 ## [Unreleased]
 
 ### Changed
+- Support: `SUPPORT_TEAM_EMAILS` is now the list of addresses that are emailed when a trader writes in the support chat,
+  sends feedback or finishes the survey (each message, with who sent it; the survey is anonymous). The inbox, the
+  reply endpoint, the survey results page and the "team" check are removed: reading and answering will be done in the
+  admin dashboard, and everything is kept in the database meanwhile. Emails never delay or fail a trader's request,
+  are limited (20 chat emails per person and 120 in all per hour; the messages themselves are always kept), carry no
+  reply-to, and show what was written as plain text. A mistyped address in the list stops the server at startup.
+- AI: the server now refuses to start when no AI provider has a key (it says which settings to use), instead of running
+  with the AI quietly off. What a trader sees when the AI cannot answer is a generic network message, and the AI
+  status no longer says which companies provide the answers.
 - Support page redone in the look of the rest of the app: a survey banner, a real chat panel and a feedback card. The
   chat has day headings, grouped bubbles with times, a message you just sent shown at once ("Sending…", put back in the
   box if it fails), a box that grows as you type, Enter to send, starter prompts when empty, and rests short
