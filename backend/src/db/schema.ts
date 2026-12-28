@@ -7,6 +7,10 @@ export const users = pgTable('users', {
   /** The person's full name, as they gave it (checked by users/names.ts). Null for accounts made before names were asked for. */
   name: text(),
   passwordHash: text('password_hash').notNull(),
+  /** `admin` opens the admin dashboard. Granted by another admin, or with `pnpm admin:grant`. */
+  role: text().$type<'user' | 'admin'>().notNull().default('user'),
+  /** Set while an admin has suspended the account: it cannot sign in or use anything. */
+  suspendedAt: timestamp('suspended_at', { withTimezone: true }),
   /** Set when the user closed the "confirm your email" bar. They can still confirm from Settings. */
   verifyBannerDismissedAt: timestamp('verify_banner_dismissed_at', { withTimezone: true }),
   /** How new drawings look (colour, thickness, line style), if the user has chosen their own. Null: the built-in look. */
@@ -240,6 +244,8 @@ export const feedback = pgTable(
     tool: text(),
     rating: text().$type<'up' | 'down'>(),
     message: text(),
+    /** When someone on the team marked it dealt with. */
+    handledAt: timestamp('handled_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('feedback_created_at_idx').on(t.createdAt)],
@@ -268,6 +274,7 @@ export const contactMessages = pgTable(
     name: text().notNull(),
     email: text().notNull(),
     message: text().notNull(),
+    handledAt: timestamp('handled_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('contact_messages_created_at_idx').on(t.createdAt)],
@@ -282,4 +289,18 @@ export const surveyResponses = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('survey_responses_created_at_idx').on(t.createdAt)],
+);
+
+/** What admins did, and to whom. Rows are only added, and outlive both the admin's account and the thing acted on. */
+export const adminActions = pgTable(
+  'admin_actions',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    adminEmail: text('admin_email').notNull(),
+    action: text().notNull(),
+    /** Who or what it was done to, in words that still mean something after it is deleted (an email address). */
+    target: text(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('admin_actions_created_at_idx').on(t.createdAt)],
 );

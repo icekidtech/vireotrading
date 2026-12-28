@@ -28,6 +28,7 @@ export default function PrivacyPage() {
         <li><strong>Technical logs:</strong> IP address, the request made (without passwords or page contents), time, result, browser type and account identifier. Security events, such as failed sign-ins, are logged with a fingerprint of the email address instead of the address itself.</li>
         <li><strong>Messages and feedback:</strong> what you send us if you contact us, write in the support chat or give feedback in the app, including your ratings of tools. Our team reads these together with your email address. If you use the contact form, we keep the name, email address and message you give, to answer you; you do not need an account. If you fill in the trader survey, we keep your answers, which are anonymous unless you choose to leave an email address or phone number.</li>
       </ul>
+      <p>Team members with administrator access can see your account details (email, name, dates), how much you have used the Service and what you have sent us, so they can support you and keep it safe. They cannot see your password.</p>
       <p>We do not ask for payment details, identity documents or brokerage account details.</p>
       <h2>Why we use it, and our legal basis</h2>
       <ul>

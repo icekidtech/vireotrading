@@ -4,7 +4,7 @@ import { UsersRepository, type User } from '../users/users.repository.js';
 
 /**
  * Authenticates `Authorization: Bearer <access token>`. The user is loaded on every
- * request, so a deleted account stops working at once, not when the token expires.
+ * request, so a deleted or suspended account stops working at once, not when the token expires.
  */
 @Injectable()
 export class JwtAuth extends JwtBearerProvider<User> {
@@ -16,7 +16,9 @@ export class JwtAuth extends JwtBearerProvider<User> {
     registry.registerProvider(this);
   }
 
-  validate({ sub }: JwtClaims) {
-    return sub ? this.users.findById(sub) : null;
+  async validate({ sub }: JwtClaims) {
+    const user = sub ? await this.users.findById(sub) : null;
+    // A suspended account stops working at once, like a deleted one.
+    return user?.suspended ? null : user;
   }
 }

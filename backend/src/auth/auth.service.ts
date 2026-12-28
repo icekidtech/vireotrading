@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   HttpException,
   HttpStatus,
   Injectable,
@@ -77,6 +78,12 @@ export class AuthService {
         reason: found ? 'wrong_password' : 'unknown_account',
       });
       throw new UnauthorizedException('Invalid email or password');
+    }
+
+    // Said only to someone who knows the password, so it tells a stranger nothing about the account.
+    if (found.user.suspended) {
+      this.logger.security('warn', 'login_refused_suspended', { userId: found.user.id });
+      throw new ForbiddenException('This account is suspended. Contact support.');
     }
 
     if (this.passwordHasher.needsRehash(found.passwordHash)) {

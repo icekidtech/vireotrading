@@ -6,6 +6,7 @@ import { createObserveModule } from '@nestjs/observe';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import type { Request } from 'express';
 import { AccountModule } from './account/account.module.js';
+import { AdminModule } from './admin/admin.module.js';
 import { AiModule } from './ai/ai.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { envSchema, type Env } from './config/env.js';
@@ -92,6 +93,7 @@ const requestPath = (context: ExecutionContext) => context.switchToHttp().getReq
     DrawingsModule,
     AiModule,
     SupportModule,
+    AdminModule,
     IndicatorsModule,
     HealthModule,
   ],
