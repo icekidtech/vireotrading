@@ -270,3 +270,14 @@ export const contactMessages = pgTable(
   },
   (t) => [index('contact_messages_created_at_idx').on(t.createdAt)],
 );
+
+/** One filled-in trader survey. No account is needed; `answers` is keyed by the question ids the app asks. */
+export const surveyResponses = pgTable(
+  'survey_responses',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    answers: jsonb().$type<Record<string, string | string[] | number>>().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('survey_responses_created_at_idx').on(t.createdAt)],
+);
