@@ -56,6 +56,40 @@
   color: var(--text);
 }
 
+.helper[hidden] {
+  display: none;
+}
+
+/* The ways out, kept small so they don't compete with the question. */
+.quietActions {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.quietActions button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font-size: 11px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.comment {
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  resize: none;
+}
+
 .bot {
   filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.35));
   animation: hover 3s ease-in-out infinite;
