@@ -115,6 +115,7 @@ export class AuthService {
   requestPasswordReset(email: string): void {
     this.requireEmail();
     this.passwordReset.request(email);
+    finishAfterResponse(this.passwordReset.onModuleDestroy());
   }
 
   /** Spends a reset link and sets the new password. Every session of the user ends. */
