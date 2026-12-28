@@ -32,6 +32,7 @@ import {
 import { candleOptions, chartOptions, readChartColors } from "./chart-theme";
 import { SidePanel, ToolRail, type PanelTab } from "./DrawingTools";
 import { AiHelper } from "./AiHelper";
+import { ToolFeedback } from "./ToolFeedback";
 import type { DrawingStyle } from "@/lib/drawings";
 import { useDrawings, type Tool } from "./useDrawings";
 import { useIndicators } from "./useIndicators";
@@ -652,6 +653,7 @@ export function PriceChart({ symbols, initialSymbol, defaultStyle, savedColors, 
       </div>
 
       {focus ? null : <AiHelper onAccept={openAiMode} />}
+      <ToolFeedback busy={focus || drawing.tool !== "cursor"} />
 
       <p className={styles.footnote}>
         {stale ? <span className={styles.warn}>Showing saved prices: the data provider is not responding. </span> : null}
