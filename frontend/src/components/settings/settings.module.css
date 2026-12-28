@@ -156,13 +156,8 @@
 
 .form {
   display: flex;
+  max-width: 440px;
   flex-direction: column;
-  gap: 14px;
-}
-
-.pair {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 14px;
 }
 
@@ -252,4 +247,38 @@
 
 .destroy:hover:not(:disabled) {
   filter: brightness(1.1);
+}
+
+/* ---- the name: shown, then edited on request ---- */
+
+.nameRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 440px;
+}
+
+.nameLabel {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.nameValue {
+  margin-top: 3px;
+  font-size: 17px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.nameValue[data-empty="true"] {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.editButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }

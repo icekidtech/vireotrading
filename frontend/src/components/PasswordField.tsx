@@ -1,7 +1,6 @@
 "use client";
 
 import { useId, useState } from "react";
-import styles from "./PasswordField.module.css";
 
 interface Props {
   name: string;
@@ -19,7 +18,7 @@ export function PasswordField({ name, label, autoComplete, error }: Props) {
       <label className="label" htmlFor={id}>
         {label}
       </label>
-      <div className={styles.wrap}>
+      <div className="passwordField">
         <input
           id={id}
           name={name}
@@ -33,7 +32,7 @@ export function PasswordField({ name, label, autoComplete, error }: Props) {
         />
         <button
           type="button"
-          className={styles.toggle}
+          className="passwordToggle"
           onClick={() => setVisible((v) => !v)}
           aria-label={visible ? "Hide password" : "Show password"}
           aria-pressed={visible}

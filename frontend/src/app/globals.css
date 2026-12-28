@@ -161,6 +161,34 @@ input {
   border-color: var(--danger);
 }
 
+/* A password box with its show/hide eye inside it, at the right. Global like .input, so it never depends on a page's own stylesheet. */
+.passwordField {
+  position: relative;
+}
+
+.passwordField .input {
+  padding-right: 52px;
+}
+
+.passwordToggle {
+  position: absolute;
+  top: 0;
+  right: 6px;
+  display: grid;
+  width: 40px;
+  height: 46px;
+  place-items: center;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.passwordToggle:hover,
+.passwordToggle:focus-visible {
+  color: var(--text);
+}
+
 .fieldError {
   font-size: 13px;
   color: var(--danger);

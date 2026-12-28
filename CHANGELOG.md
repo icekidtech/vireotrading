@@ -25,6 +25,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how entries and commit messages are w
   a minute, and to 10 password checks per account per 15 minutes.
 
 ### Changed
+- Settings forms: inputs are a sensible width, the show/hide eye of a password box sits inside the box (its styles are
+  now in the shared stylesheet, so a page can no longer lose them), the new-password boxes are one column, and the
+  name is shown with an Edit button: Edit opens it, Save or Cancel returns to the view.
 - Support: `SUPPORT_TEAM_EMAILS` is now the list of addresses that are emailed when a trader writes in the support chat,
   sends feedback or finishes the survey (each message, with who sent it; the survey is anonymous). The inbox, the
   reply endpoint, the survey results page and the "team" check are removed: reading and answering will be done in the
