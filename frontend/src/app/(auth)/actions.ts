@@ -184,7 +184,10 @@ export async function resetPasswordAction(_previous: FormState, formData: FormDa
     clientIp: await getClientIp(),
   });
 
-  if (response.status === 204) redirect("/login?reset=1");
+  if (response.status === 204) {
+    await endSession();
+    redirect("/login?reset=1");
+  }
   if (response.status === 400) return { error: BAD_LINK };
   if (response.status === 429) return { error: TOO_MANY };
   return { error: GENERIC_ERROR };
