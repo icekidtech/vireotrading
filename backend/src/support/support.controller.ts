@@ -2,10 +2,10 @@ import { Body, Controller, Get, HttpCode, Ip, Param, Post } from '@nestjs/common
 import { CurrentUser, Public } from '@nestjs/authentication';
 import { Throttle } from '@nestjs/throttler';
 import type { User } from '../users/users.repository.js';
-import { contactSchema, feedbackSchema, messageSchema, userIdSchema, type ContactBody, type FeedbackBody, type MessageBody } from './support.schemas.js';
+import { contactSchema, feedbackSchema, messageSchema, surveySchema, userIdSchema, type ContactBody, type FeedbackBody, type SurveyBody, type MessageBody } from './support.schemas.js';
 import { SupportService } from './support.service.js';
 
-/** Signed-in users only, apart from the contact form. There the sender is the login, never a field of the request. */
+/** Signed-in users only, apart from the contact form and the survey. There the sender is the login, never a field of the request. */
 @Controller('support')
 export class SupportController {
   constructor(private readonly support: SupportService) {}
@@ -17,6 +17,19 @@ export class SupportController {
   @HttpCode(204)
   async contact(@Ip() ip: string, @Body({ schema: contactSchema }) body: ContactBody) {
     await this.support.contact(ip, body);
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('survey')
+  @HttpCode(204)
+  async survey(@Ip() ip: string, @Body({ schema: surveySchema }) body: SurveyBody) {
+    await this.support.addSurvey(ip, body);
+  }
+
+  @Get('survey')
+  async surveys(@CurrentUser() user: User) {
+    return { responses: await this.support.surveys(user) };
   }
 
   @Get('me')
