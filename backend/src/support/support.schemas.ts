@@ -1,0 +1,34 @@
+import { z } from 'zod';
+
+export const MAX_MESSAGE_LENGTH = 2000;
+export const CATEGORIES = ['idea', 'problem', 'question', 'other'] as const;
+/** A tool's name as the chart knows it: `fib-retracement`, `indicator:rsi`, `ai-ask`. */
+const toolSchema = z.string().regex(/^[a-z0-9:-]{2,40}$/);
+
+export const feedbackSchema = z
+  .object({
+    /** `form` is the support page; `tool` is the helper asking after a tool was used. */
+    source: z.enum(['form', 'tool']),
+    category: z.enum(CATEGORIES).optional(),
+    tool: toolSchema.optional(),
+    rating: z.enum(['up', 'down']).optional(),
+    message: z.string().trim().max(MAX_MESSAGE_LENGTH).optional(),
+  })
+  .refine((f) => (f.source === 'form' ? Boolean(f.message) : Boolean(f.tool && f.rating)), {
+    message: 'Write a message, or say which tool and how it went',
+  });
+export type FeedbackBody = z.infer<typeof feedbackSchema>;
+
+export const messageSchema = z.object({ body: z.string().trim().min(1).max(MAX_MESSAGE_LENGTH) });
+export type MessageBody = z.infer<typeof messageSchema>;
+
+export const userIdSchema = z.uuid();
+
+export const contactSchema = z.object({
+  name: z.string().trim().min(1).max(100),
+  email: z.string().trim().pipe(z.email().max(254)),
+  message: z.string().trim().min(1).max(MAX_MESSAGE_LENGTH),
+  /** A field people never see. Only a form-filling bot puts something in it. */
+  website: z.string().max(200).optional(),
+});
+export type ContactBody = z.infer<typeof contactSchema>;
