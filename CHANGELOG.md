@@ -7,6 +7,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how entries and commit messages are w
 ## [Unreleased]
 
 ### Added
+- `pnpm check:redis` (backend): tests a `REDIS_URL` the way the app uses it (connect, set with expiry, count) and, if it fails,
+  says whether the password, the host, the port or the encryption choice (`redis://` or `rediss://`) is the problem. It
+  never prints the password.
 - Full names. Sign-up now asks for a full name (one name or several), and Settings lets you change it; the top bar and
   profile show it instead of the email address, and the team's emails say who wrote. A rule set decides which names
   cannot be used (`backend/src/users/names.ts`, plain lists to extend): words that pass for the team or product

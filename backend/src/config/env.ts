@@ -41,7 +41,7 @@ export const envSchema = z
     /** Proxies in front of the app, so the client IP (rate limits) is right. 0 = none. */
     TRUST_PROXY: z.coerce.number().int().min(0).default(0),
 
-    /** Redis, where market data is cached. Local: redis://localhost:6379. Redis Cloud: rediss://... */
+    /** Redis, where market data is cached. Local: redis://localhost:6379. Redis Cloud: redis://default:PASSWORD@HOST:PORT (rediss:// if TLS is on). Test with `pnpm check:redis`. */
     REDIS_URL: z.string().regex(/^rediss?:\/\//, 'REDIS_URL must start with redis:// or rediss://'),
 
     /** Market data providers. A provider without its key is skipped, and its symbols answer "not available". */
