@@ -1,0 +1,106 @@
+// What the backend's /admin routes answer. Dates arrive as ISO strings.
+
+export interface Admin {
+  id: string;
+  email: string;
+  name: string | null;
+}
+
+export interface Page {
+  total: number;
+  pageSize: number;
+}
+
+export interface Account {
+  id: string;
+  email: string;
+  name: string | null;
+  role: "user" | "admin";
+  emailVerifiedAt: string | null;
+  suspendedAt: string | null;
+  createdAt: string;
+}
+
+export interface AccountDetail {
+  user: Account;
+  lastSeenAt: string | null;
+  drawings: { symbol: string; n: number }[];
+  indicators: number;
+  messages: number;
+  accepted: { document: string; version: string; acceptedAt: string }[];
+  feedback: { id: string; tool: string | null; rating: "up" | "down" | null; category: string | null; message: string | null; createdAt: string }[];
+}
+
+export interface Overview {
+  accounts: { total: number; confirmed: number; suspended: number; activeThisWeek: number };
+  drawings: { total: number; people: number };
+  indicators: number;
+  waiting: { chats: number; feedback: number; contacts: number };
+  surveys: number;
+  signups: { day: string; n: number }[];
+  tools: { kind: string; n: number }[];
+}
+
+export interface Conversation {
+  userId: string;
+  email: string;
+  name: string | null;
+  fromTeam: boolean;
+  body: string;
+  createdAt: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  fromTeam: boolean;
+  body: string;
+  createdAt: string;
+}
+
+export interface FeedbackItem {
+  id: string;
+  userId: string;
+  email: string;
+  source: "form" | "tool";
+  category: string | null;
+  tool: string | null;
+  rating: "up" | "down" | null;
+  message: string | null;
+  handledAt: string | null;
+  createdAt: string;
+}
+
+export interface Contact {
+  id: string;
+  name: string;
+  email: string;
+  message: string;
+  handledAt: string | null;
+  createdAt: string;
+}
+
+export interface SurveyResponse {
+  id: string;
+  answers: Record<string, string | string[] | number>;
+  createdAt: string;
+}
+
+export interface SystemStatus {
+  uptimeSeconds: number;
+  environment: string;
+  database: boolean;
+  cache: boolean;
+  email: boolean;
+  ai: Record<string, boolean>;
+  marketData: Record<string, boolean>;
+  teamEmails: number;
+  news: { items: number; lastFetchedAt: string | null };
+}
+
+export interface ActivityEntry {
+  id: string;
+  adminEmail: string;
+  action: string;
+  target: string | null;
+  createdAt: string;
+}
