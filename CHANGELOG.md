@@ -7,6 +7,16 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how entries and commit messages are w
 ## [Unreleased]
 
 ### Added
+- A public **Support and contact** page at `/contact`: a message form (no account needed), email, and WhatsApp when
+  set. The landing page links to it from its menu and footer; signed-in users go to the Support page instead. Messages
+  appear in the team inbox (`POST /support/contact`, limited per visitor; run `pnpm migrate`).
+- A **Support** page: chat with the team, submit feedback (an idea, a problem, a question, optionally about one tool),
+  and a WhatsApp button when `SUPPORT_WHATSAPP` is set on the frontend.
+- The bot on the chart now asks how a tool went, sparingly: only after a tool has been used twice, never twice about
+  the same tool, at most once a day, never while a tool is picked or in full view. Ignored, it leaves after 20 seconds,
+  and "Don't ask again" stops it for good.
+- A team inbox at `/support/inbox` to read feedback and answer the chat, for the accounts listed in
+  `SUPPORT_TEAM_EMAILS` on the backend once their email is confirmed. Run `pnpm migrate` for the two new tables.
 - The chart's side panel has two tabs, **Manual** and **AI mode**. A small bot in the lower left says hello once and
   offers to open AI mode.
 - AI marking, in the AI mode tab. "Ask AI" takes an instruction in your own words ("draw a fib from the last
