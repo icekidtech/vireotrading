@@ -11,7 +11,7 @@ import { ACCESS_COOKIE, REFRESH_COOKIE, sessionCookies } from "@/lib/session-coo
 //  3. a quick redirect for signed-out visitors. This is only a convenience check: every page and
 //     action still verifies the session with the backend before showing or changing anything.
 
-const PROTECTED_PREFIXES = ["/dashboard", "/chart", "/news", "/playbooks", "/settings", "/api/market", "/api/drawings", "/api/indicators", "/api/news"];
+const PROTECTED_PREFIXES = ["/dashboard", "/chart", "/news", "/playbooks", "/settings", "/support", "/api/market", "/api/drawings", "/api/indicators", "/api/news", "/api/support"];
 const GUEST_ONLY_PATHS = ["/login", "/register"];
 
 const isProtected = (path: string) => PROTECTED_PREFIXES.some((p) => path === p || path.startsWith(`${p}/`));
@@ -62,6 +62,13 @@ export async function proxy(request: NextRequest) {
   }
   if (isGuestOnly(pathname) && signedIn) {
     const response = redirectTo(request, "/dashboard", csp);
+    for (const cookie of renewed ?? []) response.cookies.set(cookie.name, cookie.value, cookie.options);
+    return response;
+  }
+
+  // Signed in, the Support page has the chat and feedback as well as the ways to contact us.
+  if (pathname === "/contact" && signedIn) {
+    const response = redirectTo(request, "/support", csp);
     for (const cookie of renewed ?? []) response.cookies.set(cookie.name, cookie.value, cookie.options);
     return response;
   }
