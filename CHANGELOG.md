@@ -7,6 +7,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how entries and commit messages are w
 ## [Unreleased]
 
 ### Added
+- A **trader survey** at `/survey`, linked from the landing page: one question at a time with the bot as host, about
+  how people trade, where, what annoys them, whether they would link a trading account, and what they would pay.
+  No account needed. The team sees the totals at `/support/survey` (`POST`/`GET /support/survey`; run `pnpm migrate`).
 - A public **Support and contact** page at `/contact`: a message form (no account needed), email, and WhatsApp when
   set. The landing page links to it from its menu and footer; signed-in users go to the Support page instead. Messages
   appear in the team inbox (`POST /support/contact`, limited per visitor; run `pnpm migrate`).
