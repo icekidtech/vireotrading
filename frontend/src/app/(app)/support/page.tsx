@@ -21,9 +21,13 @@ export default async function SupportPage() {
       <p className={styles.pageIntro}>You trade, we build. Tell us what helps, what gets in the way and what is missing.</p>
       {team ? (
         <p style={{ marginTop: 12 }}>
-          <Link href="/support/inbox">Open the team inbox</Link>
+          <Link href="/support/inbox">Open the team inbox</Link> · <Link href="/support/survey">Survey results</Link>
         </p>
       ) : null}
+
+      <p style={{ marginTop: 12 }}>
+        Got three minutes? <Link href="/survey">Take the trader survey</Link>.
+      </p>
 
       <div className={supportStyles.layout}>
         <div className={supportStyles.column}>
