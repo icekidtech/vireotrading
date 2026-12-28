@@ -5,6 +5,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import type { Env } from '../config/env.js';
 import { watchPool } from './pool-monitor.js';
+import { databaseSsl } from './ssl.js';
 import { relations } from './relations.js';
 
 // The connection pool is closed by Nest's Drizzle module when the app shuts down.
@@ -20,7 +21,7 @@ import { relations } from './relations.js';
           connectionTimeoutMillis: 5_000,
           statement_timeout: 10_000,
           idleTimeoutMillis: 30_000,
-          ssl: config.get('DATABASE_SSL', { infer: true }) ? { rejectUnauthorized: true } : undefined,
+          ssl: databaseSsl(config.get('DATABASE_SSL', { infer: true }), config.get('DATABASE_SSL_CA', { infer: true })),
         });
         watchPool(pool, new Logger('DatabasePool'));
         return { db: drizzle({ client: pool, relations }) };

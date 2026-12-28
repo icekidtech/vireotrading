@@ -1,6 +1,7 @@
 import { Catch, HttpException, type ArgumentsHost } from '@nestjs/common';
 import { BaseExceptionFilter } from '@nestjs/core';
 import type { Response } from 'express';
+import { describeCause } from './db-cause.js';
 import { LOG_REASON } from './request-logger.middleware.js';
 
 /**
@@ -20,7 +21,11 @@ export class LogReasonFilter extends BaseExceptionFilter {
 }
 
 function reasonOf(exception: unknown): string {
-  if (!(exception instanceof HttpException)) return 'unhandled error';
+  if (!(exception instanceof HttpException)) {
+    // Only the server's own log gets this: the client is sent the plain "Internal server error".
+    const cause = describeCause(exception);
+    return cause ? `unhandled error (${cause})` : 'unhandled error';
+  }
   const body = exception.getResponse();
   const message = typeof body === 'string' ? body : (body as { message?: string | string[] }).message;
   const text = Array.isArray(message) ? message.join('; ') : (message ?? exception.message);

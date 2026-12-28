@@ -15,6 +15,11 @@ export const envSchema = z
     DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
     /** Supabase and most hosted Postgres require TLS: set true there. */
     DATABASE_SSL: z.stringbool().default(false),
+    /**
+     * The authority to trust for the database's certificate: a file path or the certificate text. Supabase needs it (use
+     * certs/supabase-prod-ca-2021.crt). The certificate is always checked; this only says whom to believe.
+     */
+    DATABASE_SSL_CA: optional(z.string().min(1)),
 
     /** HS256 signing key for access tokens: at least 32 bytes (`openssl rand -base64 32`). */
     JWT_SECRET: z
@@ -102,6 +107,10 @@ export const envSchema = z
     },
     { path: ['TWELVE_DATA_API_KEY_2'], message: 'The Twelve Data keys must be different accounts: the same key twice only counts its calls twice' },
   )
+  .refine((env) => !env.DATABASE_SSL_CA || env.DATABASE_SSL, {
+    path: ['DATABASE_SSL_CA'],
+    message: 'DATABASE_SSL_CA only applies with DATABASE_SSL=true',
+  })
   .refine((env) => Boolean(env.RESEND_API_KEY) === Boolean(env.EMAIL_FROM), {
     path: ['EMAIL_FROM'],
     message: 'Set both RESEND_API_KEY and EMAIL_FROM, or neither',

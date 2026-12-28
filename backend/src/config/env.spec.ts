@@ -33,6 +33,12 @@ describe('envSchema', () => {
     expect(() => envSchema.parse({ ...valid, TWELVE_DATA_API_KEY: 'a', TWELVE_DATA_API_KEY_2: 'a' })).toThrow(/different accounts/);
   });
 
+  it('takes a certificate authority for the database only when SSL is on', () => {
+    expect(envSchema.parse({ ...valid, DATABASE_SSL: 'true', DATABASE_SSL_CA: 'certs/supabase-prod-ca-2021.crt' }).DATABASE_SSL_CA).toBe('certs/supabase-prod-ca-2021.crt');
+    expect(envSchema.parse({ ...valid, DATABASE_SSL_CA: '' }).DATABASE_SSL_CA).toBeUndefined();
+    expect(() => envSchema.parse({ ...valid, DATABASE_SSL: 'false', DATABASE_SSL_CA: 'certs/x.crt' })).toThrow(/DATABASE_SSL_CA only applies with DATABASE_SSL=true/);
+  });
+
   it('refuses a CORS origin that is not a URL', () => {
     expect(() => envSchema.parse({ ...valid, CORS_ORIGINS: '*' })).toThrow(/CORS_ORIGINS/);
   });
