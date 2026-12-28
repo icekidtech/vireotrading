@@ -5,9 +5,39 @@
   font-weight: 700;
   font-size: 17px;
   letter-spacing: -0.01em;
+  color: inherit;
+  /* Also inside documents, where links are underlined. */
+  text-decoration: none !important;
 }
 
 .mark {
   width: auto;
   height: 30px;
+}
+
+.header {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.back {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  gap: 4px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none !important;
+  white-space: nowrap;
+}
+
+.back:hover {
+  background: var(--surface-raised);
 }

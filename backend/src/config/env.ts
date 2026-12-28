@@ -70,6 +70,12 @@ export const envSchema = z
     OPENAI_MODEL: z.preprocess((value) => (value === '' ? undefined : value), z.string().default('gpt-6.2-sol')),
     ANTHROPIC_MODEL: z.preprocess((value) => (value === '' ? undefined : value), z.string().default('claude-opus-5-6')),
 
+    /** The accounts (by confirmed email, comma separated) that can read feedback and answer the support chat. */
+    SUPPORT_TEAM_EMAILS: z.preprocess(
+      (value) => value ?? '',
+      z.string().transform((value) => value.split(',').map((email) => email.trim().toLowerCase()).filter(Boolean)),
+    ),
+
     /** Messages below this level are not logged: verbose, debug, log, warn, error, fatal. */
     LOG_LEVEL: z.enum(['verbose', 'debug', 'log', 'warn', 'error', 'fatal']).default('log'),
     /** Also append every log line, as JSON, to this file. Not rotated: use logrotate or your host's log tools. */

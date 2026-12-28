@@ -29,7 +29,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
           <NavLinks items={["dashboard", "chart", "playbooks", "news"]} variant="sidebar" />
         </nav>
         <nav className={styles.navFooter} aria-label="Account">
-          <NavLinks items={["settings"]} variant="sidebar" />
+          <NavLinks items={["support", "settings"]} variant="sidebar" />
           <form action={logoutAction}>
             <button type="submit" className={styles.signOut} title="Sign out">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -59,7 +59,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
       </div>
 
       <nav className={styles.bottomNav} aria-label="Main">
-        <NavLinks items={["dashboard", "chart", "playbooks", "news", "settings"]} variant="bottom" />
+        <NavLinks items={["dashboard", "chart", "playbooks", "news", "support", "settings"]} variant="bottom" />
       </nav>
     </div>
   );

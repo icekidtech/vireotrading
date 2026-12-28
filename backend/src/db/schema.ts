@@ -224,3 +224,60 @@ export const calendarEvents = pgTable(
   },
   (t) => [index('calendar_events_at_idx').on(t.at)],
 );
+
+/** What traders tell us: from the support page, or when the chart's helper asks how a tool went. */
+export const feedback = pgTable(
+  'feedback',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    source: text().$type<'form' | 'tool'>().notNull(),
+    category: text(),
+    tool: text(),
+    rating: text().$type<'up' | 'down'>(),
+    message: text(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('feedback_created_at_idx').on(t.createdAt)],
+);
+
+/** One conversation per person with the team, a row per message. */
+export const supportMessages = pgTable(
+  'support_messages',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    fromTeam: boolean('from_team').notNull().default(false),
+    body: text().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('support_messages_user_id_created_at_idx').on(t.userId, t.createdAt)],
+);
+
+/** Messages from the public contact page: from people who may have no account, so they are answered by email. */
+export const contactMessages = pgTable(
+  'contact_messages',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    name: text().notNull(),
+    email: text().notNull(),
+    message: text().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('contact_messages_created_at_idx').on(t.createdAt)],
+);
+
+/** One filled-in trader survey. No account is needed; `answers` is keyed by the question ids the app asks. */
+export const surveyResponses = pgTable(
+  'survey_responses',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    answers: jsonb().$type<Record<string, string | string[] | number>>().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('survey_responses_created_at_idx').on(t.createdAt)],
+);

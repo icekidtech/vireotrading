@@ -18,6 +18,7 @@ import { IndicatorsModule } from './indicators/indicators.module.js';
 import { MarketDataModule } from './market-data/market-data.module.js';
 import { NewsModule } from './news/news.module.js';
 import { PlaybooksModule } from './playbooks/playbooks.module.js';
+import { SupportModule } from './support/support.module.js';
 import { UsersModule } from './users/users.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
@@ -90,6 +91,7 @@ const requestPath = (context: ExecutionContext) => context.switchToHttp().getReq
     PlaybooksModule,
     DrawingsModule,
     AiModule,
+    SupportModule,
     IndicatorsModule,
     HealthModule,
   ],

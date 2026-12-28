@@ -26,7 +26,7 @@ export default function PrivacyPage() {
         <li><strong>Agreement records:</strong> which version of our Terms of Service and Privacy Policy you accepted, and when.</li>
         <li><strong>Sign-in and email records:</strong> hashed sign-in tokens and single-use email links, their dates, and how often you have asked us to email you.</li>
         <li><strong>Technical logs:</strong> IP address, the request made (without passwords or page contents), time, result, browser type and account identifier. Security events, such as failed sign-ins, are logged with a fingerprint of the email address instead of the address itself.</li>
-        <li><strong>Messages:</strong> what you send us if you contact us.</li>
+        <li><strong>Messages and feedback:</strong> what you send us if you contact us, write in the support chat or give feedback in the app, including your ratings of tools. Our team reads these together with your email address. If you use the contact form, we keep the name, email address and message you give, to answer you; you do not need an account. If you fill in the trader survey, we keep your answers, which are anonymous unless you choose to leave an email address or phone number.</li>
       </ul>
       <p>We do not ask for payment details, identity documents or brokerage account details.</p>
       <h2>Why we use it, and our legal basis</h2>
@@ -42,7 +42,7 @@ export default function PrivacyPage() {
       <ul>
         <li><strong>Sign-in cookies</strong>, which keep you signed in. They cannot be read by scripts on the page and expire within 14 days unless renewed by use.</li>
         <li><strong>A theme cookie and a menu cookie</strong>, which remember how you like the app to look.</li>
-        <li><strong>Browser storage</strong>, which remembers the theme you picked on our website, and in the app that you have answered the AI helper.</li>
+        <li><strong>Browser storage</strong>, which remembers the theme you picked on our website, and in the app that you have answered the AI helper, which tools you have used and been asked about, and whether you told us to stop asking, and a half-finished trader survey until you send it.</li>
       </ul>
       <h2>Who we share it with</h2>
       <p>We share information only with companies that help us run the Service, and only what each needs:</p>
@@ -52,6 +52,7 @@ export default function PrivacyPage() {
         <li><strong>Hosting, database and cache providers</strong>, which store and process the information above.</li>
         <li><strong>Application monitoring</strong> (NestJS Observe), where switched on, which receives technical logs and error details.</li>
       </ul>
+      <p>If you choose to message us on WhatsApp, that conversation is carried by WhatsApp under its own terms, and we see your phone number.</p>
       <p>We may also disclose information where the law requires it, to protect people or the Service, or as part of a merger or sale of the business, in which case this policy continues to apply.</p>
       <p>Our market data providers supply prices to our servers. We do not send them your personal information.</p>
       <h2>Transfers outside Nigeria</h2>

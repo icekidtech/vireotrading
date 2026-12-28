@@ -4,6 +4,7 @@ import type { IChartApi } from "lightweight-charts";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { createIndicator, deleteIndicator, IndicatorsError, listIndicators, updateIndicator } from "@/lib/indicators-client";
 import { defaultIndicator, hasVolume, MAX_INDICATORS, OWN_PANE, type Indicator, type IndicatorKind, type IndicatorStyle, type PricePoint } from "@/lib/indicators";
+import { noteToolUse } from "@/lib/feedback-prompt";
 import { createHandle, type Handle } from "./indicator-lines";
 
 /** Style changes are sent once the person pauses, so dragging through colours is one save, not hundreds. */
@@ -193,7 +194,10 @@ export function useIndicators({ chartRef, candlesRef, barSeconds }: Options) {
     const indicator: Indicator = { id: crypto.randomUUID(), ...defaultIndicator(kind, itemsRef.current.length) };
     setItems((current) => [...current, indicator]);
     createIndicator(indicator)
-      .then((done) => saved.current.set(done.id, done))
+      .then((done) => {
+        saved.current.set(done.id, done);
+        noteToolUse(`indicator:${kind}`);
+      })
       .catch((failure: unknown) => {
         setItems((current) => current.filter((item) => item.id !== indicator.id));
         setError(failure instanceof IndicatorsError && failure.status === 409 ? failure.message : "Couldn't save that indicator. Try again.");
