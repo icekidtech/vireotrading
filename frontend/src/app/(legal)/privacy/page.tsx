@@ -26,7 +26,7 @@ export default function PrivacyPage() {
         <li><strong>Agreement records:</strong> which version of our Terms of Service and Privacy Policy you accepted, and when.</li>
         <li><strong>Sign-in and email records:</strong> hashed sign-in tokens and single-use email links, their dates, and how often you have asked us to email you.</li>
         <li><strong>Technical logs:</strong> IP address, the request made (without passwords or page contents), time, result, browser type and account identifier. Security events, such as failed sign-ins, are logged with a fingerprint of the email address instead of the address itself.</li>
-        <li><strong>Messages and feedback:</strong> what you send us if you contact us, write in the support chat or give feedback in the app, including your ratings of tools. Our team reads these together with your email address. If you use the contact form, we keep the name, email address and message you give, to answer you; you do not need an account.</li>
+        <li><strong>Messages and feedback:</strong> what you send us if you contact us, write in the support chat or give feedback in the app, including your ratings of tools. Our team reads these together with your email address. If you use the contact form, we keep the name, email address and message you give, to answer you; you do not need an account. If you fill in the trader survey, we keep your answers, which are anonymous unless you choose to leave an email address or phone number.</li>
       </ul>
       <p>We do not ask for payment details, identity documents or brokerage account details.</p>
       <h2>Why we use it, and our legal basis</h2>
@@ -42,7 +42,7 @@ export default function PrivacyPage() {
       <ul>
         <li><strong>Sign-in cookies</strong>, which keep you signed in. They cannot be read by scripts on the page and expire within 14 days unless renewed by use.</li>
         <li><strong>A theme cookie and a menu cookie</strong>, which remember how you like the app to look.</li>
-        <li><strong>Browser storage</strong>, which remembers the theme you picked on our website, and in the app that you have answered the AI helper, which tools you have used and been asked about, and whether you told us to stop asking.</li>
+        <li><strong>Browser storage</strong>, which remembers the theme you picked on our website, and in the app that you have answered the AI helper, which tools you have used and been asked about, and whether you told us to stop asking, and a half-finished trader survey until you send it.</li>
       </ul>
       <h2>Who we share it with</h2>
       <p>We share information only with companies that help us run the Service, and only what each needs:</p>
