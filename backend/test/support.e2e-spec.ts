@@ -56,6 +56,15 @@ describe('support (e2e)', () => {
     expect(stored.map((m) => m.message)).toEqual(['How do I join?']);
   });
 
+  it('takes a survey from anyone and shows the answers to the team only', async () => {
+    await http().post('/support/survey').send({ answers: { markets: ['gold'], 'price-gap': 4 } }).expect(204);
+    await http().post('/support/survey').send({ answers: {} }).expect(400);
+    await http().post('/support/survey').send({ answers: { wish: 'x'.repeat(1001) } }).expect(400);
+    await http().post('/support/survey').send({ answers: { 'Not An Id': 'x' } }).expect(400);
+    await http().get('/support/survey').expect(401);
+    await http().get('/support/survey').set(other).expect(403);
+  });
+
   it('keeps each conversation to its owner', async () => {
     await http().post('/support/messages').set(trader).send({ body: 'The fib levels look off' }).expect(201);
     expect((await http().get('/support/messages').set(trader).expect(200)).body.messages).toHaveLength(1);
@@ -73,6 +82,7 @@ describe('support (e2e)', () => {
     expect(inbox.feedback.map((f: { message: string | null }) => f.message)).toContain('Add alerts');
     expect(inbox.threads).toMatchObject([{ email: 'trader@example.com', body: 'The fib levels look off', fromTeam: false }]);
 
+    expect((await http().get('/support/survey').set(team).expect(200)).body.responses).toMatchObject([{ answers: { markets: ['gold'], 'price-gap': 4 } }]);
     expect(inbox.contacts).toMatchObject([{ email: 'ada@example.com' }]);
 
     const userId = inbox.threads[0].userId as string;
