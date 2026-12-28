@@ -86,13 +86,12 @@ export class AdminUsersService {
     await this.audit.record(admin, 'confirmed email by hand', user.email);
   }
 
-  async setRole(admin: User, id: string, role: 'user' | 'admin'): Promise<void> {
-    if (id === admin.id) throw new ConflictException('You cannot change your own role.');
+  async removeAdmin(admin: User, id: string): Promise<void> {
+    if (id === admin.id) throw new ConflictException('You cannot remove your own admin role.');
     const user = await this.find(id);
-    if (user.role === role) return;
-    if (role === 'admin' && user.suspendedAt) throw new ConflictException('Lift the suspension first.');
-    await this.db.update(users).set({ role, updatedAt: new Date() }).where(eq(users.id, id));
-    await this.audit.record(admin, role === 'admin' ? 'made admin' : 'removed admin', user.email);
+    if (user.role !== 'admin') return;
+    await this.db.update(users).set({ role: 'user', updatedAt: new Date() }).where(eq(users.id, id));
+    await this.audit.record(admin, 'removed admin', user.email);
   }
 
   /** The account and everything in it. There is no undo. */

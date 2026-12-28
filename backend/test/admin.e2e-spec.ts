@@ -34,7 +34,7 @@ describe('admin (e2e)', () => {
   it('refuses signed-out visitors and ordinary accounts on every route', async () => {
     const routes: [string, 'get' | 'post' | 'patch' | 'delete'][] = [
       ['/admin/me', 'get'], ['/admin/overview', 'get'], ['/admin/system', 'get'], ['/admin/activity', 'get'],
-      ['/admin/users', 'get'], [`/admin/users/${adminId}`, 'get'], [`/admin/users/${adminId}/suspend`, 'post'], [`/admin/users/${adminId}/role`, 'patch'],
+      ['/admin/users', 'get'], [`/admin/users/${adminId}`, 'get'], [`/admin/users/${adminId}/suspend`, 'post'], [`/admin/users/${adminId}/remove-admin`, 'post'],
       [`/admin/users/${adminId}`, 'delete'], ['/admin/conversations', 'get'], ['/admin/feedback', 'get'], ['/admin/contacts', 'get'], ['/admin/survey', 'get'],
     ];
     for (const [path, method] of routes) {
@@ -85,16 +85,19 @@ describe('admin (e2e)', () => {
     await http().post('/auth/login').send({ email: 'trader@example.com', password }).expect(200);
   });
 
-  it('protects admins from being locked out, and takes the role away at once', async () => {
+  it('protects admins from being locked out, never promotes, and takes the role away at once', async () => {
     await http().post(`/admin/users/${adminId}/suspend`).set(admin).expect(409);
     await http().delete(`/admin/users/${adminId}`).set(admin).expect(409);
-    await http().patch(`/admin/users/${adminId}/role`).set(admin).send({ role: 'user' }).expect(409);
+    await http().post(`/admin/users/${adminId}/remove-admin`).set(admin).expect(409);
 
     const second = (await http().post('/auth/login').send({ email: 'trader@example.com', password })).body.accessToken as string;
-    await http().patch(`/admin/users/${traderId}/role`).set(admin).send({ role: 'admin' }).expect(204);
+    // No route gives the role to an existing account.
+    await http().patch(`/admin/users/${traderId}/role`).set(admin).send({ role: 'admin' }).expect(404);
+    await http().get('/admin/me').set({ Authorization: `Bearer ${second}` }).expect(403);
+    await ctx.db.update(users).set({ role: 'admin' }).where(eq(users.id, traderId));
     await http().get('/admin/me').set({ Authorization: `Bearer ${second}` }).expect(200);
     await http().delete(`/admin/users/${traderId}`).set(admin).expect(409);
-    await http().patch(`/admin/users/${traderId}/role`).set(admin).send({ role: 'user' }).expect(204);
+    await http().post(`/admin/users/${traderId}/remove-admin`).set(admin).expect(204);
     await http().get('/admin/me').set({ Authorization: `Bearer ${second}` }).expect(403);
   });
 

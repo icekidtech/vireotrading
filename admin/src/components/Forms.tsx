@@ -23,7 +23,7 @@ export function AccountActions({ id, email, admin, suspended, confirmed }: { id:
         <input type="hidden" name="id" value={id} />
         {button("sign-out", "Sign out everywhere")}
         {confirmed ? null : button("confirm-email", "Confirm email")}
-        {admin ? button("remove-admin", "Remove admin") : button("make-admin", "Make admin")}
+        {admin ? button("remove-admin", "Remove admin") : null}
         {suspended ? button("unsuspend", "Lift suspension") : admin ? null : button("suspend", "Suspend", "danger")}
       </form>
       {admin ? null : (

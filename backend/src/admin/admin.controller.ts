@@ -5,7 +5,7 @@ import { AdminInboxService } from './admin-inbox.service.js';
 import { AdminStatsService } from './admin-stats.service.js';
 import { AdminUsersService } from './admin-users.service.js';
 import { AdminGuard } from './admin.guard.js';
-import { handledSchema, idSchema, inboxQuerySchema, pageSchema, replySchema, roleSchema, usersQuerySchema, type HandledBody, type InboxQuery, type ReplyBody, type RoleBody, type UsersQuery } from './admin.schemas.js';
+import { handledSchema, idSchema, inboxQuerySchema, pageSchema, replySchema, usersQuerySchema, type HandledBody, type InboxQuery, type ReplyBody, type UsersQuery } from './admin.schemas.js';
 import { AuditService } from './audit.service.js';
 
 /** Everything the admin dashboard does. Every route here is for admins only: the guard is on the class. */
@@ -73,10 +73,11 @@ export class AdminController {
     return this.users.confirmEmail(admin, id);
   }
 
-  @Patch('users/:id/role')
+  /** The role can only be taken away here. Admins are created from the command line, never promoted. */
+  @Post('users/:id/remove-admin')
   @HttpCode(204)
-  role(@CurrentUser() admin: User, @Param('id', { schema: idSchema }) id: string, @Body({ schema: roleSchema }) body: RoleBody) {
-    return this.users.setRole(admin, id, body.role);
+  removeAdmin(@CurrentUser() admin: User, @Param('id', { schema: idSchema }) id: string) {
+    return this.users.removeAdmin(admin, id);
   }
 
   @Delete('users/:id')

@@ -7,14 +7,17 @@ record of what admins did. It is a separate Next.js app and talks to the same ba
 
 ```bash
 cd backend && pnpm migrate               # once: adds the admin role and tables
-pnpm admin:grant you@example.com         # the account must already exist (create it in the product app)
+pnpm admin:create                        # asks for an email and password, and makes a new admin account
 
 cd ../admin && pnpm install
 cp .env.example .env.local               # set BACKEND_URL
 pnpm dev                                 # http://localhost:3100
 ```
 
-Sign in with the same email and password as in the product. Only accounts with the admin role get in.
+Sign in with that email and password. Only accounts with the admin role get in.
+
+Admins are always new accounts: an existing account cannot be promoted, from here or from the command line. Use
+`pnpm admin:list` to see who the admins are and `pnpm admin:revoke <email>` to take the role away.
 
 ## Access
 

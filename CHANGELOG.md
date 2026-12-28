@@ -8,9 +8,10 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how entries and commit messages are w
 
 ### Added
 - An **admin dashboard**, a separate Next.js app in `admin/`: overview counts and sign-ups, accounts (search, suspend,
-  sign out everywhere, confirm an email, make or remove an admin, delete), the support chat with replies, feedback and
+  sign out everywhere, confirm an email, remove an admin, delete), the support chat with replies, feedback and
   contact messages to mark handled, survey totals with a CSV download, system health and a log of what admins did.
-  Only accounts with the admin role get in: run `pnpm migrate`, then `pnpm admin:grant <email>` in `backend/`. Backend
+  Only accounts with the admin role get in: run `pnpm migrate`, then `pnpm admin:create` in `backend/`, which asks for an
+  email and password. Admins are always new accounts; an existing account cannot be promoted. Backend
   routes are under `/admin`. A suspended account is signed out at once and told so at sign-in.
 - Backend can run on Vercel: `api/index.js` and `src/serverless.ts` run the compiled build as one function, `vercel.json` sets the build, the backend is packed into one file (`scripts/bundle-serverless.mjs`) because Vercel refuses `require()` of ES modules, the migrations run from the build on production deploys only (`scripts/vercel-build.mjs`, on the same address with the Session pooler port), and `GET /news/refresh` (guarded by `CRON_SECRET`) replaces the news timer. On Vercel the live price connections are not opened, and the database pool is smaller.
 

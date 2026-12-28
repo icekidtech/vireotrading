@@ -27,7 +27,7 @@
     "migrate": "node --env-file-if-exists=.env node_modules/drizzle-kit/bin.js migrate",
     "vercel-build": "node scripts/vercel-build.mjs",
     "check:redis": "node scripts/check-redis.mjs",
-    "admin:grant": "node scripts/admin.mjs grant",
+    "admin:create": "node scripts/admin.mjs create",
     "admin:revoke": "node scripts/admin.mjs revoke",
     "admin:list": "node scripts/admin.mjs list"
   },

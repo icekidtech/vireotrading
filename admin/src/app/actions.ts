@@ -30,14 +30,14 @@ function outcome(status: number, data: unknown, done: string): Result {
   if (status === 401 || status === 403) redirect("/session-ended");
   revalidatePath("/", "layout");
   if (status < 300) return { done };
-  // A refusal with a reason ("You cannot change your own role") is written for people.
+  // A refusal with a reason ("You cannot remove your own admin role") is written for people.
   const message = status === 409 ? (data as { message?: string } | null)?.message : undefined;
   return { error: message ?? "That did not work. Try again." };
 }
 
 export async function accountAction(_previous: Result, form: FormData): Promise<Result> {
   const user = id(form);
-  const what = z.enum(["suspend", "unsuspend", "sign-out", "confirm-email", "make-admin", "remove-admin", "delete"]).parse(form.get("what"));
+  const what = z.enum(["suspend", "unsuspend", "sign-out", "confirm-email", "remove-admin", "delete"]).parse(form.get("what"));
   if (what === "delete") {
     // Typed by hand: there is no undo.
     if (String(form.get("confirm")).trim().toLowerCase() !== String(form.get("email")).toLowerCase()) return { error: "The email you typed does not match." };
@@ -45,10 +45,7 @@ export async function accountAction(_previous: Result, form: FormData): Promise<
     if (response.status === 204) redirect("/users?deleted=1");
     return outcome(response.status, response.data, "");
   }
-  const response =
-    what === "make-admin" || what === "remove-admin"
-      ? await call(`/admin/users/${user}/role`, { method: "PATCH", body: { role: what === "make-admin" ? "admin" : "user" } })
-      : await call(`/admin/users/${user}/${what}`, { method: "POST" });
+  const response = await call(`/admin/users/${user}/${what}`, { method: "POST" });
   return outcome(response.status, response.data, "Done.");
 }
 

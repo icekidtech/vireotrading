@@ -15,5 +15,3 @@ export const replySchema = z.object({ body: z.string().trim().min(1).max(MAX_MES
 export type ReplyBody = z.infer<typeof replySchema>;
 export const handledSchema = z.object({ handled: z.boolean() });
 export type HandledBody = z.infer<typeof handledSchema>;
-export const roleSchema = z.object({ role: z.enum(['user', 'admin']) });
-export type RoleBody = z.infer<typeof roleSchema>;
