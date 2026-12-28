@@ -11,7 +11,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how entries and commit messages are w
   profile show it instead of the email address, and the team's emails say who wrote. A rule set decides which names
   cannot be used (`backend/src/users/names.ts`, plain lists to extend): words that pass for the team or product
   ("Admin", "Support", "Moderator", "Vireo..."), placeholders ("Test", "Guest", "Null"), look-alike letters from
-  other alphabets, spaced or dotted spellings ("a.d.m.i.n"), web addresses, digits and symbols. A refused name gets one
+  other alphabets, spaced or dotted spellings ("a.d.m.i.n"), web addresses, digits and symbols. A name needs at least 2
+  letters (one-letter names get "Use at least 2 letters."), and the product name is found inside a word or spelled out
+  from the start of a word, not where two words only happen to meet ("Ravi Reo" is fine). A refused name gets one
   plain message that does not say which rule it broke. Existing accounts have no name until they add one
   (`users.name`, run `pnpm migrate`).
 - Settings are a section of their own: Profile, Security and Appearance, each its own page (`/settings/profile`,
