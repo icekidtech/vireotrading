@@ -32,3 +32,13 @@ export const contactSchema = z.object({
   website: z.string().max(200).optional(),
 });
 export type ContactBody = z.infer<typeof contactSchema>;
+
+// The questions live in the app; here only the shape and size of what may be stored is fixed.
+const answerSchema = z.union([z.string().max(1000), z.array(z.string().max(30)).max(20), z.number().int().min(0).max(10)]);
+export const surveySchema = z.object({
+  answers: z
+    .record(z.string().regex(/^[a-z-]{2,30}$/), answerSchema)
+    .refine((answers) => Object.keys(answers).length >= 1 && Object.keys(answers).length <= 30, 'Answer at least one question'),
+  website: z.string().max(200).optional(),
+});
+export type SurveyBody = z.infer<typeof surveySchema>;
