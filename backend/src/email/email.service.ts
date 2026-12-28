@@ -7,7 +7,7 @@ import type { Env } from '../config/env.js';
 import { chooseLogoSource } from './logo-source.js';
 import { htmlToText, renderTemplate } from './template-renderer.js';
 import { EMAIL_TEMPLATE_META, type EmailTemplateName, type EmailTemplates } from './templates.js';
-
+import { finishAfterResponse } from '../runtime.js';
 /** The Resend client, or null when email is not configured. Tests replace it with a recording double. */
 export const RESEND_CLIENT = Symbol('RESEND_CLIENT');
 export type MailClient = Pick<Resend, 'emails'>;
@@ -85,8 +85,10 @@ export class EmailService {
       this.logger.warn(`Skipped the "${name}" email: email is not configured`);
       return;
     }
-    this.send(name, to, values).catch(() => {
-      // Already logged in send().
-    });
+    finishAfterResponse(
+      this.send(name, to, values).catch(() => {
+        // Already logged in send().
+      }),
+    );
   }
 }

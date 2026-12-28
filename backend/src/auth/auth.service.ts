@@ -25,7 +25,7 @@ import { AppLogger } from '../logging/app-logger.js';
 import { hashEmail } from '../logging/identity.js';
 import { checkName } from '../users/names.js';
 import { UsersRepository, type User } from '../users/users.repository.js';
-
+import { finishAfterResponse } from '../runtime.js';
 /** Most tries at the password in 15 minutes for one account: changing it, or deleting the account. */
 export const MAX_PASSWORD_CHECKS_PER_15_MINUTES = 10;
 
@@ -202,9 +202,11 @@ export class AuthService {
   /** A sign-up that succeeded stays successful if the email can't go out; the user can ask for another. */
   private sendVerificationInBackground(user: User) {
     if (!this.email.isConfigured()) return;
-    this.emailVerification.send({ id: user.id, email: user.email }).catch(() => {
-      // The mail service already logged why.
-    });
+    finishAfterResponse(
+      this.emailVerification.send({ id: user.id, email: user.email }).catch(() => {
+        // The mail service already logged why.
+      }),
+    );
   }
 
   private async issue(user: User): Promise<TokenPair> {
