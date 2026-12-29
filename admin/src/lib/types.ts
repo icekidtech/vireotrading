@@ -134,6 +134,7 @@ export interface FeedbackItem {
   id: string;
   userId: string;
   email: string;
+  name: string | null;
   source: "form" | "tool";
   category: string | null;
   tool: string | null;
@@ -185,4 +186,10 @@ export interface LiveEvent {
   userId: string | null;
   email: string | null;
   name: string | null;
+}
+
+export interface FeedbackList extends Page {
+  feedback: FeedbackItem[];
+  ratings: { tool: string; rating: "up" | "down"; n: number }[];
+  stats: { total: number; open: number; handled: number; up: number; down: number };
 }

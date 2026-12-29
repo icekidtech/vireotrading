@@ -567,4 +567,55 @@ describe('admin (e2e)', () => {
     await http().post(`/admin/conversations/${person.id}/resolve`).set(boss).send({ resolved: true }).expect(204);
     await http().post('/admin/conversations/00000000-0000-4000-8000-000000000000/resolve').set(boss).send({ resolved: true }).expect(404);
   });
+
+  it('tells the team when the person is typing in their chat, until they stop or send', async () => {
+    const person = await signInTrader('typist@example.com');
+    const pulse = async (session = boss) => (await http().get(`/admin/conversations/${person.id}/pulse`).set(session).expect(200)).body as { typing: boolean; messages: number };
+
+    expect(await pulse()).toMatchObject({ typing: false, messages: 0 });
+    await http().post('/support/typing').expect(401);
+    await http().post('/support/typing').set(person.headers).send({}).expect(204);
+    expect((await pulse()).typing).toBe(true);
+
+    // Sending ends it at once, and the new message shows in the count (which is what tells the page to read the conversation again).
+    await http().post('/support/messages').set(person.headers).send({ body: 'Hello there' }).expect(201);
+    expect(await pulse()).toMatchObject({ typing: false, messages: 1 });
+
+    // Only admins who may read the chat can look, and what the person is told is nothing.
+    const nobody = await newAdmin('no-support@example.com', { permissions: ['users:read'] });
+    await http().get(`/admin/conversations/${person.id}/pulse`).set(nobody).expect(403);
+    await http().get(`/admin/conversations/${person.id}/pulse`).expect(401);
+    await http().get(`/admin/conversations/${person.id}/pulse`).set(person.headers).expect(401);
+  });
+
+  it('lists feedback by tab (open, handled, all) a page at a time, with the figures for the cards', async () => {
+    const person = await signInTrader('feedback-giver@example.com');
+    const list = async (query = '') => (await http().get(`/admin/feedback${query}`).set(boss).expect(200)).body;
+    const base = (await list('?show=all')).stats as { total: number; open: number; handled: number; up: number; down: number };
+
+    for (const body of [{ source: 'tool', tool: 'rectangle', rating: 'up' }, { source: 'tool', tool: 'trendline', rating: 'down' }, { source: 'form', category: 'idea', message: 'Please add alerts' }]) {
+      await http().post('/support/feedback').set(person.headers).send(body).expect(204);
+    }
+    const all = await list('?show=all&pageSize=100');
+    expect(all.stats).toMatchObject({ total: base.total + 3, open: base.open + 3, handled: base.handled, up: base.up + 1, down: base.down + 1 });
+    expect(all.stats.open + all.stats.handled).toBe(all.stats.total);
+    const mine = (all.feedback as { id: string; email: string; name: string | null }[]).filter((f) => f.email === 'feedback-giver@example.com');
+    expect(mine).toHaveLength(3);
+    expect(mine[0]!.name).toBe(ACCEPTED.name);
+
+    // Handling one moves it between the tabs, and the open count follows.
+    await http().patch(`/admin/feedback/${mine[0]!.id}`).set(boss).send({ handled: true }).expect(204);
+    const open = await list('?show=open&pageSize=100');
+    const handled = await list('?show=handled&pageSize=100');
+    expect(open.feedback.map((f: { id: string }) => f.id)).not.toContain(mine[0]!.id);
+    expect(handled.feedback.map((f: { id: string }) => f.id)).toContain(mine[0]!.id);
+    expect(open.total + handled.total).toBe(all.total);
+    expect((await list()).stats.open).toBe(base.open + 2);
+    stats().forget();
+    expect((await http().get('/admin/me').set(boss).expect(200)).body.waiting.feedback).toBe(base.open + 2); // the menu's number is the same figure
+
+    // Pages and sizes.
+    expect((await list('?show=all&pageSize=25')).pageSize).toBe(25);
+    for (const bad of ['?pageSize=10', '?show=nope', '?page=0']) await http().get(`/admin/feedback${bad}`).set(boss).expect(400);
+  });
 });

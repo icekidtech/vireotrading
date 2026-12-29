@@ -38,6 +38,14 @@ export class SupportController {
     return { messages: await this.support.messages(user.id) };
   }
 
+  /** Told by the chat page while the person types, at most every few seconds. */
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @Post('typing')
+  @HttpCode(204)
+  typing(@CurrentUser() user: User) {
+    return this.support.typing(user.id);
+  }
+
   @Post('messages')
   send(@CurrentUser() user: User, @Body({ schema: messageSchema }) body: MessageBody) {
     return this.support.send(user, body.body);

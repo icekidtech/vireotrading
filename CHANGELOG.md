@@ -41,6 +41,16 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how entries and commit messages are w
   person reopens a resolved conversation by itself. The "chats waiting" figure no longer counts resolved ones. Run `pnpm migrate`.
 - **Admin pages use the full width** on a large screen (they were capped at 1280 px and centred, leaving empty bands at the sides), and the
   six figures sit in one row on a very wide one.
+- **"Is typing" in the support chat.** While a trader types in the chat, the open conversation in the admin shows "Name is typing…"
+  under the last message (the chat page tells the backend at most every 3 seconds, and only while there is text; it lasts 6 seconds,
+  ends when they send, and is held in the cache, never stored). The conversation also asks every 3 seconds whether the message count
+  changed, so a new message from the person appears by itself instead of after the slower refresh.
+- **Admin feedback page** redesigned: four figures (open, handled, good ratings, not good), tabs for Open, Handled and All with counts,
+  each message as a card (who it is from, with a link to their account, what it is about, the rating, the text and a Mark handled
+  button), ratings by tool as bars beside the list, and a footer with 25, 50 or 100 per page. The backend takes `show=open|handled|all`
+  and `pageSize` for feedback and the contact form.
+- **The numbers on the admin menu now keep up.** They used to be read once when the page loaded, so a new feedback message or chat did
+  not show until a full reload. The menu now asks again every 15 seconds while the tab is open, and when you return to it.
 - **Admin on a phone:** a bottom bar (Overview, Users, Support, Feedback, More) that stays put while you scroll, with the rest
   and your account under More.
 

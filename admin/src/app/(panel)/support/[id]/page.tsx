@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { MessageList, Notes, Composer, ResolveButton } from "@/components/support/Thread";
+import { TypingWatcher } from "@/components/support/TypingWatcher";
 import { can, read, requirePermission } from "@/lib/api";
 import { day, hm, short, when } from "@/lib/format";
 import type { ConversationDetail, ConversationStatus } from "@/lib/types";
@@ -51,6 +52,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
               </div>
             );
           })}
+          <TypingWatcher id={id} name={display} messageCount={d.messageCount} />
         </MessageList>
 
         {canWrite ? <Composer id={id} /> : <p className="muted sup-readonly">You can read this conversation but not reply to it.</p>}

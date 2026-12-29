@@ -8,6 +8,7 @@ import type { User } from '../users/users.repository.js';
 import { ActivityService } from '../activity/activity.service.js';
 import { finishAfterResponse } from '../runtime.js';
 import { SupportNotifier } from './support-notifier.js';
+import { TYPING_SECONDS, typingKey } from './typing.js';
 import type { ContactBody, FeedbackBody, SurveyBody } from './support.schemas.js';
 
 /** Most messages and pieces of feedback one person can send in an hour. */
@@ -72,8 +73,15 @@ export class SupportService {
     return newest.reverse();
   }
 
+  /** The person is typing in the chat: the team sees it for a few seconds, and again with each ping. Nothing is stored beyond that. */
+  async typing(userId: string): Promise<void> {
+    await this.cache.set(typingKey(userId), '1', TYPING_SECONDS);
+  }
+
   async send(user: User, body: string) {
     await this.countSend(user.id);
+    // Sending ends the typing at once.
+    await this.cache.set(typingKey(user.id), '0', 1);
     const [message] = await this.db.insert(supportMessages).values({ userId: user.id, body }).returning(messageColumns);
     this.notifier.chat(user, body);
     finishAfterResponse(this.activity.record('sent_chat', user.id));

@@ -157,6 +157,12 @@ export class AdminController {
     return this.inbox.conversation(userId);
   }
 
+  @RequirePermission('support:read')
+  @Get('conversations/:userId/pulse')
+  pulse(@Param('userId', { schema: idSchema }) userId: string) {
+    return this.inbox.pulse(userId);
+  }
+
   @RequirePermission('support:write')
   @Post('conversations/:userId')
   reply(@CurrentAdmin() admin: AdminContext, @Param('userId', { schema: idSchema }) userId: string, @Body({ schema: replySchema }) body: ReplyBody) {

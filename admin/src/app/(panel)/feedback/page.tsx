@@ -1,53 +1,146 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { HandledButton, Pager, Tabs } from "@/components/Parts";
+import { Icon } from "@/components/icons";
+import { ListFooter } from "@/components/ListFooter";
+import { HandledButton } from "@/components/Parts";
 import { can, read, requirePermission } from "@/lib/api";
 import { pageNumber, toolName, when } from "@/lib/format";
-import type { FeedbackItem, Page } from "@/lib/types";
+import type { FeedbackList } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Feedback" };
+
+const TABS = [
+  ["open", "Open"],
+  ["handled", "Handled"],
+  ["all", "All"],
+] as const;
+const SIZES = ["25", "50", "100"];
+const n = (value: number) => value.toLocaleString("en-GB");
 
 export default async function FeedbackPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const admin = await requirePermission("feedback:read");
   const params = await searchParams;
-  const show = params.show === "all" ? "all" : "open";
+  const show = TABS.some(([value]) => value === params.show) ? String(params.show) : "open";
+  const pageSize = SIZES.includes(String(params.pageSize)) ? String(params.pageSize) : "25";
   const page = pageNumber(params.page);
-  const data = await read<Page & { feedback: FeedbackItem[]; ratings: { tool: string; rating: "up" | "down"; n: number }[] }>(`/admin/feedback?show=${show}&page=${page}`);
+  const data = await read<FeedbackList>(`/admin/feedback?${new URLSearchParams({ show, page: String(page), pageSize })}`);
+  const { stats } = data;
+  const rated = stats.up + stats.down;
   const tools = [...new Set(data.ratings.map((r) => r.tool))]
     .map((tool) => ({ tool, up: data.ratings.find((r) => r.tool === tool && r.rating === "up")?.n ?? 0, down: data.ratings.find((r) => r.tool === tool && r.rating === "down")?.n ?? 0 }))
     .sort((a, b) => b.down - a.down || b.up - a.up);
+  const counts: Record<string, number> = { open: stats.open, handled: stats.handled, all: stats.total };
+  const tab = (value: string) => `?${new URLSearchParams({ show: value, pageSize })}`;
 
   return (
     <>
       <div className="head">
         <h1>Feedback</h1>
-        <Tabs current={show} options={[["open", "Open"], ["all", "All"]]} />
+        <p className="muted">{n(stats.total)} {stats.total === 1 ? "message" : "messages"} in all</p>
       </div>
-      {tools.length ? (
-        <section className="card scroll">
-          <h2>Ratings by tool, all time (most disliked first)</h2>
-          <table>
-            <thead><tr><th>Tool</th><th>Good</th><th>Not good</th></tr></thead>
-            <tbody>{tools.map((t) => <tr key={t.tool}><td>{toolName(t.tool)}</td><td>{t.up}</td><td>{t.down}</td></tr>)}</tbody>
-          </table>
-        </section>
-      ) : null}
-      {data.feedback.length === 0 ? <p className="muted">{show === "open" ? "Nothing open." : "No feedback yet."}</p> : null}
-      {data.feedback.map((f) => (
-        <section key={f.id} className="card">
-          <div className="head">
-            <p>
-              {f.rating ? <span className={`tag ${f.rating === "up" ? "good" : "bad"}`}>{f.rating === "up" ? "Good" : "Not good"}</span> : null}
-              {f.tool ? <span className="tag">{toolName(f.tool)}</span> : null}
-              {f.category ? <span className="tag">{toolName(f.category)}</span> : null}
-              <Link href={`/users/${f.userId}`}>{f.email}</Link> <span className="muted">{when(f.createdAt)}</span>
-            </p>
-            {can(admin, "feedback:write") ? <HandledButton kind="feedback" id={f.id} handled={Boolean(f.handledAt)} /> : null}
+
+      <section className="stats four even" aria-label="Feedback figures">
+        <div className="stat">
+          <h2>Open</h2>
+          <p className="figure">{n(stats.open)}</p>
+          <p className="muted">waiting for the team</p>
+        </div>
+        <div className="stat">
+          <h2>Handled</h2>
+          <p className="figure">{n(stats.handled)}</p>
+          <p className="muted">dealt with</p>
+        </div>
+        <div className="stat">
+          <h2>Good ratings</h2>
+          <p className="figure">{n(stats.up)}</p>
+          <p className="muted">{rated ? `${Math.round((stats.up / rated) * 100)}% of ${n(rated)} ratings` : "no ratings yet"}</p>
+        </div>
+        <div className="stat">
+          <h2>Not good</h2>
+          <p className="figure">{n(stats.down)}</p>
+          <p className="muted">{rated ? `${Math.round((stats.down / rated) * 100)}% of ${n(rated)} ratings` : "no ratings yet"}</p>
+        </div>
+      </section>
+
+      <div className="fb-layout">
+        <section className="card list" aria-label="Feedback">
+          <div className="toolbar">
+            <nav className="segments" aria-label="Show">
+              {TABS.map(([value, label]) => (
+                <Link key={value} href={tab(value)} aria-current={show === value ? "true" : undefined}>
+                  {label} <span className="count">{n(counts[value] ?? 0)}</span>
+                </Link>
+              ))}
+            </nav>
           </div>
-          {f.message ? <p className="quote">{f.message}</p> : null}
+
+          {data.feedback.length ? (
+            <ul className="fb-list">
+              {data.feedback.map((f) => {
+                const display = f.name ?? f.email;
+                return (
+                  <li key={f.id} className={f.handledAt ? "fb-item done" : "fb-item"}>
+                    <span className="avatar" aria-hidden="true">{display.trim().charAt(0).toUpperCase()}</span>
+                    <div className="fb-body">
+                      <div className="fb-top">
+                        <Link href={`/users/${f.userId}`} className="who">{display}</Link>
+                        {f.name ? <span className="muted">{f.email}</span> : null}
+                        <time className="muted" dateTime={f.createdAt}>{when(f.createdAt)}</time>
+                      </div>
+                      <p className="tags">
+                        {f.rating ? (
+                          <span className={`tag rating ${f.rating === "up" ? "good" : "bad"}`}>
+                            <Icon name={f.rating === "up" ? "thumbup" : "thumbdown"} />
+                            {f.rating === "up" ? "Good" : "Not good"}
+                          </span>
+                        ) : null}
+                        {f.tool ? <span className="tag">{toolName(f.tool)}</span> : null}
+                        {f.category ? <span className="tag">{toolName(f.category)}</span> : null}
+                        <span className="tag muted-tag">{f.source === "tool" ? "From a tool" : "From the form"}</span>
+                      </p>
+                      {f.message ? <p className="fb-message">{f.message}</p> : <p className="muted">Only a rating, no written message.</p>}
+                    </div>
+                    <div className="fb-actions">
+                      {f.handledAt ? <span className="tag good">Handled</span> : null}
+                      {can(admin, "feedback:write") ? <HandledButton kind="feedback" id={f.id} handled={Boolean(f.handledAt)} /> : null}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="muted empty">{show === "open" ? "Nothing is waiting. Every message has been handled." : show === "handled" ? "Nothing has been handled yet." : "No feedback yet. It appears here when people send it from the chart tools or the support page."}</p>
+          )}
+
+          <ListFooter page={page} total={data.total} pageSize={data.pageSize} />
         </section>
-      ))}
-      <Pager page={page} total={data.total} pageSize={data.pageSize} query={{ show }} />
+
+        <aside className="card ratings" aria-labelledby="ratings-title">
+          <h2 id="ratings-title">Ratings by tool</h2>
+          <p className="muted">All time, most disliked first.</p>
+          {tools.length ? (
+            <ul>
+              {tools.map((t) => {
+                const total = t.up + t.down;
+                return (
+                  <li key={t.tool}>
+                    <div className="line">
+                      <strong>{toolName(t.tool)}</strong>
+                      <span className="muted">{t.up} good · {t.down} not good</span>
+                    </div>
+                    <div className="split" role="img" aria-label={`${t.up} good and ${t.down} not good`}>
+                      <span className="up" style={{ width: `${(t.up / total) * 100}%` }} />
+                      <span className="down" style={{ width: `${(t.down / total) * 100}%` }} />
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="muted">No tool has been rated yet.</p>
+          )}
+        </aside>
+      </div>
     </>
   );
 }

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { signOut } from "@/app/actions";
+import { useBadges } from "./Badges";
 import { Icon } from "./icons";
 import type { NavItem } from "./Nav";
 
@@ -15,6 +16,7 @@ const isCurrent = (pathname: string, href: string) => (href === "/" ? pathname =
 /** The phone's way around: a bar fixed to the bottom of the screen, where the thumb is, so it never scrolls away. */
 export function MobileNav({ items, name, roleLabel }: { items: NavItem[]; name: string; roleLabel: string }) {
   const pathname = usePathname();
+  const counts = useBadges();
   // Open for the page it was opened on: going somewhere else closes it, with no effect needed to do so.
   const [openOn, setOpenOn] = useState<string | null>(null);
   const open = openOn === pathname;
@@ -23,7 +25,7 @@ export function MobileNav({ items, name, roleLabel }: { items: NavItem[]; name: 
   const bar = items.slice(0, IN_BAR);
   const rest = items.slice(IN_BAR);
   const inMore = rest.some((item) => isCurrent(pathname, item.href));
-  const waiting = rest.reduce((sum, item) => sum + (item.count ?? 0), 0);
+  const waiting = rest.reduce((sum, item) => sum + (counts[item.href] ?? 0), 0);
 
   // Escape closes the sheet too.
   useEffect(() => {
@@ -37,15 +39,18 @@ export function MobileNav({ items, name, roleLabel }: { items: NavItem[]; name: 
   return (
     <>
       <nav className="tabbar" aria-label="Main">
-        {bar.map(({ href, label, count }) => (
-          <Link key={href} href={href} className="tab" aria-current={isCurrent(pathname, href) ? "page" : undefined}>
-            <span className="icon">
-              <Icon name={href} />
-              {count ? <span className="badge" aria-label={`${count} waiting`}>{count}</span> : null}
-            </span>
-            <span>{label.replace(" chat", "").replace(" form", "")}</span>
-          </Link>
-        ))}
+        {bar.map(({ href, label }) => {
+          const count = counts[href] ?? 0;
+          return (
+            <Link key={href} href={href} className="tab" aria-current={isCurrent(pathname, href) ? "page" : undefined}>
+              <span className="icon">
+                <Icon name={href} />
+                {count ? <span className="badge" aria-label={`${count} waiting`}>{count}</span> : null}
+              </span>
+              <span>{label.replace(" chat", "").replace(" form", "")}</span>
+            </Link>
+          );
+        })}
         <button type="button" className="tab" aria-expanded={open} aria-controls="more-sheet" aria-current={inMore ? "page" : undefined} onClick={() => setOpen((value) => !value)}>
           <span className="icon">
             <Icon name="more" />
@@ -59,15 +64,18 @@ export function MobileNav({ items, name, roleLabel }: { items: NavItem[]; name: 
           <div className="backdrop" onClick={() => setOpen(false)} />
           <div id="more-sheet" ref={sheet} className="sheet" role="dialog" aria-modal="true" aria-label="More" tabIndex={-1}>
             <ul>
-              {rest.map(({ href, label, count }) => (
-                <li key={href}>
-                  <Link href={href} aria-current={isCurrent(pathname, href) ? "page" : undefined}>
-                    <Icon name={href} />
-                    <span>{label}</span>
-                    {count ? <span className="badge">{count}</span> : null}
-                  </Link>
-                </li>
-              ))}
+              {rest.map(({ href, label }) => {
+                const count = counts[href] ?? 0;
+                return (
+                  <li key={href}>
+                    <Link href={href} aria-current={isCurrent(pathname, href) ? "page" : undefined}>
+                      <Icon name={href} />
+                      <span>{label}</span>
+                      {count ? <span className="badge">{count}</span> : null}
+                    </Link>
+                  </li>
+                );
+              })}
             </ul>
             <div className="who">
               <p>

@@ -5,6 +5,8 @@ import { chatSchema, MAX_MESSAGE_LENGTH, supportRequest, type ChatMessage } from
 import styles from "./support.module.css";
 
 /** How often an open conversation looks for an answer. */
+/** How often, at most, the chat tells the team that the person is typing. */
+const TYPING_PING_MS = 3_000;
 const POLL_MS = 15_000;
 /** The counter of characters left shows when the message is getting long. */
 const SHOW_COUNT_FROM = Math.floor(MAX_MESSAGE_LENGTH * 0.8);
@@ -41,6 +43,7 @@ export function Chat({ path, initial, label, tall = false }: { path: string; ini
   const [error, setError] = useState<string | null>(null);
   const log = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
+  const lastTyping = useRef(0);
   const sending = pending.length > 0;
 
   const load = useCallback(async () => {
@@ -200,6 +203,11 @@ export function Chat({ path, initial, label, tall = false }: { path: string; ini
           onChange={(event) => {
             setDraft(event.target.value);
             resize();
+            // Lets the team see that something is being written: at most once every 3 seconds, only while there is text, and never an error.
+            if (event.target.value.trim() && Date.now() - lastTyping.current > TYPING_PING_MS) {
+              lastTyping.current = Date.now();
+              supportRequest("typing", {}).catch(() => undefined);
+            }
           }}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) send(event);

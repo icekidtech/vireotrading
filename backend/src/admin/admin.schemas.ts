@@ -14,7 +14,7 @@ export const usersQuerySchema = z.object({
   pageSize: z.enum(['25', '50', '100']).default('25').transform(Number),
 });
 export type UsersQuery = z.infer<typeof usersQuerySchema>;
-export const inboxQuerySchema = z.object({ show: z.enum(['open', 'all']).default('open'), page });
+export const inboxQuerySchema = z.object({ show: z.enum(['open', 'handled', 'all']).default('open'), page, pageSize: z.enum(['25', '50', '100']).default('25').transform(Number) });
 export type InboxQuery = z.infer<typeof inboxQuerySchema>;
 export const liveQuerySchema = z.object({ after: z.iso.datetime().pipe(z.coerce.date()).optional() });
 export type LiveQuery = z.infer<typeof liveQuerySchema>;
