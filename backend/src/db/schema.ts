@@ -269,6 +269,33 @@ export const supportMessages = pgTable(
   (t) => [index('support_messages_user_id_created_at_idx').on(t.userId, t.createdAt)],
 );
 
+/**
+ * Where a person's support conversation stands. There is one row only for a conversation an admin has marked resolved: it counts as
+ * resolved until the person writes again (a newer message than `resolved_at` reopens it by itself), so nothing needs to change when they do.
+ */
+export const supportThreads = pgTable('support_threads', {
+  userId: uuid('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  resolvedAt: timestamp('resolved_at', { withTimezone: true }).notNull(),
+});
+
+/** Notes the team writes to itself about a conversation. The person never sees them. */
+export const supportNotes = pgTable(
+  'support_notes',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** Who wrote it, as an email: it stays meaningful if that admin is deleted. */
+    adminEmail: text('admin_email').notNull(),
+    body: text().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('support_notes_user_id_created_at_idx').on(t.userId, t.createdAt)],
+);
+
 /** Messages from the public contact page: from people who may have no account, so they are answered by email. */
 export const contactMessages = pgTable(
   'contact_messages',

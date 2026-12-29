@@ -93,6 +93,8 @@ export interface Overview {
   tools: { kind: string; n: number }[];
 }
 
+export type ConversationStatus = "waiting" | "answered" | "resolved";
+
 export interface Conversation {
   userId: string;
   email: string;
@@ -100,6 +102,25 @@ export interface Conversation {
   fromTeam: boolean;
   body: string;
   createdAt: string;
+  status: ConversationStatus;
+}
+
+export interface ConversationDetail {
+  person: {
+    id: string;
+    email: string;
+    name: string | null;
+    createdAt: string;
+    emailVerifiedAt: string | null;
+    suspendedAt: string | null;
+    lastSeenAt: string | null;
+    online: boolean;
+  };
+  messages: ChatMessage[];
+  status: ConversationStatus;
+  messageCount: number;
+  startedAt: string | null;
+  notes: { id: string; adminEmail: string; body: string; createdAt: string }[];
 }
 
 export interface ChatMessage {

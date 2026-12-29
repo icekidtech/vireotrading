@@ -517,4 +517,54 @@ describe('admin (e2e)', () => {
     }
     expect(JSON.stringify(first)).not.toMatch(/password|hash/i);
   });
+
+  it('shows each support chat as Waiting, Answered or Resolved, lets the team resolve and write notes, and reopens by itself when the person writes', async () => {
+    const waitingCount = async () => {
+      stats().forget();
+      return (await http().get('/admin/me').set(boss).expect(200)).body.waiting.chats as number;
+    };
+    const status = async (id: string) => (await http().get(`/admin/conversations/${id}`).set(boss).expect(200)).body.status as string;
+    const person = await signInTrader('chat-person@example.com');
+    const baseline = await waitingCount();
+
+    await http().post('/support/messages').set(person.headers).send({ body: 'My chart will not load' }).expect(201);
+    expect(await status(person.id)).toBe('waiting');
+    expect(await waitingCount()).toBe(baseline + 1);
+    const list = (await http().get('/admin/conversations').set(boss).expect(200)).body;
+    expect(list.conversations.find((c: { userId: string }) => c.userId === person.id)).toMatchObject({ status: 'waiting', email: 'chat-person@example.com' });
+    expect(list.counts.all).toBe(list.counts.waiting + list.counts.answered + list.counts.resolved);
+
+    // Replying makes it Answered; resolving makes it Resolved and takes it out of the waiting count.
+    await http().post(`/admin/conversations/${person.id}`).set(boss).send({ body: 'Try a hard refresh' }).expect(201);
+    expect(await status(person.id)).toBe('answered');
+    await http().post(`/admin/conversations/${person.id}/resolve`).set(boss).send({ resolved: true }).expect(204);
+    expect(await status(person.id)).toBe('resolved');
+    expect(await waitingCount()).toBe(baseline);
+    // Reopened by hand, or by the person writing again.
+    await http().post(`/admin/conversations/${person.id}/resolve`).set(boss).send({ resolved: false }).expect(204);
+    expect(await status(person.id)).toBe('answered');
+    await http().post(`/admin/conversations/${person.id}/resolve`).set(boss).send({ resolved: true }).expect(204);
+    await http().post('/support/messages').set(person.headers).send({ body: 'Still broken' }).expect(201);
+    expect(await status(person.id)).toBe('waiting');
+    expect(await waitingCount()).toBe(baseline + 1);
+
+    // Who they are, and the team's notes (which the person never gets).
+    const detail = (await http().get(`/admin/conversations/${person.id}`).set(boss).expect(200)).body;
+    expect(detail.person).toMatchObject({ email: 'chat-person@example.com', name: ACCEPTED.name });
+    expect(detail.messageCount).toBe(3);
+    expect(detail.startedAt).toBeTruthy();
+    await http().post(`/admin/conversations/${person.id}/notes`).set(boss).send({ body: 'Asked about chart loading twice' }).expect(201);
+    await http().post(`/admin/conversations/${person.id}/notes`).set(boss).send({ body: '   ' }).expect(400);
+    const notes = (await http().get(`/admin/conversations/${person.id}`).set(boss)).body.notes;
+    expect(notes).toEqual([expect.objectContaining({ body: 'Asked about chart loading twice', adminEmail: 'boss@example.com' })]);
+    expect(JSON.stringify((await http().get('/support/messages').set(person.headers).expect(200)).body)).not.toContain('Asked about chart loading');
+
+    // Reading is one permission, changing is another.
+    const reader = await newAdmin('chat-reader@example.com', { permissions: ['support:read'] });
+    await http().get(`/admin/conversations/${person.id}`).set(reader).expect(200);
+    await http().post(`/admin/conversations/${person.id}/resolve`).set(reader).send({ resolved: true }).expect(403);
+    await http().post(`/admin/conversations/${person.id}/notes`).set(reader).send({ body: 'x' }).expect(403);
+    await http().post(`/admin/conversations/${person.id}/resolve`).set(boss).send({ resolved: true }).expect(204);
+    await http().post('/admin/conversations/00000000-0000-4000-8000-000000000000/resolve').set(boss).send({ resolved: true }).expect(404);
+  });
 });

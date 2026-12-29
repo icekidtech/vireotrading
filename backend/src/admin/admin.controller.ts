@@ -15,6 +15,8 @@ import {
   idSchema,
   inboxQuerySchema,
   liveQuerySchema,
+  noteSchema,
+  resolveSchema,
   pageSchema,
   replySchema,
   roleBodySchema,
@@ -24,6 +26,8 @@ import {
   type HandledBody,
   type InboxQuery,
   type LiveQuery,
+  type NoteBody,
+  type ResolveBody,
   type ReplyBody,
   type RoleBody,
   type UpdateAdminBody,
@@ -157,6 +161,19 @@ export class AdminController {
   @Post('conversations/:userId')
   reply(@CurrentAdmin() admin: AdminContext, @Param('userId', { schema: idSchema }) userId: string, @Body({ schema: replySchema }) body: ReplyBody) {
     return this.inbox.reply(admin, userId, body.body);
+  }
+
+  @RequirePermission('support:write')
+  @Post('conversations/:userId/resolve')
+  @HttpCode(204)
+  resolveConversation(@CurrentAdmin() admin: AdminContext, @Param('userId', { schema: idSchema }) userId: string, @Body({ schema: resolveSchema }) body: ResolveBody) {
+    return this.inbox.setResolved(admin, userId, body.resolved);
+  }
+
+  @RequirePermission('support:write')
+  @Post('conversations/:userId/notes')
+  addNote(@CurrentAdmin() admin: AdminContext, @Param('userId', { schema: idSchema }) userId: string, @Body({ schema: noteSchema }) body: NoteBody) {
+    return this.inbox.addNote(admin, userId, body.body);
   }
 
   @RequirePermission('feedback:read')

@@ -1,41 +1,17 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { Refresh } from "@/components/Refresh";
-import { read, requirePermission } from "@/lib/api";
-import { when } from "@/lib/format";
-import type { Conversation } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Support chat" };
 
-export default async function SupportPage() {
-  await requirePermission("support:read");
-  const { conversations } = await read<{ conversations: Conversation[] }>("/admin/conversations");
+/** Nothing open yet: on a computer the right side says so; on a phone only the list shows. */
+export default function SupportPage() {
   return (
-    <>
-      <Refresh seconds={20} />
-      <h1>Support chat</h1>
-      <section className="card scroll">
-        {conversations.length ? (
-          <table>
-            <thead><tr><th>Trader</th><th>Last message</th><th>When</th></tr></thead>
-            <tbody>
-              {conversations.map((c) => (
-                <tr key={c.userId}>
-                  <td>
-                    <Link href={`/support/${c.userId}`}>{c.name ?? c.email}</Link>
-                    <div className="muted">{c.email}</div>
-                  </td>
-                  <td>
-                    {c.fromTeam ? <span className="tag">Answered</span> : <span className="tag bad">Waiting</span>}
-                    {c.body.slice(0, 140)}
-                  </td>
-                  <td>{when(c.createdAt)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : <p className="muted">Nobody has written yet.</p>}
-      </section>
-    </>
+    <div className="sup-empty">
+      <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M4 5h16v11H9l-5 4V5Z" />
+        <path d="M8 9.5h8M8 12.5h5" />
+      </svg>
+      <h2>Pick a conversation</h2>
+      <p className="muted">Choose one on the left to read it, reply, and see who you are talking to.</p>
+    </div>
   );
 }

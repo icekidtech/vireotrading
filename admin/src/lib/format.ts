@@ -3,6 +3,10 @@ const dateTime = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeSty
 const dateOnly = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
 const timeOnly = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23", timeZone: "UTC" });
+const hourMinute = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" });
+export const hm = (iso: string) => hourMinute.format(new Date(iso));
+/** "29 Dec, 10:04": short enough for a list, still says which day. */
+export const short = (iso: string) => `${dateOnly.format(new Date(iso))}, ${hm(iso)}`;
 export const clock = (iso: string) => timeOnly.format(new Date(iso));
 
 export const when = (iso: string | null) => (iso ? `${dateTime.format(new Date(iso))} UTC` : "Never");

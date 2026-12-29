@@ -62,6 +62,18 @@ export async function replyAction(_previous: Result, form: FormData): Promise<Re
   return outcome(response.status === 201 ? 204 : response.status, response.data, "Sent.");
 }
 
+export async function resolveAction(_previous: Result, form: FormData): Promise<Result> {
+  const response = await call(`/admin/conversations/${id(form)}/resolve`, { method: "POST", body: { resolved: form.get("resolved") === "true" } });
+  return outcome(response.status, response.data, "");
+}
+
+export async function noteAction(_previous: Result, form: FormData): Promise<Result> {
+  const body = String(form.get("body") ?? "").trim();
+  if (!body) return { error: "Write the note first." };
+  const response = await call(`/admin/conversations/${id(form)}/notes`, { method: "POST", body: { body } });
+  return outcome(response.status === 201 ? 204 : response.status, response.data, "Note saved.");
+}
+
 export async function handleAction(form: FormData) {
   const kind = z.enum(["feedback", "contacts"]).parse(form.get("kind"));
   const response = await call(`/admin/${kind}/${id(form)}`, { method: "PATCH", body: { handled: form.get("handled") === "true" } });

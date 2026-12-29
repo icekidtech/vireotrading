@@ -1,8 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { asc, count, desc, eq, isNull } from 'drizzle-orm';
+import { asc, count, desc, eq, isNull, min } from 'drizzle-orm';
 import type { Database } from '../db/database.js';
-import { contactMessages, feedback, supportMessages, surveyResponses, users } from '../db/schema.js';
+import { contactMessages, feedback, supportMessages, supportNotes, supportThreads, surveyResponses, users } from '../db/schema.js';
 import type { AdminContext } from './admin-context.js';
 import { PAGE_SIZE, type InboxQuery } from './admin.schemas.js';
 import { AdminStatsService } from './admin-stats.service.js';
@@ -10,6 +10,15 @@ import { AuditService } from './audit.service.js';
 
 const messageColumns = { id: supportMessages.id, fromTeam: supportMessages.fromTeam, body: supportMessages.body, createdAt: supportMessages.createdAt };
 const READ_LIMIT = 200;
+const NOTES_LIMIT = 50;
+
+export type ConversationStatus = 'waiting' | 'answered' | 'resolved';
+
+/** Resolved only while nothing has been said since it was marked so. */
+export function statusOf(fromTeam: boolean, lastMessageAt: Date, resolvedAt: Date | null): ConversationStatus {
+  if (resolvedAt && resolvedAt >= lastMessageAt) return 'resolved';
+  return fromTeam ? 'answered' : 'waiting';
+}
 const SURVEY_LIMIT = 5000;
 
 /** What traders have sent: chat, feedback, the contact form and the survey. */
@@ -21,28 +30,74 @@ export class AdminInboxService {
     private readonly stats: AdminStatsService,
   ) {}
 
-  /** Each conversation with its last message; those waiting for an answer first. */
+  /**
+   * Each conversation with its last message and where it stands: Waiting (the person wrote last), Answered (the team did) or Resolved
+   * (marked so, and the person has not written since). Those waiting come first, newest first.
+   */
   async conversations() {
     const last = this.db
       .selectDistinctOn([supportMessages.userId], { userId: supportMessages.userId, fromTeam: supportMessages.fromTeam, body: supportMessages.body, createdAt: supportMessages.createdAt })
       .from(supportMessages)
       .orderBy(asc(supportMessages.userId), desc(supportMessages.createdAt))
       .as('last');
-    const conversations = await this.db
-      .select({ userId: last.userId, email: users.email, name: users.name, fromTeam: last.fromTeam, body: last.body, createdAt: last.createdAt })
+    const rows = await this.db
+      .select({ userId: last.userId, email: users.email, name: users.name, fromTeam: last.fromTeam, body: last.body, createdAt: last.createdAt, resolvedAt: supportThreads.resolvedAt })
       .from(last)
       .innerJoin(users, eq(users.id, last.userId))
+      .leftJoin(supportThreads, eq(supportThreads.userId, last.userId))
       .orderBy(asc(last.fromTeam), desc(last.createdAt))
       .limit(READ_LIMIT);
-    return { conversations };
+    const conversations = rows.map(({ resolvedAt, ...row }) => ({ ...row, status: statusOf(row.fromTeam, row.createdAt, resolvedAt) }));
+    const counts = { all: conversations.length, waiting: 0, answered: 0, resolved: 0 };
+    for (const c of conversations) counts[c.status]++;
+    return { conversations, counts };
   }
 
+  /** One conversation, with who it is with, where it stands, and the team's own notes on it. */
   async conversation(userId: string) {
-    const [person] = await this.db.select({ id: users.id, email: users.email, name: users.name }).from(users).where(eq(users.id, userId)).limit(1);
+    const [person] = await this.db
+      .select({ id: users.id, email: users.email, name: users.name, createdAt: users.createdAt, emailVerifiedAt: users.emailVerifiedAt, suspendedAt: users.suspendedAt, lastSeenAt: users.lastSeenAt })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
     if (!person) throw new NotFoundException('No such conversation');
-    const newest = await this.db.select(messageColumns).from(supportMessages).where(eq(supportMessages.userId, userId)).orderBy(desc(supportMessages.createdAt)).limit(READ_LIMIT);
+    const [newest, [thread], [total], [first], notes] = await Promise.all([
+      this.db.select(messageColumns).from(supportMessages).where(eq(supportMessages.userId, userId)).orderBy(desc(supportMessages.createdAt)).limit(READ_LIMIT),
+      this.db.select({ resolvedAt: supportThreads.resolvedAt }).from(supportThreads).where(eq(supportThreads.userId, userId)).limit(1),
+      this.db.select({ n: count() }).from(supportMessages).where(eq(supportMessages.userId, userId)),
+      this.db.select({ at: min(supportMessages.createdAt) }).from(supportMessages).where(eq(supportMessages.userId, userId)),
+      this.db.select({ id: supportNotes.id, adminEmail: supportNotes.adminEmail, body: supportNotes.body, createdAt: supportNotes.createdAt }).from(supportNotes).where(eq(supportNotes.userId, userId)).orderBy(desc(supportNotes.createdAt)).limit(NOTES_LIMIT),
+    ]);
     if (!newest.length) throw new NotFoundException('No such conversation');
-    return { person, messages: newest.reverse() };
+    const lastMessage = newest[0]!;
+    return {
+      person: { ...person, online: person.lastSeenAt !== null && Date.now() - person.lastSeenAt.getTime() < 5 * 60_000 },
+      messages: newest.reverse(),
+      status: statusOf(lastMessage.fromTeam, lastMessage.createdAt, thread?.resolvedAt ?? null),
+      messageCount: total!.n,
+      startedAt: first!.at,
+      notes,
+    };
+  }
+
+  /** Marks the conversation resolved, or open again. A new message from the person reopens it by itself. */
+  async setResolved(admin: AdminContext, userId: string, resolved: boolean): Promise<void> {
+    const { person } = await this.conversation(userId);
+    if (resolved) {
+      await this.db.insert(supportThreads).values({ userId, resolvedAt: new Date() }).onConflictDoUpdate({ target: supportThreads.userId, set: { resolvedAt: new Date() } });
+    } else {
+      await this.db.delete(supportThreads).where(eq(supportThreads.userId, userId));
+    }
+    await this.audit.record(admin, resolved ? 'resolved a support chat' : 'reopened a support chat', person.email);
+    this.stats.forget();
+  }
+
+  /** A note for the team about this conversation. The person never sees it. */
+  async addNote(admin: AdminContext, userId: string, body: string) {
+    const { person } = await this.conversation(userId);
+    const [note] = await this.db.insert(supportNotes).values({ userId, adminEmail: admin.email, body }).returning({ id: supportNotes.id, adminEmail: supportNotes.adminEmail, body: supportNotes.body, createdAt: supportNotes.createdAt });
+    await this.audit.record(admin, 'added an internal note to a support chat', person.email);
+    return note!;
   }
 
   /** The team answers conversations; it does not open them. */

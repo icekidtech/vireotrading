@@ -34,6 +34,13 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how entries and commit messages are w
   it at once**: it starts a 30-day countdown (the account is closed straight away, cannot sign in, and an admin can cancel), and when the
   30 days are up it is deleted for good, by an hourly timer on a server that stays running or by `GET /maintenance/run` (guarded by
   `CRON_SECRET`; it also refreshes the news) on Vercel. Run `pnpm migrate`.
+- **Admin support inbox** redesigned as three panes: the conversations (with a filter and a Refresh button) on the left, the open
+  conversation in the middle with message bubbles and a reply box (Enter sends), and on the right who it is with (name, email, whether
+  the email is verified, joined, last active, link to the account), the conversation's details, and **internal notes** only the team
+  sees. Each conversation is **Waiting**, **Answered** or **Resolved**; there is a Resolve and Reopen button, and a new message from the
+  person reopens a resolved conversation by itself. The "chats waiting" figure no longer counts resolved ones. Run `pnpm migrate`.
+- **Admin pages use the full width** on a large screen (they were capped at 1280 px and centred, leaving empty bands at the sides), and the
+  six figures sit in one row on a very wide one.
 - **Admin on a phone:** a bottom bar (Overview, Users, Support, Feedback, More) that stays put while you scroll, with the rest
   and your account under More.
 
