@@ -81,6 +81,17 @@ const requestPath = (context: ExecutionContext) => context.switchToHttp().getReq
             return `${req.ip}|${email}`;
           },
         },
+        // Asking for an admin password reset email: per IP and email, so nobody can flood an inbox.
+        {
+          name: 'adminReset',
+          ttl: 15 * 60_000,
+          limit: 3,
+          skipIf: (c) => requestPath(c) !== '/admin/auth/forgot-password',
+          getTracker: (req) => {
+            const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase().slice(0, 254) : '';
+            return `${req.ip}|${email}`;
+          },
+        },
         // Sign-in attempts per IP *and* email, so a single account can't be guessed at from one place.
         {
           name: 'login',

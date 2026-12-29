@@ -2,8 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { buildCsp, generateNonce } from "@/lib/csp";
 import { SESSION_COOKIE } from "@/lib/session";
 
-// Pages anyone can open: signing in, choosing a password from an invitation, and the stop that clears a dead session.
-const OPEN = ["/login", "/accept-invite", "/session-ended"];
+// Pages anyone can open: signing in, choosing or resetting a password from an emailed link, and the stop that clears a dead session.
+const OPEN = ["/login", "/accept-invite", "/forgot-password", "/reset-password", "/session-ended"];
 
 export function proxy(request: NextRequest) {
   const nonce = generateNonce();

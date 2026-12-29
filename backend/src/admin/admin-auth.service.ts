@@ -1,11 +1,17 @@
 import { BadRequestException, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
+import { ConfigService } from '@nestjs/config';
 import { PasswordHasher } from '@nestjs/authentication';
 import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import type { Database } from '../db/database.js';
 import { adminInvites, adminRoles, adminSessions, admins } from '../db/schema.js';
+import type { Env } from '../config/env.js';
+import { EmailService } from '../email/email.service.js';
+import { describeDuration } from '../email/templates.js';
 import { AppLogger } from '../logging/app-logger.js';
+import { finishAfterResponse } from '../runtime.js';
 import type { AdminContext } from './admin-context.js';
+import { AdminLinksService } from './admin-links.service.js';
 import { AdminSessionsService, hashToken } from './admin-sessions.service.js';
 import { AuditService } from './audit.service.js';
 import { effectivePermissions } from './permissions.js';
@@ -13,6 +19,9 @@ import { effectivePermissions } from './permissions.js';
 /** Wrong passwords in a row that lock an account for a while. */
 export const MAX_FAILED_SIGN_INS = 3;
 export const LOCK_MS = 15 * 60_000;
+/** How long a password reset link works, and how soon another can be asked for. */
+export const RESET_MS = 60 * 60_000;
+const RESET_COOLDOWN_MS = 2 * 60_000;
 
 /** What the dashboard is told about the signed-in admin. */
 export const describeAdmin = (admin: AdminContext) => ({ id: admin.id, email: admin.email, name: admin.name, isSuper: admin.isSuper, roleName: admin.roleName, permissions: admin.permissions });
@@ -27,6 +36,9 @@ export class AdminAuthService {
     private readonly sessions: AdminSessionsService,
     private readonly audit: AuditService,
     private readonly logger: AppLogger,
+    private readonly links: AdminLinksService,
+    private readonly email: EmailService,
+    private readonly config: ConfigService<Env, true>,
   ) {}
 
   async login(email: string, password: string) {
@@ -94,7 +106,34 @@ export class AdminAuthService {
     this.logger.security('log', 'admin_logout', { adminId: admin.id });
   }
 
-  /** Chooses a first password (or a new one, after the super admin sent a fresh link). The link works once. */
+  /**
+   * Asks for a password reset link by email. Always answers the same, whether or not the address belongs to an admin, and the work
+   * happens after the answer, so neither the words nor the time reveal which emails are admins.
+   */
+  requestPasswordReset(email: string): void {
+    finishAfterResponse(
+      this.sendReset(email).catch((error: unknown) => {
+        this.logger.error(`Admin password reset failed: ${error instanceof Error ? error.name : 'error'}`);
+      }),
+    );
+  }
+
+  private async sendReset(email: string): Promise<void> {
+    const base = this.config.get('ADMIN_URL', { infer: true });
+    if (!base || !this.email.isConfigured()) {
+      this.logger.warn('An admin asked to reset a password, but ADMIN_URL or email is not set up, so nothing was sent');
+      return;
+    }
+    const [admin] = await this.db.select({ id: admins.id, email: admins.email, name: admins.name, hasPassword: admins.passwordHash, suspendedAt: admins.suspendedAt }).from(admins).where(eq(admins.email, email)).limit(1);
+    // Only active accounts: someone still waiting on their invitation uses that; a suspended admin gets nothing.
+    if (!admin || !admin.hasPassword || admin.suspendedAt) return;
+    if (await this.links.issuedRecently(admin.id, RESET_COOLDOWN_MS)) return;
+    const token = await this.links.issue(admin.id, RESET_MS);
+    await this.email.send('admin-password-reset', admin.email, { name: admin.name, url: `${base}/reset-password?token=${token}`, expiresIn: describeDuration(RESET_MS) });
+    this.logger.security('log', 'admin_password_reset_requested', { adminId: admin.id });
+  }
+
+  /** Chooses a password from an emailed link: a first one (invitation) or a new one (reset). The link works once. */
   async acceptInvite(token: string, password: string): Promise<void> {
     const passwordHash = await this.hasher.hash(password);
     const now = new Date();
@@ -111,10 +150,10 @@ export class AdminAuthService {
       await tx.delete(adminInvites).where(and(eq(adminInvites.adminId, claimed.adminId), isNull(adminInvites.usedAt)));
       return claimed.adminId;
     });
-    if (!adminId) throw new BadRequestException('This link is no longer valid. Ask the super admin to send a new one.');
+    if (!adminId) throw new BadRequestException('This link is no longer valid, or it was already used. Ask for a new one.');
     this.logger.security('log', 'admin_invite_accepted', { adminId });
     const [admin] = await this.db.select({ email: admins.email }).from(admins).where(eq(admins.id, adminId)).limit(1);
-    if (admin) await this.audit.record(admin, 'chose a password from an invitation');
+    if (admin) await this.audit.record(admin, 'chose a password from an emailed link');
   }
 
   async changePassword(admin: AdminContext, currentPassword: string, newPassword: string): Promise<void> {

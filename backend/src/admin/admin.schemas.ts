@@ -23,6 +23,8 @@ const adminPassword = z.string().min(ADMIN_MIN_PASSWORD_LENGTH, `Use at least ${
 
 export const adminLoginSchema = z.object({ email, password: z.string().min(1).max(128) });
 export type AdminLoginBody = z.infer<typeof adminLoginSchema>;
+export const forgotAdminPasswordSchema = z.object({ email });
+export type ForgotAdminPasswordBody = z.infer<typeof forgotAdminPasswordSchema>;
 export const acceptInviteSchema = z.object({ token: z.string().min(20).max(200), password: adminPassword });
 export type AcceptInviteBody = z.infer<typeof acceptInviteSchema>;
 export const changeAdminPasswordSchema = z.object({ currentPassword: z.string().min(1).max(128), newPassword: adminPassword });

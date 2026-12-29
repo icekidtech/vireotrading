@@ -1,15 +1,15 @@
-import { randomBytes } from 'node:crypto';
 import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, count, desc, eq, isNull } from 'drizzle-orm';
+import { count, desc, eq } from 'drizzle-orm';
 import type { Env } from '../config/env.js';
 import type { Database } from '../db/database.js';
-import { adminInvites, adminRoles, admins } from '../db/schema.js';
+import { adminRoles, admins } from '../db/schema.js';
 import { EmailService } from '../email/email.service.js';
 import { describeDuration } from '../email/templates.js';
 import type { AdminContext } from './admin-context.js';
-import { AdminSessionsService, hashToken } from './admin-sessions.service.js';
+import { AdminLinksService } from './admin-links.service.js';
+import { AdminSessionsService } from './admin-sessions.service.js';
 import type { CreateAdminBody, RoleBody, UpdateAdminBody } from './admin.schemas.js';
 import { AuditService } from './audit.service.js';
 import { effectivePermissions, isPermission, normalizePermissions, PERMISSIONS, type Permission } from './permissions.js';
@@ -23,6 +23,7 @@ export class AdminTeamService {
   constructor(
     @InjectDrizzle() private readonly db: Database,
     private readonly sessions: AdminSessionsService,
+    private readonly links: AdminLinksService,
     private readonly audit: AuditService,
     private readonly email: EmailService,
     private readonly config: ConfigService<Env, true>,
@@ -121,16 +122,8 @@ export class AdminTeamService {
     return base;
   }
 
-  /** A fresh single-use link, replacing any unused older ones. Returns the token that goes in the email (it is stored only as a hash). */
-  private async issueInvite(adminId: string): Promise<string> {
-    const token = randomBytes(32).toString('base64url');
-    await this.db.delete(adminInvites).where(and(eq(adminInvites.adminId, adminId), isNull(adminInvites.usedAt)));
-    await this.db.insert(adminInvites).values({ adminId, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + INVITE_MS) });
-    return token;
-  }
-
   private async sendInvite(base: string, admin: { id: string; email: string; name: string }): Promise<void> {
-    const token = await this.issueInvite(admin.id);
+    const token = await this.links.issue(admin.id, INVITE_MS);
     await this.email.send('admin-invite', admin.email, { name: admin.name, url: `${base}/accept-invite?token=${token}`, expiresIn: describeDuration(INVITE_MS) });
   }
 

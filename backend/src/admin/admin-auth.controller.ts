@@ -4,7 +4,7 @@ import { AdminAuthService } from './admin-auth.service.js';
 import { AnyAdmin, CurrentAdmin } from './admin-access.js';
 import type { AdminContext } from './admin-context.js';
 import { AdminGuard } from './admin.guard.js';
-import { acceptInviteSchema, adminLoginSchema, changeAdminPasswordSchema, type AcceptInviteBody, type AdminLoginBody, type ChangeAdminPasswordBody } from './admin.schemas.js';
+import { acceptInviteSchema, adminLoginSchema, changeAdminPasswordSchema, forgotAdminPasswordSchema, type ForgotAdminPasswordBody, type AcceptInviteBody, type AdminLoginBody, type ChangeAdminPasswordBody } from './admin.schemas.js';
 
 /**
  * Admin sign-in. Separate from the product's sign-in on purpose: other accounts, other sessions, other tokens. Marked public only
@@ -24,6 +24,19 @@ export class AdminAuthController {
   @Post('accept-invite')
   @HttpCode(204)
   acceptInvite(@Body({ schema: acceptInviteSchema }) body: AcceptInviteBody) {
+    return this.auth.acceptInvite(body.token, body.password);
+  }
+
+  /** Always 204, whether or not the email belongs to an admin. */
+  @Post('forgot-password')
+  @HttpCode(204)
+  forgotPassword(@Body({ schema: forgotAdminPasswordSchema }) body: ForgotAdminPasswordBody) {
+    this.auth.requestPasswordReset(body.email);
+  }
+
+  @Post('reset-password')
+  @HttpCode(204)
+  resetPassword(@Body({ schema: acceptInviteSchema }) body: AcceptInviteBody) {
     return this.auth.acceptInvite(body.token, body.password);
   }
 

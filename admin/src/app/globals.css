@@ -96,3 +96,153 @@ label { display: flex; flex-direction: column; gap: 4px; }
 .tick { display: flex; flex-direction: row; align-items: flex-start; gap: 8px; }
 .tick input { margin-top: 3px; }
 .wide { width: min(100%, 560px); }
+
+/* ---- Sign-in pages: an animated trading scene beside the form. Pure CSS, so it needs no script and is skipped for reduced motion. ---- */
+.auth { display: grid; min-height: 100vh; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); background: radial-gradient(120% 90% at 0% 0%, #0d2a2f 0%, var(--bg) 55%); }
+.auth-visual { position: relative; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; padding: 40px; border-right: 1px solid var(--border); }
+.auth-brand { position: relative; z-index: 2; display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+.auth-copy { position: relative; z-index: 2; max-width: 460px; }
+.auth-copy h2 { font-size: 30px; line-height: 1.15; letter-spacing: -0.02em; }
+.auth-copy p { margin-top: 10px; color: var(--muted); font-size: 15px; }
+.auth-panel { display: grid; place-items: center; padding: 24px; }
+
+.scene { position: absolute; inset: 0; perspective: 900px; perspective-origin: 50% 38%; }
+.scene .glow { position: absolute; left: 50%; top: 40%; width: 520px; height: 520px; margin: -260px 0 0 -260px; border-radius: 50%; background: radial-gradient(circle, rgba(15, 150, 156, 0.35), transparent 62%); animation: breathe 7s ease-in-out infinite; }
+.scene .floor { position: absolute; left: -20%; right: -20%; bottom: -8%; height: 60%; background-image: linear-gradient(rgba(15, 150, 156, 0.28) 1px, transparent 1px), linear-gradient(90deg, rgba(15, 150, 156, 0.28) 1px, transparent 1px); background-size: 56px 56px; transform: rotateX(68deg); transform-origin: 50% 100%; mask-image: linear-gradient(to top, #000 10%, transparent 85%); animation: floor-move 6s linear infinite; }
+.scene .candles { position: absolute; left: 6%; right: 6%; bottom: 27%; display: flex; align-items: flex-end; justify-content: space-between; height: 130px; opacity: 0.85; }
+.candle { position: relative; width: 12px; height: var(--h); border-radius: 3px; background: color-mix(in srgb, var(--accent) 40%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 70%, transparent); transform-origin: 50% 100%; animation: candle 5s ease-in-out infinite; animation-delay: var(--delay); }
+.candle::before, .candle::after { position: absolute; left: 50%; width: 2px; margin-left: -1px; content: ""; }
+.candle::before { bottom: 100%; height: var(--wick); }
+.candle::after { top: 100%; height: calc(var(--wick) * 0.7); }
+.scene .line { position: absolute; left: 4%; right: 4%; bottom: 31%; width: 92%; height: 200px; overflow: visible; }
+.scene .line path { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; filter: drop-shadow(0 0 6px rgba(15, 150, 156, 0.9)); animation: draw 9s ease-in-out infinite; }
+
+.stage { position: absolute; left: 50%; top: 33%; width: 150px; height: 150px; margin: -75px 0 0 -75px; transform-style: preserve-3d; transform: rotateX(-16deg); }
+.cube { position: absolute; inset: 0; transform-style: preserve-3d; animation: spin 20s linear infinite; }
+.face { position: absolute; inset: 0; display: grid; place-items: center; border: 1px solid rgba(15, 150, 156, 0.8); border-radius: 14px; background: linear-gradient(145deg, rgba(15, 150, 156, 0.30), rgba(11, 13, 16, 0.55)); box-shadow: inset 0 0 28px rgba(15, 150, 156, 0.25), 0 0 24px rgba(15, 150, 156, 0.2); backdrop-filter: blur(2px); }
+.face img { width: 62%; height: auto; filter: drop-shadow(0 0 8px rgba(15, 150, 156, 0.7)); }
+.face.front { transform: translateZ(75px); }
+.face.back { transform: rotateY(180deg) translateZ(75px); }
+.face.right { transform: rotateY(90deg) translateZ(75px); }
+.face.left { transform: rotateY(-90deg) translateZ(75px); }
+.face.top { transform: rotateX(90deg) translateZ(75px); }
+.face.bottom { transform: rotateX(-90deg) translateZ(75px); }
+.ring { position: absolute; left: 50%; top: 50%; border: 1px solid rgba(15, 150, 156, 0.55); border-radius: 50%; transform-style: preserve-3d; }
+.ring.one { width: 300px; height: 300px; margin: -150px 0 0 -150px; transform: rotateX(72deg); animation: ring 14s linear infinite; }
+.ring.two { width: 380px; height: 380px; margin: -190px 0 0 -190px; border-style: dashed; border-color: rgba(15, 150, 156, 0.35); transform: rotateX(72deg); animation: ring 24s linear infinite reverse; }
+.ring::after { position: absolute; left: 50%; top: -5px; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 12px var(--accent); content: ""; }
+.shadow { position: absolute; left: 50%; top: 100%; width: 190px; height: 34px; margin: 70px 0 0 -95px; border-radius: 50%; background: radial-gradient(ellipse, rgba(15, 150, 156, 0.45), transparent 70%); animation: breathe 7s ease-in-out infinite; }
+
+/* The form: a glass card with a lit edge. */
+.auth-panel .card { position: relative; width: min(100%, 400px); gap: 14px; padding: 28px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border)); border-radius: 18px; background: color-mix(in srgb, var(--surface) 78%, transparent); backdrop-filter: blur(14px); box-shadow: 0 0 0 1px rgba(15, 150, 156, 0.08), 0 24px 70px rgba(0, 0, 0, 0.55), 0 0 60px rgba(15, 150, 156, 0.12); }
+.auth-panel .card h1 { font-size: 22px; }
+.auth-panel .card .button { min-height: 40px; }
+.auth-panel .card .links { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+.mark { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
+
+/* The eye that shows a password while it is being typed. */
+.pw { position: relative; display: flex; }
+.pw input { width: 100%; padding-right: 44px; }
+.pw button { position: absolute; top: 50%; right: 6px; display: grid; width: 32px; height: 32px; place-items: center; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; transform: translateY(-50%); }
+.pw button:hover { color: var(--text); background: var(--raised); }
+.pw svg { width: 20px; height: 20px; }
+
+@keyframes spin { to { transform: rotateY(360deg); } }
+@keyframes ring { to { transform: rotateX(72deg) rotateZ(360deg); } }
+@keyframes breathe { 0%, 100% { opacity: 0.7; transform: scale(0.96); } 50% { opacity: 1; transform: scale(1.04); } }
+@keyframes candle { 0%, 100% { transform: scaleY(0.8); } 50% { transform: scaleY(1.12); } }
+@keyframes draw { 0% { stroke-dashoffset: 1; opacity: 0; } 8% { opacity: 1; } 55%, 85% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes floor-move { to { background-position: 0 56px; } }
+
+@media (max-width: 900px) {
+  .auth { grid-template-columns: minmax(0, 1fr); }
+  .auth-visual { min-height: 230px; padding: 20px; border-right: 0; border-bottom: 1px solid var(--border); }
+  .auth-copy, .scene .candles, .scene .line { display: none; }
+  .stage { top: 55%; transform: rotateX(-16deg) scale(0.6); }
+  .auth-panel { padding: 20px 16px 40px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cube, .ring, .candle, .scene .glow, .scene .floor, .shadow { animation: none; }
+  .cube { transform: rotateY(28deg); }
+  .scene .line path { animation: none; stroke-dashoffset: 0; }
+}
+
+/* Candles: height, wick and timing differ so the row looks like a market, not a pattern. */
+.candle:nth-child(1) { --h: 38px; --wick: 22px; --delay: -0.37s; }
+.candle:nth-child(1)::before { background: var(--good); }
+.candle:nth-child(1)::after { background: var(--good); }
+.candle:nth-child(2) { --h: 52px; --wick: 18px; --delay: -0.74s; }
+.candle:nth-child(2)::before { background: var(--good); }
+.candle:nth-child(2)::after { background: var(--good); }
+.candle:nth-child(3) { --h: 44px; --wick: 26px; --delay: -1.11s; }
+.candle:nth-child(3)::before { background: var(--danger); }
+.candle:nth-child(3)::after { background: var(--danger); }
+.candle:nth-child(4) { --h: 64px; --wick: 14px; --delay: -1.48s; }
+.candle:nth-child(4)::before { background: var(--good); }
+.candle:nth-child(4)::after { background: var(--good); }
+.candle:nth-child(5) { --h: 58px; --wick: 14px; --delay: -1.85s; }
+.candle:nth-child(5)::before { background: var(--good); }
+.candle:nth-child(5)::after { background: var(--good); }
+.candle:nth-child(6) { --h: 72px; --wick: 14px; --delay: -2.22s; }
+.candle:nth-child(6)::before { background: var(--danger); }
+.candle:nth-child(6)::after { background: var(--danger); }
+.candle:nth-child(7) { --h: 50px; --wick: 22px; --delay: -2.59s; }
+.candle:nth-child(7)::before { background: var(--good); }
+.candle:nth-child(7)::after { background: var(--good); }
+.candle:nth-child(8) { --h: 66px; --wick: 14px; --delay: -2.96s; }
+.candle:nth-child(8)::before { background: var(--good); }
+.candle:nth-child(8)::after { background: var(--good); }
+.candle:nth-child(9) { --h: 82px; --wick: 18px; --delay: -3.33s; }
+.candle:nth-child(9)::before { background: var(--danger); }
+.candle:nth-child(9)::after { background: var(--danger); }
+.candle:nth-child(10) { --h: 74px; --wick: 14px; --delay: -3.70s; }
+.candle:nth-child(10)::before { background: var(--good); }
+.candle:nth-child(10)::after { background: var(--good); }
+.candle:nth-child(11) { --h: 60px; --wick: 14px; --delay: -4.07s; }
+.candle:nth-child(11)::before { background: var(--good); }
+.candle:nth-child(11)::after { background: var(--good); }
+.candle:nth-child(12) { --h: 88px; --wick: 26px; --delay: -4.44s; }
+.candle:nth-child(12)::before { background: var(--danger); }
+.candle:nth-child(12)::after { background: var(--danger); }
+.candle:nth-child(13) { --h: 70px; --wick: 26px; --delay: -4.81s; }
+.candle:nth-child(13)::before { background: var(--good); }
+.candle:nth-child(13)::after { background: var(--good); }
+.candle:nth-child(14) { --h: 92px; --wick: 14px; --delay: -5.18s; }
+.candle:nth-child(14)::before { background: var(--good); }
+.candle:nth-child(14)::after { background: var(--good); }
+.candle:nth-child(15) { --h: 78px; --wick: 18px; --delay: -5.55s; }
+.candle:nth-child(15)::before { background: var(--danger); }
+.candle:nth-child(15)::after { background: var(--danger); }
+.candle:nth-child(16) { --h: 64px; --wick: 14px; --delay: -5.92s; }
+.candle:nth-child(16)::before { background: var(--good); }
+.candle:nth-child(16)::after { background: var(--good); }
+.candle:nth-child(17) { --h: 84px; --wick: 26px; --delay: -6.29s; }
+.candle:nth-child(17)::before { background: var(--good); }
+.candle:nth-child(17)::after { background: var(--good); }
+.candle:nth-child(18) { --h: 96px; --wick: 14px; --delay: -6.66s; }
+.candle:nth-child(18)::before { background: var(--danger); }
+.candle:nth-child(18)::after { background: var(--danger); }
+.candle:nth-child(19) { --h: 80px; --wick: 14px; --delay: -7.03s; }
+.candle:nth-child(19)::before { background: var(--good); }
+.candle:nth-child(19)::after { background: var(--good); }
+.candle:nth-child(20) { --h: 70px; --wick: 18px; --delay: -7.40s; }
+.candle:nth-child(20)::before { background: var(--good); }
+.candle:nth-child(20)::after { background: var(--good); }
+.candle:nth-child(21) { --h: 86px; --wick: 14px; --delay: -7.77s; }
+.candle:nth-child(21)::before { background: var(--danger); }
+.candle:nth-child(21)::after { background: var(--danger); }
+.candle:nth-child(22) { --h: 100px; --wick: 26px; --delay: -8.14s; }
+.candle:nth-child(22)::before { background: var(--good); }
+.candle:nth-child(22)::after { background: var(--good); }
+.candle:nth-child(23) { --h: 90px; --wick: 14px; --delay: -8.51s; }
+.candle:nth-child(23)::before { background: var(--good); }
+.candle:nth-child(23)::after { background: var(--good); }
+.candle:nth-child(24) { --h: 76px; --wick: 18px; --delay: -8.88s; }
+.candle:nth-child(24)::before { background: var(--danger); }
+.candle:nth-child(24)::after { background: var(--danger); }
+.candle:nth-child(25) { --h: 94px; --wick: 14px; --delay: -9.25s; }
+.candle:nth-child(25)::before { background: var(--good); }
+.candle:nth-child(25)::after { background: var(--good); }
+.candle:nth-child(26) { --h: 84px; --wick: 18px; --delay: -9.62s; }
+.candle:nth-child(26)::before { background: var(--good); }
+.candle:nth-child(26)::after { background: var(--good); }

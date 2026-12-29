@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { adminStatusAction, changePasswordAction, deleteRoleAction, inviteAdminAction, saveRoleAction, updateAdminAction, type Result } from "@/app/actions";
+import { PasswordInput } from "@/components/PasswordInput";
 import type { PermissionInfo, RoleInfo, TeamAdmin } from "@/lib/types";
 
 const Said = ({ result }: { result: Result }) => (
@@ -141,18 +142,9 @@ export function PasswordForm() {
     <form action={action} className="card wide">
       <h2>Change your password</h2>
       <p className="muted">Use at least 8 characters. Your other browsers are signed out when you change it.</p>
-      <label>
-        Current password
-        <input name="currentPassword" type="password" autoComplete="current-password" required />
-      </label>
-      <label>
-        New password
-        <input name="newPassword" type="password" autoComplete="new-password" minLength={8} maxLength={128} required />
-      </label>
-      <label>
-        Type it again
-        <input name="confirmPassword" type="password" autoComplete="new-password" minLength={8} maxLength={128} required />
-      </label>
+      <PasswordInput name="currentPassword" label="Current password" autoComplete="current-password" />
+      <PasswordInput name="newPassword" label="New password" autoComplete="new-password" minLength={8} />
+      <PasswordInput name="confirmPassword" label="Type it again" autoComplete="new-password" minLength={8} />
       <div className="row">
         <button className="button" type="submit" disabled={pending}>Change password</button>
       </div>

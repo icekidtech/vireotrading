@@ -291,4 +291,54 @@ describe('admin (e2e)', () => {
     await http().patch(`/admin/contacts/${id}`).set(boss).send({ handled: true }).expect(204);
     expect((await http().get('/admin/overview').set(boss).expect(200)).body.waiting.contacts).toBe(first.waiting.contacts);
   });
+
+  it('lets an admin reset a forgotten password by email, and tells nobody which emails are admins', async () => {
+    const waitForMail = async (count: number) => {
+      for (let i = 0; i < 50 && ctx.sent.length < count; i++) await new Promise((done) => setTimeout(done, 20));
+    };
+    await makeSuper('forgetful@example.com');
+    const session = await signInAdmin('forgetful@example.com');
+    const before = ctx.sent.length;
+
+    // An unknown address gets the same answer, and no email.
+    const unknown = await http().post('/admin/auth/forgot-password').send({ email: 'not-an-admin@example.com' }).expect(204);
+    const known = await http().post('/admin/auth/forgot-password').send({ email: 'forgetful@example.com' }).expect(204);
+    expect(known.text).toBe(unknown.text);
+    await waitForMail(before + 1);
+    expect(ctx.sent.length).toBe(before + 1);
+    expect(ctx.sent[before]!.to).toBe('forgetful@example.com');
+    expect(ctx.sent[before]!.html).toContain('http://localhost:3100/reset-password?token=');
+
+    // Asking again straight away does not send another.
+    await http().post('/admin/auth/forgot-password').send({ email: 'forgetful@example.com' }).expect(204);
+    await new Promise((done) => setTimeout(done, 100));
+    expect(ctx.sent.length).toBe(before + 1);
+
+    const token = tokenFromEmail(ctx.sent[before]!);
+    await http().post('/admin/auth/reset-password').send({ token, password: 'short' }).expect(400);
+    await http().post('/admin/auth/reset-password').send({ token, password: 'a-brand-new-password-1' }).expect(204);
+    await http().post('/admin/auth/reset-password').send({ token, password: 'another-password-123' }).expect(400);
+    // The old password and every old session stop working; the new password works.
+    await http().get('/admin/me').set(session).expect(401);
+    await adminLogin('forgetful@example.com').expect(401);
+    await adminLogin('forgetful@example.com', 'a-brand-new-password-1').expect(200);
+  });
+
+  it('sends no reset email to a suspended admin or one who has not chosen a password yet', async () => {
+    const before = ctx.sent.length;
+    await http().post('/admin/team').set(boss).send({ email: 'waiting@example.com', name: 'Waiting Person', roleId: null, permissions: [] }).expect(201);
+    expect(ctx.sent.length).toBe(before + 1); // the invitation itself
+    await http().post('/admin/auth/forgot-password').send({ email: 'waiting@example.com' }).expect(204);
+    await makeSuper('frozen@example.com');
+    await ctx.db.update(admins).set({ suspendedAt: new Date() }).where(eq(admins.email, 'frozen@example.com'));
+    await http().post('/admin/auth/forgot-password').send({ email: 'frozen@example.com' }).expect(204);
+    await new Promise((done) => setTimeout(done, 150));
+    expect(ctx.sent.length).toBe(before + 1);
+  });
+
+  it('limits how often a reset email can be asked for', async () => {
+    const statuses: number[] = [];
+    for (let i = 0; i < 5; i++) statuses.push((await http().post('/admin/auth/forgot-password').send({ email: 'spam-target@example.com' })).status);
+    expect(statuses).toEqual([204, 204, 204, 429, 429]);
+  });
 });
