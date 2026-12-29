@@ -1,11 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { asc, count, countDistinct, desc, gte, isNotNull, isNull, max, sql } from 'drizzle-orm';
+import { count, desc, gte, isNotNull, max, sql } from 'drizzle-orm';
 import { CACHE_STORE, type CacheStore } from '../cache/cache.store.js';
 import type { Env } from '../config/env.js';
 import type { Database } from '../db/database.js';
-import { contactMessages, drawings, feedback, indicators, newsItems, refreshTokens, supportMessages, surveyResponses, users } from '../db/schema.js';
+import { drawings, newsItems, users } from '../db/schema.js';
 import { EmailService } from '../email/email.service.js';
 import type { Permission } from './permissions.js';
 
@@ -21,54 +21,96 @@ export class AdminStatsService {
     private readonly email: EmailService,
   ) {}
 
+  /** Answers shared by everyone asking within a few seconds, and by the requests that arrive together. Kept per running copy. */
+  private readonly memo = new Map<string, { at: number; value: Promise<unknown> }>();
+
+  private remember<T>(key: string, ttlMs: number, load: () => Promise<T>): Promise<T> {
+    const found = this.memo.get(key);
+    if (found && Date.now() - found.at < ttlMs) return found.value as Promise<T>;
+    const value = load();
+    this.memo.set(key, { at: Date.now(), value });
+    // A failed load is not kept.
+    value.catch(() => this.memo.delete(key));
+    return value;
+  }
+
+  /** Called after something the numbers count changes (a reply, a message marked handled), so this copy shows it at once. */
+  forget(): void {
+    this.memo.clear();
+  }
+
+  /** Every figure that is a single number, in one trip to the database instead of eleven. */
+  private counts() {
+    return this.remember('counts', 10_000, async () => {
+      const weekAgo = new Date(Date.now() - 7 * DAY_MS).toISOString();
+      const { rows } = await this.db.execute<Record<string, number>>(sql`select
+        (select count(*)::int from users) as accounts_total,
+        (select count(email_verified_at)::int from users) as accounts_confirmed,
+        (select count(suspended_at)::int from users) as accounts_suspended,
+        (select count(distinct user_id)::int from refresh_tokens where created_at >= ${weekAgo}::timestamptz) as active_this_week,
+        (select count(*)::int from drawings) as drawings_total,
+        (select count(distinct user_id)::int from drawings) as drawing_people,
+        (select count(*)::int from indicators) as indicators,
+        (select count(*)::int from feedback where handled_at is null) as open_feedback,
+        (select count(*)::int from contact_messages where handled_at is null) as open_contacts,
+        (select count(*)::int from survey_responses) as surveys,
+        -- Conversations whose last message is from the trader.
+        (select count(*)::int from (select distinct on (user_id) from_team from support_messages order by user_id, created_at desc) as last where not from_team) as chats`);
+      const row = rows[0]!;
+      const n = (name: string) => Number(row[name]);
+      return {
+        accountsTotal: n('accounts_total'),
+        accountsConfirmed: n('accounts_confirmed'),
+        accountsSuspended: n('accounts_suspended'),
+        activeThisWeek: n('active_this_week'),
+        drawingsTotal: n('drawings_total'),
+        drawingPeople: n('drawing_people'),
+        indicators: n('indicators'),
+        openFeedback: n('open_feedback'),
+        openContacts: n('open_contacts'),
+        surveys: n('surveys'),
+        chats: n('chats'),
+      };
+    });
+  }
+
   /** What is waiting for the team, for the badges in the menu. Only the kinds the caller may read are counted. */
   async waiting(can: (permission: Permission) => boolean) {
-    const chats = can('support:read')
-      ? (
-          await this.db
-            .selectDistinctOn([supportMessages.userId], { fromTeam: supportMessages.fromTeam })
-            .from(supportMessages)
-            .orderBy(asc(supportMessages.userId), desc(supportMessages.createdAt))
-        ).filter((m) => !m.fromTeam).length
-      : 0;
-    const [openFeedback] = can('feedback:read') ? await this.db.select({ n: count() }).from(feedback).where(isNull(feedback.handledAt)) : [{ n: 0 }];
-    const [openContacts] = can('contacts:read') ? await this.db.select({ n: count() }).from(contactMessages).where(isNull(contactMessages.handledAt)) : [{ n: 0 }];
-    return { chats, feedback: openFeedback!.n, contacts: openContacts!.n };
+    const c = await this.counts();
+    return { chats: can('support:read') ? c.chats : 0, feedback: can('feedback:read') ? c.openFeedback : 0, contacts: can('contacts:read') ? c.openContacts : 0 };
+  }
+
+  /** The two lists behind the charts: slower to change, so kept a little longer. */
+  private charts() {
+    return this.remember('charts', 60_000, async () => {
+      const now = Date.now();
+      // Whole days in UTC, today included.
+      const since = new Date(Math.floor(now / DAY_MS) * DAY_MS - (SIGNUP_DAYS - 1) * DAY_MS);
+      const day = sql<string>`to_char(${users.createdAt} at time zone 'UTC', 'YYYY-MM-DD')`;
+      const [signups, tools] = await Promise.all([
+        this.db.select({ day, n: count() }).from(users).where(gte(users.createdAt, since)).groupBy(day),
+        this.db.select({ kind: drawings.kind, n: count() }).from(drawings).where(isNotNull(drawings.kind)).groupBy(drawings.kind).orderBy(desc(count())).limit(8),
+      ]);
+      const counted = new Map(signups.map((row) => [row.day, row.n]));
+      return {
+        signups: Array.from({ length: SIGNUP_DAYS }, (_, i) => {
+          const date = new Date(since.getTime() + i * DAY_MS).toISOString().slice(0, 10);
+          return { day: date, n: counted.get(date) ?? 0 };
+        }),
+        tools,
+      };
+    });
   }
 
   async overview() {
-    const now = Date.now();
-    const weekAgo = new Date(now - 7 * DAY_MS);
-    // Whole days in UTC, today included.
-    const since = new Date(Math.floor(now / DAY_MS) * DAY_MS - (SIGNUP_DAYS - 1) * DAY_MS);
-    const day = sql<string>`to_char(${users.createdAt} at time zone 'UTC', 'YYYY-MM-DD')`;
-
-    const [accounts] = await this.db.select({ total: count(), confirmed: count(users.emailVerifiedAt), suspended: count(users.suspendedAt) }).from(users);
-    const [active] = await this.db.select({ n: countDistinct(refreshTokens.userId) }).from(refreshTokens).where(gte(refreshTokens.createdAt, weekAgo));
-    const [drawn] = await this.db.select({ total: count(), people: countDistinct(drawings.userId) }).from(drawings);
-    const [indicatorCount] = await this.db.select({ n: count() }).from(indicators);
-    const [openFeedback] = await this.db.select({ n: count() }).from(feedback).where(isNull(feedback.handledAt));
-    const [openContacts] = await this.db.select({ n: count() }).from(contactMessages).where(isNull(contactMessages.handledAt));
-    const [surveys] = await this.db.select({ n: count() }).from(surveyResponses);
-    const lastPerThread = await this.db
-      .selectDistinctOn([supportMessages.userId], { fromTeam: supportMessages.fromTeam })
-      .from(supportMessages)
-      .orderBy(asc(supportMessages.userId), desc(supportMessages.createdAt));
-    const signups = await this.db.select({ day, n: count() }).from(users).where(gte(users.createdAt, since)).groupBy(day);
-    const counted = new Map(signups.map((row) => [row.day, row.n]));
-    const tools = await this.db.select({ kind: drawings.kind, n: count() }).from(drawings).where(isNotNull(drawings.kind)).groupBy(drawings.kind).orderBy(desc(count())).limit(8);
-
+    const [c, charts] = await Promise.all([this.counts(), this.charts()]);
     return {
-      accounts: { ...accounts!, activeThisWeek: active!.n },
-      drawings: drawn!,
-      indicators: indicatorCount!.n,
-      waiting: { chats: lastPerThread.filter((m) => !m.fromTeam).length, feedback: openFeedback!.n, contacts: openContacts!.n },
-      surveys: surveys!.n,
-      signups: Array.from({ length: SIGNUP_DAYS }, (_, i) => {
-        const date = new Date(since.getTime() + i * DAY_MS).toISOString().slice(0, 10);
-        return { day: date, n: counted.get(date) ?? 0 };
-      }),
-      tools,
+      accounts: { total: c.accountsTotal, confirmed: c.accountsConfirmed, suspended: c.accountsSuspended, activeThisWeek: c.activeThisWeek },
+      drawings: { total: c.drawingsTotal, people: c.drawingPeople },
+      indicators: c.indicators,
+      waiting: { chats: c.chats, feedback: c.openFeedback, contacts: c.openContacts },
+      surveys: c.surveys,
+      ...charts,
     };
   }
 

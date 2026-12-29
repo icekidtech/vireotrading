@@ -7,6 +7,8 @@ export interface Admin {
   isSuper: boolean;
   roleName: string | null;
   permissions: string[];
+  /** What is waiting for the team, for the menu badges (only the kinds this admin may read are counted). */
+  waiting: { chats: number; feedback: number; contacts: number };
 }
 
 export interface TeamAdmin {

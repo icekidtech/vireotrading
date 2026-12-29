@@ -44,17 +44,11 @@ export class AdminController {
     private readonly team: AdminTeamService,
   ) {}
 
+  /** Who is signed in, what they may do, and the numbers for the menu (only for what they may read): everything a page needs to start, in one call. */
   @AnyAdmin()
   @Get('me')
-  me(@CurrentAdmin() admin: AdminContext) {
-    return describeAdmin(admin);
-  }
-
-  /** The numbers in the menu, for the kinds of thing this admin may read. */
-  @AnyAdmin()
-  @Get('badges')
-  badges(@CurrentAdmin() admin: AdminContext) {
-    return this.stats.waiting((permission) => admin.permissions.includes(permission));
+  async me(@CurrentAdmin() admin: AdminContext) {
+    return { ...describeAdmin(admin), waiting: await this.stats.waiting((permission) => admin.permissions.includes(permission)) };
   }
 
   @RequirePermission('overview:read')

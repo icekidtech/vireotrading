@@ -2,6 +2,7 @@ import { PasswordHasher } from '@nestjs/authentication';
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { AdminStatsService } from '../src/admin/admin-stats.service.js';
 import { AdminSessionsService } from '../src/admin/admin-sessions.service.js';
 import { adminSessions, admins } from '../src/db/schema.js';
 import { ACCEPTED, createApp, tokenFromEmail } from './create-app.js';
@@ -16,6 +17,7 @@ describe('admin (e2e)', () => {
   let traderRefresh: string;
   let boss: { Authorization: string }; // the super admin
   const http = () => request(ctx.app.getHttpServer());
+  const stats = () => ctx.app.get(AdminStatsService);
   const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
 
   async function signInTrader(email: string) {
@@ -63,7 +65,7 @@ describe('admin (e2e)', () => {
   });
 
   const routes: [string, 'get' | 'post' | 'patch' | 'delete'][] = [
-    ['/admin/me', 'get'], ['/admin/badges', 'get'], ['/admin/overview', 'get'], ['/admin/system', 'get'], ['/admin/activity', 'get'],
+    ['/admin/me', 'get'], ['/admin/overview', 'get'], ['/admin/system', 'get'], ['/admin/activity', 'get'],
     ['/admin/users', 'get'], ['/admin/users/00000000-0000-4000-8000-000000000000', 'get'], ['/admin/users/00000000-0000-4000-8000-000000000000/suspend', 'post'],
     ['/admin/users/00000000-0000-4000-8000-000000000000', 'delete'], ['/admin/conversations', 'get'], ['/admin/feedback', 'get'], ['/admin/contacts', 'get'],
     ['/admin/survey', 'get'], ['/admin/team', 'get'], ['/admin/team', 'post'], ['/admin/roles', 'get'], ['/admin/roles', 'post'],
@@ -147,7 +149,7 @@ describe('admin (e2e)', () => {
     await http().post('/admin/team').set(support).send({ email: 'x@example.com', name: 'X Y', roleId: null, permissions: [] }).expect(403);
     await http().delete(`/admin/users/${traderId}`).set(support).expect(403);
     // The menu badges only count what this admin may read.
-    expect((await http().get('/admin/badges').set(support).expect(200)).body).toEqual({ chats: 0, feedback: 0, contacts: 0 });
+    expect((await http().get('/admin/me').set(support).expect(200)).body.waiting).toEqual({ chats: 0, feedback: 0, contacts: 0 });
   });
 
   it('applies read and write separately, and changes take effect on the next request', async () => {
@@ -228,6 +230,7 @@ describe('admin (e2e)', () => {
   });
 
   it('counts what is there and finds accounts, without ever sending a password hash', async () => {
+    stats().forget();
     const overview = (await http().get('/admin/overview').set(boss).expect(200)).body;
     expect(overview.accounts.total).toBe(2);
     expect(overview.signups).toHaveLength(30);
@@ -242,9 +245,11 @@ describe('admin (e2e)', () => {
   it('answers the chat, and marks feedback and contact messages handled', async () => {
     await http().post(`/admin/conversations/${traderId}`).set(boss).send({ body: 'too early' }).expect(404);
     await http().post('/support/messages').set(trader).send({ body: 'Help with fib' }).expect(201);
-    expect((await http().get('/admin/badges').set(boss)).body.chats).toBe(1);
+    stats().forget(); // the numbers are kept for a few seconds; the trader's message came from outside the dashboard
+    expect((await http().get('/admin/me').set(boss)).body.waiting.chats).toBe(1);
     await http().post(`/admin/conversations/${traderId}`).set(boss).send({ body: 'On it' }).expect(201);
-    expect((await http().get('/admin/badges').set(boss)).body.chats).toBe(0);
+    // A reply made here shows at once.
+    expect((await http().get('/admin/me').set(boss)).body.waiting.chats).toBe(0);
     expect((await http().get('/support/messages').set(trader).expect(200)).body.messages.at(-1)).toMatchObject({ body: 'On it', fromTeam: true });
 
     await http().post('/support/feedback').set(trader).send({ source: 'tool', tool: 'rectangle', rating: 'down' }).expect(204);
@@ -272,5 +277,18 @@ describe('admin (e2e)', () => {
     await http().get(`/admin/users/${traderId}`).set(boss).expect(404);
     const { actions } = (await http().get('/admin/activity').set(boss).expect(200)).body;
     expect(actions[0]).toMatchObject({ adminEmail: 'boss@example.com', action: 'deleted account', target: 'trader@example.com' });
+  });
+
+  it('keeps the figures for a few seconds, and shows a change made in the dashboard at once', async () => {
+    stats().forget();
+    const first = (await http().get('/admin/overview').set(boss).expect(200)).body;
+    await http().post('/support/contact').send({ name: 'Grace', email: 'grace@example.com', message: 'Hello' }).expect(204);
+    // Not asked again within the window: the same answer.
+    expect((await http().get('/admin/overview').set(boss).expect(200)).body.waiting.contacts).toBe(first.waiting.contacts);
+    stats().forget();
+    expect((await http().get('/admin/overview').set(boss).expect(200)).body.waiting.contacts).toBe(first.waiting.contacts + 1);
+    const [{ id }] = (await http().get('/admin/contacts').set(boss)).body.contacts.filter((c: { email: string }) => c.email === 'grace@example.com');
+    await http().patch(`/admin/contacts/${id}`).set(boss).send({ handled: true }).expect(204);
+    expect((await http().get('/admin/overview').set(boss).expect(200)).body.waiting.contacts).toBe(first.waiting.contacts);
   });
 });

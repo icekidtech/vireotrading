@@ -21,6 +21,10 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how entries and commit messages are w
   is refused; permissions are read on each request, so changes apply at once. Sign-in is limited (8 tries per 15 minutes, and
   a 15 minute lock after 5 wrong passwords), sessions end after an hour idle or 12 hours, and everything is in the activity log.
   New setting `ADMIN_URL` (where invitation links lead). Run `pnpm migrate` before using it.
+- Fewer database trips for the admin dashboard: a page now makes one sign-in check (who you are, what you may do and the menu
+  numbers together) instead of two; the overview's eleven separate counts are one query; lists and their totals are fetched
+  together; and the figures are kept for 10 seconds (60 for the charts) and refreshed at once after a reply or a message is
+  marked handled. Permissions are not cached, so removing access still works on the next click.
 - Backend can run on Vercel: `api/index.js` and `src/serverless.ts` run the compiled build as one function, `vercel.json` sets the build, the backend is packed into one file (`scripts/bundle-serverless.mjs`) because Vercel refuses `require()` of ES modules, the migrations run from the build on production deploys only (`scripts/vercel-build.mjs`, on the same address with the Session pooler port), and `GET /news/refresh` (guarded by `CRON_SECRET`) replaces the news timer. On Vercel the live price connections are not opened, and the database pool is smaller.
 
 ### Added

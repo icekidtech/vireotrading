@@ -2,11 +2,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { signOut } from "@/app/actions";
 import { Nav, type NavItem } from "@/components/Nav";
-import { can, read, requireAdmin } from "@/lib/api";
+import { can, requireAdmin } from "@/lib/api";
 
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
   const admin = await requireAdmin();
-  const waiting = await read<{ chats: number; feedback: number; contacts: number }>("/admin/badges");
+  const { waiting } = admin; // arrives with the sign-in check: one call for both
   // Only what this person may open is shown. (The backend refuses the rest anyway; this just keeps the menu honest.)
   const all: (NavItem & { needs?: string; superOnly?: boolean })[] = [
     { href: "/", label: "Overview" },

@@ -5,6 +5,7 @@ import type { Database } from '../db/database.js';
 import { contactMessages, feedback, supportMessages, surveyResponses, users } from '../db/schema.js';
 import type { AdminContext } from './admin-context.js';
 import { PAGE_SIZE, type InboxQuery } from './admin.schemas.js';
+import { AdminStatsService } from './admin-stats.service.js';
 import { AuditService } from './audit.service.js';
 
 const messageColumns = { id: supportMessages.id, fromTeam: supportMessages.fromTeam, body: supportMessages.body, createdAt: supportMessages.createdAt };
@@ -17,6 +18,7 @@ export class AdminInboxService {
   constructor(
     @InjectDrizzle() private readonly db: Database,
     private readonly audit: AuditService,
+    private readonly stats: AdminStatsService,
   ) {}
 
   /** Each conversation with its last message; those waiting for an answer first. */
@@ -48,21 +50,24 @@ export class AdminInboxService {
     const { person } = await this.conversation(userId);
     const [message] = await this.db.insert(supportMessages).values({ userId, body, fromTeam: true }).returning(messageColumns);
     await this.audit.record(admin, 'replied in support chat', person.email);
+    this.stats.forget();
     return message!;
   }
 
   async feedback({ show, page }: InboxQuery) {
     const where = show === 'open' ? isNull(feedback.handledAt) : undefined;
-    const rows = await this.db
+    const [rows, [total], ratings] = await Promise.all([
+      this.db
       .select({ id: feedback.id, userId: feedback.userId, email: users.email, source: feedback.source, category: feedback.category, tool: feedback.tool, rating: feedback.rating, message: feedback.message, handledAt: feedback.handledAt, createdAt: feedback.createdAt })
       .from(feedback)
       .innerJoin(users, eq(users.id, feedback.userId))
       .where(where)
       .orderBy(desc(feedback.createdAt))
       .limit(PAGE_SIZE)
-      .offset((page - 1) * PAGE_SIZE);
-    const [total] = await this.db.select({ n: count() }).from(feedback).where(where);
-    const ratings = await this.db.select({ tool: feedback.tool, rating: feedback.rating, n: count() }).from(feedback).groupBy(feedback.tool, feedback.rating);
+      .offset((page - 1) * PAGE_SIZE),
+      this.db.select({ n: count() }).from(feedback).where(where),
+      this.db.select({ tool: feedback.tool, rating: feedback.rating, n: count() }).from(feedback).groupBy(feedback.tool, feedback.rating),
+    ]);
     return { feedback: rows, total: total!.n, pageSize: PAGE_SIZE, ratings: ratings.filter((r) => r.tool && r.rating) };
   }
 
@@ -70,12 +75,15 @@ export class AdminInboxService {
     const rows = await this.db.update(feedback).set({ handledAt: handled ? new Date() : null }).where(eq(feedback.id, id)).returning({ id: feedback.id });
     if (!rows.length) throw new NotFoundException();
     await this.audit.record(admin, handled ? 'marked feedback handled' : 'reopened feedback');
+    this.stats.forget();
   }
 
   async contacts({ show, page }: InboxQuery) {
     const where = show === 'open' ? isNull(contactMessages.handledAt) : undefined;
-    const contacts = await this.db.select().from(contactMessages).where(where).orderBy(desc(contactMessages.createdAt)).limit(PAGE_SIZE).offset((page - 1) * PAGE_SIZE);
-    const [total] = await this.db.select({ n: count() }).from(contactMessages).where(where);
+    const [contacts, [total]] = await Promise.all([
+      this.db.select().from(contactMessages).where(where).orderBy(desc(contactMessages.createdAt)).limit(PAGE_SIZE).offset((page - 1) * PAGE_SIZE),
+      this.db.select({ n: count() }).from(contactMessages).where(where),
+    ]);
     return { contacts, total: total!.n, pageSize: PAGE_SIZE };
   }
 
@@ -83,6 +91,7 @@ export class AdminInboxService {
     const [row] = await this.db.update(contactMessages).set({ handledAt: handled ? new Date() : null }).where(eq(contactMessages.id, id)).returning({ email: contactMessages.email });
     if (!row) throw new NotFoundException();
     await this.audit.record(admin, handled ? 'marked contact message handled' : 'reopened contact message', row.email);
+    this.stats.forget();
   }
 
   async survey() {

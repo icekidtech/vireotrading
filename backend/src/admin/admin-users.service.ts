@@ -28,8 +28,10 @@ export class AdminUsersService {
     if (filter === 'suspended') conditions.push(isNotNull(users.suspendedAt));
     if (filter === 'unconfirmed') conditions.push(isNull(users.emailVerifiedAt));
     const where = and(...conditions);
-    const rows = await this.db.select(columns).from(users).where(where).orderBy(desc(users.createdAt), users.id).limit(PAGE_SIZE).offset((page - 1) * PAGE_SIZE);
-    const [total] = await this.db.select({ n: count() }).from(users).where(where);
+    const [rows, [total]] = await Promise.all([
+      this.db.select(columns).from(users).where(where).orderBy(desc(users.createdAt), users.id).limit(PAGE_SIZE).offset((page - 1) * PAGE_SIZE),
+      this.db.select({ n: count() }).from(users).where(where),
+    ]);
     return { users: rows, total: total!.n, pageSize: PAGE_SIZE };
   }
 
@@ -41,13 +43,15 @@ export class AdminUsersService {
 
   async detail(id: string) {
     const user = await this.find(id);
-    const bySymbol = await this.db.select({ symbol: drawings.symbol, n: count() }).from(drawings).where(eq(drawings.userId, id)).groupBy(drawings.symbol).orderBy(desc(count()));
-    const [indicatorCount] = await this.db.select({ n: count() }).from(indicators).where(eq(indicators.userId, id));
-    const [messageCount] = await this.db.select({ n: count() }).from(supportMessages).where(eq(supportMessages.userId, id));
-    // A sign-in, or a session being renewed, writes a token: the newest one is when the account was last in use.
-    const [seen] = await this.db.select({ at: max(refreshTokens.createdAt) }).from(refreshTokens).where(eq(refreshTokens.userId, id));
-    const accepted = await this.db.select({ document: legalAcceptances.document, version: legalAcceptances.version, acceptedAt: legalAcceptances.acceptedAt }).from(legalAcceptances).where(eq(legalAcceptances.userId, id)).orderBy(desc(legalAcceptances.acceptedAt));
-    const recentFeedback = await this.db.select({ id: feedback.id, tool: feedback.tool, rating: feedback.rating, category: feedback.category, message: feedback.message, createdAt: feedback.createdAt }).from(feedback).where(eq(feedback.userId, id)).orderBy(desc(feedback.createdAt)).limit(10);
+    const [bySymbol, [indicatorCount], [messageCount], [seen], accepted, recentFeedback] = await Promise.all([
+      this.db.select({ symbol: drawings.symbol, n: count() }).from(drawings).where(eq(drawings.userId, id)).groupBy(drawings.symbol).orderBy(desc(count())),
+      this.db.select({ n: count() }).from(indicators).where(eq(indicators.userId, id)),
+      this.db.select({ n: count() }).from(supportMessages).where(eq(supportMessages.userId, id)),
+      // A sign-in, or a session being renewed, writes a token: the newest one is when the account was last in use.
+      this.db.select({ at: max(refreshTokens.createdAt) }).from(refreshTokens).where(eq(refreshTokens.userId, id)),
+      this.db.select({ document: legalAcceptances.document, version: legalAcceptances.version, acceptedAt: legalAcceptances.acceptedAt }).from(legalAcceptances).where(eq(legalAcceptances.userId, id)).orderBy(desc(legalAcceptances.acceptedAt)),
+      this.db.select({ id: feedback.id, tool: feedback.tool, rating: feedback.rating, category: feedback.category, message: feedback.message, createdAt: feedback.createdAt }).from(feedback).where(eq(feedback.userId, id)).orderBy(desc(feedback.createdAt)).limit(10),
+    ]);
     return { user, lastSeenAt: seen?.at ?? null, drawings: bySymbol, indicators: indicatorCount!.n, messages: messageCount!.n, accepted, feedback: recentFeedback };
   }
 

@@ -14,8 +14,10 @@ export class AuditService {
   }
 
   async list(page: number) {
-    const rows = await this.db.select().from(adminActions).orderBy(desc(adminActions.createdAt)).limit(PAGE_SIZE).offset((page - 1) * PAGE_SIZE);
-    const [total] = await this.db.select({ n: count() }).from(adminActions);
+    const [rows, [total]] = await Promise.all([
+      this.db.select().from(adminActions).orderBy(desc(adminActions.createdAt)).limit(PAGE_SIZE).offset((page - 1) * PAGE_SIZE),
+      this.db.select({ n: count() }).from(adminActions),
+    ]);
     return { actions: rows, total: total!.n, pageSize: PAGE_SIZE };
   }
 }
