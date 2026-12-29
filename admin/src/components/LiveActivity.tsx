@@ -7,63 +7,101 @@ import { clock } from "@/lib/format";
 import type { LiveEvent } from "@/lib/types";
 
 const POLL_MS = 10_000;
-/** Without a touch or a key for this long, the page stops asking. */
-const IDLE_MS = 10 * 60_000;
-const KEEP = 60;
+/** Between one new line appearing and the next, when several arrive together. */
+const REVEAL_MS = 450;
+/** How long a new line stays lit. */
+const FLASH_MS = 2_500;
+/** After a long absence this many lines or more arrive at once, and one-by-one would take too long: they are simply added. */
+const QUEUE_LIMIT = 12;
+/** The most lines kept on the page; older ones drop off the bottom. */
+const KEEP = 50;
 
 /**
- * What accounts are doing, as it happens. The newest events arrive with the page, then the page asks for anything newer every
- * 10 seconds while it is on screen and in use (not in a hidden tab, and not after 10 idle minutes). Each ask only carries what is new.
+ * What accounts are doing, as it happens. The latest events arrive with the page and stay: nothing ever clears the list. Every 10
+ * seconds, while the tab is on screen, the page asks for anything newer (the question carries only the newest time it knows), and each new
+ * event slides in at the top one at a time, pushing the older ones down until they fall off the bottom. When the tab comes back to the
+ * front it asks at once, so it catches up.
  */
 export function LiveActivity({ initial, canOpenUsers }: { initial: LiveEvent[]; canOpenUsers: boolean }) {
   const [events, setEvents] = useState(initial);
-  const [paused, setPaused] = useState(false);
+  const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
+  const [offline, setOffline] = useState(false);
   const newest = useRef(initial[0]?.createdAt);
-  const lastTouch = useRef(0);
+  const seen = useRef(new Set(initial.map((event) => event.id)));
+  const queue = useRef<LiveEvent[]>([]);
+  const revealing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => {
-    lastTouch.current = Date.now();
     let stopped = false;
     let busy = false;
+    const timers = new Set<ReturnType<typeof setTimeout>>();
+
+    const unlight = (id: string) => {
+      const timer = setTimeout(() => {
+        timers.delete(timer);
+        setFresh((current) => {
+          const next = new Set(current);
+          next.delete(id);
+          return next;
+        });
+      }, FLASH_MS);
+      timers.add(timer);
+    };
+
+    /** Shows the waiting events one at a time, oldest first, so each one lands on top of the last. */
+    function reveal() {
+      if (stopped || !queue.current.length) {
+        revealing.current = undefined;
+        return;
+      }
+      if (queue.current.length >= QUEUE_LIMIT) {
+        const all = queue.current.splice(0).reverse();
+        setEvents((current) => [...all, ...current].slice(0, KEEP));
+        revealing.current = undefined;
+        return;
+      }
+      const next = queue.current.shift()!;
+      setEvents((current) => [next, ...current].slice(0, KEEP));
+      setFresh((current) => new Set(current).add(next.id));
+      unlight(next.id);
+      revealing.current = setTimeout(reveal, REVEAL_MS);
+    }
 
     async function poll() {
       if (busy || stopped || document.visibilityState !== "visible") return;
-      if (Date.now() - lastTouch.current > IDLE_MS) return setPaused(true);
-      setPaused(false);
       busy = true;
       try {
         const response = await fetch(newest.current ? `/api/live?after=${encodeURIComponent(newest.current)}` : "/api/live", { cache: "no-store" });
-        if (!response.ok) return;
-        const { events: fresh } = (await response.json()) as { events: LiveEvent[] };
-        if (!fresh.length || stopped) return;
-        setEvents((current) => {
-          const known = new Set(current.map((event) => event.id));
-          const added = fresh.filter((event) => !known.has(event.id));
-          if (!added.length) return current;
-          newest.current = added[0]!.createdAt > (current[0]?.createdAt ?? "") ? added[0]!.createdAt : current[0]!.createdAt;
-          return [...added, ...current].slice(0, KEEP);
-        });
+        if (!response.ok) throw new Error(String(response.status));
+        const { events: latest } = (await response.json()) as { events: LiveEvent[] };
+        if (stopped) return;
+        setOffline(false);
+        // The answer is newest first; the ones not shown yet go in the queue oldest first.
+        const unseen = latest.filter((event) => !seen.current.has(event.id)).reverse();
+        if (!unseen.length) return;
+        for (const event of unseen) seen.current.add(event.id);
+        newest.current = unseen[unseen.length - 1]!.createdAt;
+        queue.current.push(...unseen);
+        if (revealing.current === undefined) reveal();
       } catch {
-        // Offline for a moment: the next ask tries again.
+        // Offline for a moment, or signed out: say so, and the next ask tries again.
+        if (!stopped) setOffline(true);
       } finally {
         busy = false;
       }
     }
 
-    const timer = window.setInterval(poll, POLL_MS);
-    const touch = () => {
-      const wasIdle = Date.now() - lastTouch.current > IDLE_MS;
-      lastTouch.current = Date.now();
-      if (wasIdle) void poll();
-    };
-    const visible = () => document.visibilityState === "visible" && void poll();
-    for (const name of ["pointerdown", "keydown", "scroll"]) window.addEventListener(name, touch, { passive: true });
-    document.addEventListener("visibilitychange", visible);
+    void poll();
+    const timer = setInterval(poll, POLL_MS);
+    const onVisible = () => void poll();
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       stopped = true;
-      window.clearInterval(timer);
-      for (const name of ["pointerdown", "keydown", "scroll"]) window.removeEventListener(name, touch);
-      document.removeEventListener("visibilitychange", visible);
+      clearInterval(timer);
+      clearTimeout(revealing.current);
+      revealing.current = undefined;
+      for (const pending of timers) clearTimeout(pending);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, []);
 
@@ -71,14 +109,14 @@ export function LiveActivity({ initial, canOpenUsers }: { initial: LiveEvent[]; 
     <section className="card live" aria-labelledby="live-title">
       <div className="head">
         <h2 id="live-title">Live activity</h2>
-        <span className={paused ? "livetag off" : "livetag"}>{paused ? "Paused: touch the page to resume" : "Live · updates every 10 seconds"}</span>
+        <span className={offline ? "livetag off" : "livetag"}>{offline ? "Reconnecting…" : "Live · updates every 10 seconds"}</span>
       </div>
       {events.length ? (
-        <ul className="feed" aria-live="off">
+        <ul className="feed">
           {events.map((event) => {
             const { who, what } = describe(event);
             return (
-              <li key={event.id}>
+              <li key={event.id} className={fresh.has(event.id) ? "fresh" : undefined}>
                 <span className={`dot ${TONE[event.kind] ?? "plain"}`} aria-hidden="true" />
                 <span className="line">
                   {canOpenUsers && event.userId ? <Link href={`/users/${event.userId}`}>{who}</Link> : <strong>{who}</strong>} {what}

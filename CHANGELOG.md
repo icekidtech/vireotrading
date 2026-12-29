@@ -19,7 +19,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how entries and commit messages are w
   activity** panel at the bottom shows what accounts do as it happens (signed up, signed in, changed or reset a password,
   confirmed their email, wrote in the chat, sent feedback or a contact message, took the survey, deleted their account). It only
   carries the kind of thing and who, never what anyone typed, keeps 30 days, and asks for news every 10 seconds while the tab is
-  open and in use. New permission `activity:read` for it. "Online" means a request in the last 5 minutes (new `last_seen_at`,
+  open. The feed starts with the last 30 days of what is already on record (sign-ups, confirmed emails, chat messages, feedback, contact messages, survey answers), never clears, and new events slide in at the top one at a time while the older ones are pushed down. New permission `activity:read` for it. "Online" means a request in the last 5 minutes (new `last_seen_at`,
   written at most once a minute). Run `pnpm migrate`.
 - **Admin menu on a computer** redesigned: an icon on every link, the links grouped under small headings (People, Inbox, Insights, Admin),
   the open page highlighted, and a card at the bottom with who is signed in and a Sign out button. **Settings** (under Admin, for every admin) holds your own
