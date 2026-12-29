@@ -12,7 +12,6 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { PasswordHasher } from '@nestjs/authentication';
 import pg from 'pg';
@@ -40,25 +39,53 @@ if (/^(true|1|yes|on)$/i.test(process.env.DATABASE_SSL ?? '')) {
   ssl = { rejectUnauthorized: true, ...(ca && { ca: ca.startsWith('-----BEGIN') ? ca.replace(/\\n/g, '\n') : readFileSync(resolve(root, ca), 'utf8') }) };
 }
 
-const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
-const ask = (question) => new Promise((done) => rl.question(question, done));
-
-/** Reads a line without showing it. */
-function askHidden(question) {
+/**
+ * Reads one line from the keyboard. With `hidden`, nothing is shown while typing (a password). Written by hand rather than with
+ * readline, which redraws the line when its output is muted and so wipes the question that was just printed.
+ */
+function read(question, { hidden = false } = {}) {
   return new Promise((done) => {
-    const original = rl._writeToOutput;
+    const input = process.stdin;
     process.stdout.write(question);
-    rl._writeToOutput = () => {};
-    rl.question('', (answer) => {
-      rl._writeToOutput = original;
+    input.setRawMode?.(true);
+    input.setEncoding('utf8');
+    input.resume();
+    let text = '';
+    const finish = () => {
+      input.off('data', onData);
+      input.setRawMode?.(false);
+      input.pause();
       process.stdout.write('\n');
-      done(answer);
-    });
+      done(text);
+    };
+    const onData = (chunk) => {
+      for (const character of chunk) {
+        if (character === '\r' || character === '\n') return finish();
+        if (character === '\u0003') {
+          process.stdout.write('\n');
+          process.exit(130); // Ctrl+C
+        }
+        if (character === '\u007f' || character === '\b') {
+          if (text) {
+            text = text.slice(0, -1);
+            if (!hidden) process.stdout.write('\b \b');
+          }
+        } else if (character >= ' ') {
+          text += character;
+          if (!hidden) process.stdout.write(character);
+        }
+      }
+    };
+    input.on('data', onData);
   });
 }
 
+const ask = (question) => read(question);
+const askHidden = (question) => read(question, { hidden: true });
+
 async function askPassword() {
-  const password = await askHidden(`Password (at least ${MIN_PASSWORD_LENGTH} characters): `);
+  console.log(`\nNow choose a password for this account: at least ${MIN_PASSWORD_LENGTH} characters. Nothing shows on screen while you type it. That is normal.`);
+  const password = await askHidden('Password: ');
   if (password.length < MIN_PASSWORD_LENGTH || password.length > 128) fail(`The password must be ${MIN_PASSWORD_LENGTH} to 128 characters.`);
   if (password !== (await askHidden('Type it again: '))) fail('The two passwords are not the same.');
   return password;
@@ -96,6 +123,5 @@ try {
     console.log(`\nThe password for ${email} is changed, and they are signed out everywhere.`);
   }
 } finally {
-  rl.close();
   await client.end();
 }

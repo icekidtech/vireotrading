@@ -8,15 +8,15 @@ export function AcceptForm({ token }: { token: string }) {
   return (
     <form action={action} className="card">
       <h1>Choose your password</h1>
-      <p className="muted">Use at least 12 characters. A long phrase you will remember is better than a short complicated one.</p>
+      <p className="muted">Use at least 8 characters. A longer phrase you will remember is stronger than a short complicated one.</p>
       <input type="hidden" name="token" value={token} />
       <label>
         Password
-        <input name="password" type="password" autoComplete="new-password" minLength={12} maxLength={128} required />
+        <input name="password" type="password" autoComplete="new-password" minLength={8} maxLength={128} required />
       </label>
       <label>
         Type it again
-        <input name="confirmPassword" type="password" autoComplete="new-password" minLength={12} maxLength={128} required />
+        <input name="confirmPassword" type="password" autoComplete="new-password" minLength={8} maxLength={128} required />
       </label>
       {error ? <p className="error" role="alert">{error}</p> : null}
       <button className="button" type="submit" disabled={pending}>

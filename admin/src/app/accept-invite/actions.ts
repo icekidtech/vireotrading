@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { clientIp } from "@/lib/api";
 import { backendFetch } from "@/lib/backend";
 
-const MIN_PASSWORD_LENGTH = 12; // the backend enforces it too
+const MIN_PASSWORD_LENGTH = 8; // the backend enforces it too
 
 export async function acceptInvite(_previous: string | null, form: FormData): Promise<string> {
   const token = String(form.get("token") ?? "");

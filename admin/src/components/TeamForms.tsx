@@ -140,18 +140,18 @@ export function PasswordForm() {
   return (
     <form action={action} className="card wide">
       <h2>Change your password</h2>
-      <p className="muted">Use at least 12 characters. Your other browsers are signed out when you change it.</p>
+      <p className="muted">Use at least 8 characters. Your other browsers are signed out when you change it.</p>
       <label>
         Current password
         <input name="currentPassword" type="password" autoComplete="current-password" required />
       </label>
       <label>
         New password
-        <input name="newPassword" type="password" autoComplete="new-password" minLength={12} maxLength={128} required />
+        <input name="newPassword" type="password" autoComplete="new-password" minLength={8} maxLength={128} required />
       </label>
       <label>
         Type it again
-        <input name="confirmPassword" type="password" autoComplete="new-password" minLength={12} maxLength={128} required />
+        <input name="confirmPassword" type="password" autoComplete="new-password" minLength={8} maxLength={128} required />
       </label>
       <div className="row">
         <button className="button" type="submit" disabled={pending}>Change password</button>
