@@ -24,8 +24,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how entries and commit messages are w
 - **Admin menu on a computer** redesigned: an icon on every link, the links grouped under small headings (People, Inbox, Insights, Admin),
   the open page highlighted, and a card at the bottom with who is signed in and a Sign out button. **Settings** (under Admin, for every admin) holds your own
   account: change your name, change your password, and sign out your other browsers.
-- **Admin Users page** redesigned: six figure cards (total, verified, unconfirmed, suspended, online now, new this week) that
-  double as filters, tabs and a search, avatars, a Last active column, and a footer with Previous and Next and a choice of 25, 50 or
+- **Admin Users page** redesigned: six figure cards (total, verified, unconfirmed, suspended, online now, new this week; Suspended and
+  New this week open a page listing those accounts in full, the others are figures only), filter tabs and a search, avatars, a Last active column, and a footer with Previous and Next and a choice of 25, 50 or
   100 rows per page. The backend takes `pageSize` of 25, 50 or 100 and the filters `confirmed`, `unconfirmed`, `suspended`, `online`
   and `new`, and sends the card figures with the list.
 - **Admin on a phone:** a bottom bar (Overview, Users, Support, Feedback, More) that stays put while you scroll, with the rest

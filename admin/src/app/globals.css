@@ -304,8 +304,10 @@ a.stat:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)
 @media (max-width: 520px) { .details > div { grid-template-columns: minmax(0, 1fr); gap: 2px; } .details dt { padding-top: 0; } }
 
 /* Users list: a toolbar (filters and search), the table, and a footer with Previous, Next and rows per page. */
-a.stat.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
 .list { gap: 14px; }
+/* A card that leads somewhere says so; one that is only a figure does not react at all. */
+.stat .more { margin-top: 4px; color: var(--accent); font-size: 12.5px; font-weight: 600; }
+a.stat.link:hover .more { text-decoration: underline; }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .segments { display: flex; max-width: 100%; gap: 4px; padding: 4px; overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); }
 .segments a { padding: 6px 12px; border-radius: 8px; color: var(--muted); font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap; }

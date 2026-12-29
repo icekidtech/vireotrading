@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ListFooter } from "@/components/ListFooter";
+import { UsersTable } from "@/components/UsersTable";
 import { read, requirePermission } from "@/lib/api";
-import { pageNumber, when } from "@/lib/format";
+import { pageNumber } from "@/lib/format";
 import type { Account, Page, UserStats } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Users" };
@@ -30,13 +31,14 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
 
   // A link to the list with only the filter changed: the search and the page size stay, the page starts over.
   const show = (value: string) => `?${new URLSearchParams({ ...(q ? { q } : {}), filter: value, pageSize })}`;
-  const cards: [string, number, string, string][] = [
-    ["Total users", stats.total, "everyone who has signed up", "all"],
-    ["Verified", stats.confirmed, "confirmed their email", "confirmed"],
-    ["Unconfirmed", stats.unconfirmed, "not confirmed yet", "unconfirmed"],
-    ["Suspended", stats.suspended, "cannot sign in", "suspended"],
-    ["Online now", stats.online, "active in the last 5 minutes", "online"],
-    ["New this week", stats.newThisWeek, "joined in the last 7 days", "new"],
+  // Four are figures only (the list below already has its own tabs). Two lead to a page that lists those accounts in full.
+  const cards: { label: string; value: number; note: string; href?: string }[] = [
+    { label: "Total users", value: stats.total, note: "everyone who has signed up" },
+    { label: "Verified", value: stats.confirmed, note: "confirmed their email" },
+    { label: "Unconfirmed", value: stats.unconfirmed, note: "not confirmed yet" },
+    { label: "Suspended", value: stats.suspended, note: "cannot sign in", href: "/users/suspended" },
+    { label: "Online now", value: stats.online, note: "active in the last 5 minutes" },
+    { label: "New this week", value: stats.newThisWeek, note: "joined in the last 7 days", href: "/users/new" },
   ];
 
   return (
@@ -47,13 +49,22 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
       </div>
 
       <section className="stats even" aria-label="Account figures">
-        {cards.map(([label, value, note, target]) => (
-          <Link key={label} href={show(target)} className={`stat${filter === target && target !== "all" ? " active" : ""}`}>
-            <h2>{label}</h2>
-            <p className="figure">{figure(value)}</p>
-            <p className="muted">{note}</p>
-          </Link>
-        ))}
+        {cards.map(({ label, value, note, href }) =>
+          href ? (
+            <Link key={label} href={href} className="stat link">
+              <h2>{label}</h2>
+              <p className="figure">{figure(value)}</p>
+              <p className="muted">{note}</p>
+              <span className="more" aria-hidden="true">View all →</span>
+            </Link>
+          ) : (
+            <div key={label} className="stat">
+              <h2>{label}</h2>
+              <p className="figure">{figure(value)}</p>
+              <p className="muted">{note}</p>
+            </div>
+          ),
+        )}
       </section>
 
       <section className="card list" aria-label="Accounts">
@@ -76,43 +87,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
 
         {params.deleted ? <p role="status">The account was deleted.</p> : null}
 
-        {data.users.length ? (
-          <div className="scroll">
-            <table className="users">
-              <thead>
-                <tr><th>Account</th><th>Status</th><th className="wide-only">Last active</th><th className="wide-only">Joined</th></tr>
-              </thead>
-              <tbody>
-                {data.users.map((u) => {
-                  const online = Boolean(u.online);
-                  return (
-                    <tr key={u.id}>
-                      <td>
-                        <Link href={`/users/${u.id}`} className="person">
-                          <span className="avatar small" aria-hidden="true">{(u.name ?? u.email).trim().charAt(0).toUpperCase()}</span>
-                          <span>
-                            <span className="who">{u.name ?? u.email}</span>
-                            {u.name ? <span className="muted sub">{u.email}</span> : null}
-                            <span className="muted sub phone-only">Joined {when(u.createdAt)}</span>
-                          </span>
-                        </Link>
-                      </td>
-                      <td>
-                        {online ? <span className="tag good">Online</span> : null}
-                        {u.suspendedAt ? <span className="tag bad">Suspended</span> : null}
-                        <span className={u.emailVerifiedAt ? "tag" : "tag warn"}>{u.emailVerifiedAt ? "Verified" : "Unconfirmed"}</span>
-                      </td>
-                      <td className="wide-only muted">{online ? "Now" : when(u.lastSeenAt)}</td>
-                      <td className="wide-only muted">{when(u.createdAt)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <p className="muted empty">{q || filter !== "all" ? "No accounts match." : "No accounts yet."}</p>
-        )}
+        <UsersTable users={data.users} empty={q || filter !== "all" ? "No accounts match." : "No accounts yet."} />
 
         <ListFooter page={page} total={data.total} pageSize={data.pageSize} />
       </section>
