@@ -1,4 +1,5 @@
-import { boolean, index, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 export const users = pgTable('users', {
   id: uuid().primaryKey().defaultRandom(),
@@ -7,8 +8,6 @@ export const users = pgTable('users', {
   /** The person's full name, as they gave it (checked by users/names.ts). Null for accounts made before names were asked for. */
   name: text(),
   passwordHash: text('password_hash').notNull(),
-  /** `admin` opens the admin dashboard. Granted by another admin, or with `pnpm admin:grant`. */
-  role: text().$type<'user' | 'admin'>().notNull().default('user'),
   /** Set while an admin has suspended the account: it cannot sign in or use anything. */
   suspendedAt: timestamp('suspended_at', { withTimezone: true }),
   /** Set when the user closed the "confirm your email" bar. They can still confirm from Settings. */
@@ -303,4 +302,96 @@ export const adminActions = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('admin_actions_created_at_idx').on(t.createdAt)],
+);
+
+/**
+ * Named sets of permissions that the super admin makes once and gives to several admins (for example "Support": read and reply
+ * in the chat). An admin's permissions are their role's plus any extra ones ticked for them alone.
+ */
+export const adminRoles = pgTable(
+  'admin_roles',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    /** Stored as typed; the unique index on lower(name) stops two roles that differ only by capital letters. */
+    name: text().notNull(),
+    permissions: text().array().notNull().default([]),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [uniqueIndex('admin_roles_name_idx').on(sql`lower(${t.name})`)],
+);
+
+/**
+ * The people who run the product. A different kind of account from `users`, in a different table with its own sessions: an admin's
+ * email and password open nothing in the product, and a trader's open nothing here. Only the super admin, made by a script run on a
+ * trusted computer (scripts/super-admin.mjs), can create the others.
+ */
+export const admins = pgTable('admins', {
+  id: uuid().primaryKey().defaultRandom(),
+  /** Stored lower-cased. */
+  email: text().notNull().unique(),
+  name: text().notNull(),
+  /** Null until the person accepts their invitation and chooses a password. */
+  passwordHash: text('password_hash'),
+  /** The super admin can do everything, including managing the other admins. There is no way to become one except the script. */
+  isSuper: boolean('is_super').notNull().default(false),
+  roleId: uuid('role_id').references(() => adminRoles.id, {
+    onDelete: 'restrict',
+  }),
+  /** Permissions ticked for this person alone, on top of their role's. */
+  extraPermissions: text('extra_permissions').array().notNull().default([]),
+  suspendedAt: timestamp('suspended_at', { withTimezone: true }),
+  /** Wrong passwords in a row; reset by a correct one. */
+  failedSignIns: integer('failed_sign_ins').notNull().default(0),
+  lockedUntil: timestamp('locked_until', { withTimezone: true }),
+  lastSignInAt: timestamp('last_sign_in_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+/** One signed-in admin browser. Only a hash of the token is kept, so a copy of this table cannot be used to sign in. */
+export const adminSessions = pgTable(
+  'admin_sessions',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    adminId: uuid('admin_id')
+      .notNull()
+      .references(() => admins.id, { onDelete: 'cascade' }),
+    tokenHash: text('token_hash').notNull().unique(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    /** The most the session can last, however busy. */
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [index('admin_sessions_admin_id_idx').on(t.adminId)],
+);
+
+/** The emailed link that lets a new admin (or one who lost access) choose a password. Single use, and only its hash is kept. */
+export const adminInvites = pgTable(
+  'admin_invites',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    adminId: uuid('admin_id')
+      .notNull()
+      .references(() => admins.id, { onDelete: 'cascade' }),
+    tokenHash: text('token_hash').notNull().unique(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index('admin_invites_admin_id_idx').on(t.adminId)],
 );

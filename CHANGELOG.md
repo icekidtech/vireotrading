@@ -8,10 +8,19 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how entries and commit messages are w
 
 ### Added
 - An **admin dashboard**, a separate Next.js app in `admin/`: overview counts and sign-ups, accounts (search, suspend,
-  sign out everywhere, confirm an email, make or remove an admin, delete), the support chat with replies, feedback and
-  contact messages to mark handled, survey totals with a CSV download, system health and a log of what admins did.
-  Only accounts with the admin role get in: run `pnpm migrate`, then `pnpm admin:grant <email>` in `backend/`. Backend
-  routes are under `/admin`. A suspended account is signed out at once and told so at sign-in.
+  sign out everywhere, confirm an email, delete), the support chat with replies, feedback and contact messages to mark
+  handled, survey totals with a CSV download, system health and a log of what admins did.
+- **Admins are their own kind of account**, not a flag on a trader's: a separate table, separate sessions and sign-in
+  (`/admin/auth/login`), so an admin's email and password open nothing in the product and a trader's open nothing in the
+  admin. The `role` column on users is gone, so no one can be promoted from there.
+- **Super admin**: created only with `pnpm super-admin create` on a trusted computer (a script that is not part of the build
+  and not uploaded to Vercel). `reset-password` and `list` are there too. There is no route that makes one.
+- **Roles and permissions**: the super admin invites each admin by email (a single-use link to choose their own password,
+  valid for 48 hours), gives them a saved role and/or individual permissions (read and write per area, delete accounts on its
+  own), and can suspend, delete or re-invite them. Every `/admin` route names the permission it needs and a route with no rule
+  is refused; permissions are read on each request, so changes apply at once. Sign-in is limited (8 tries per 15 minutes, and
+  a 15 minute lock after 5 wrong passwords), sessions end after an hour idle or 12 hours, and everything is in the activity log.
+  New setting `ADMIN_URL` (where invitation links lead). Run `pnpm migrate` before using it.
 - Backend can run on Vercel: `api/index.js` and `src/serverless.ts` run the compiled build as one function, `vercel.json` sets the build, the backend is packed into one file (`scripts/bundle-serverless.mjs`) because Vercel refuses `require()` of ES modules, the migrations run from the build on production deploys only (`scripts/vercel-build.mjs`, on the same address with the Session pooler port), and `GET /news/refresh` (guarded by `CRON_SECRET`) replaces the news timer. On Vercel the live price connections are not opened, and the database pool is smaller.
 
 ### Added

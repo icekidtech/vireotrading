@@ -17,7 +17,6 @@ export interface User {
   createdAt: Date;
   /** True once the owner has proved control of the address. */
   emailVerified: boolean;
-  role: 'user' | 'admin';
   suspended: boolean;
   /** The colour theme the user chose. */
   theme: Theme;
@@ -41,7 +40,6 @@ const publicColumns = {
   name: users.name,
   createdAt: users.createdAt,
   emailVerifiedAt: users.emailVerifiedAt,
-  role: users.role,
   suspendedAt: users.suspendedAt,
   theme: users.theme,
   verifyBannerDismissedAt: users.verifyBannerDismissedAt,
@@ -58,7 +56,6 @@ function toUser(row: {
   name: string | null;
   createdAt: Date;
   emailVerifiedAt: Date | null;
-  role: 'user' | 'admin';
   suspendedAt: Date | null;
   theme: string;
   verifyBannerDismissedAt: Date | null;
@@ -74,7 +71,6 @@ function toUser(row: {
     name: row.name,
     createdAt: row.createdAt,
     emailVerified: row.emailVerifiedAt !== null,
-    role: row.role,
     suspended: row.suspendedAt !== null,
     // The column is free text; a value we no longer offer falls back to the default instead of breaking the app.
     theme: isTheme(row.theme) ? row.theme : DEFAULT_THEME,

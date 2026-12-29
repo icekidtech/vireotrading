@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import { Pager } from "@/components/Parts";
-import { read, requireAdmin } from "@/lib/api";
+import { read, requirePermission } from "@/lib/api";
 import { pageNumber, when } from "@/lib/format";
 import type { ActivityEntry, Page } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Activity" };
 
 export default async function ActivityPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  await requireAdmin();
+  await requirePermission("audit:read");
   const page = pageNumber((await searchParams).page);
   const data = await read<Page & { actions: ActivityEntry[] }>(`/admin/activity?page=${page}`);
   return (

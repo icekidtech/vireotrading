@@ -3,14 +3,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ReplyForm } from "@/components/Forms";
 import { Refresh } from "@/components/Refresh";
-import { read, requireAdmin } from "@/lib/api";
+import { can, read, requirePermission } from "@/lib/api";
 import { when } from "@/lib/format";
 import type { ChatMessage } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Conversation" };
 
 export default async function ConversationPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireAdmin();
+  const admin = await requirePermission("support:read");
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const { person, messages } = await read<{ person: { id: string; email: string; name: string | null }; messages: ChatMessage[] }>(`/admin/conversations/${id}`);
@@ -31,7 +31,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
             </div>
           ))}
         </div>
-        <ReplyForm id={person.id} />
+        {can(admin, "support:write") ? <ReplyForm id={person.id} /> : <p className="muted">You can read this conversation but not reply to it.</p>}
       </section>
     </>
   );

@@ -5,7 +5,7 @@ export const PAGE_SIZE = 25;
 
 export const idSchema = z.uuid();
 const page = z.coerce.number().int().min(1).max(10_000).default(1);
-export const usersQuerySchema = z.object({ q: z.string().trim().max(100).optional(), filter: z.enum(['all', 'admins', 'suspended', 'unconfirmed']).default('all'), page });
+export const usersQuerySchema = z.object({ q: z.string().trim().max(100).optional(), filter: z.enum(['all', 'suspended', 'unconfirmed']).default('all'), page });
 export type UsersQuery = z.infer<typeof usersQuerySchema>;
 export const inboxQuerySchema = z.object({ show: z.enum(['open', 'all']).default('open'), page });
 export type InboxQuery = z.infer<typeof inboxQuerySchema>;
@@ -15,5 +15,25 @@ export const replySchema = z.object({ body: z.string().trim().min(1).max(MAX_MES
 export type ReplyBody = z.infer<typeof replySchema>;
 export const handledSchema = z.object({ handled: z.boolean() });
 export type HandledBody = z.infer<typeof handledSchema>;
-export const roleSchema = z.object({ role: z.enum(['user', 'admin']) });
-export type RoleBody = z.infer<typeof roleSchema>;
+
+/** Admin passwords are held to a higher bar than traders'. The same number is in scripts/super-admin.mjs. */
+export const ADMIN_MIN_PASSWORD_LENGTH = 8;
+const email = z.string().trim().toLowerCase().max(254).pipe(z.email());
+const adminPassword = z.string().min(ADMIN_MIN_PASSWORD_LENGTH, `Use at least ${ADMIN_MIN_PASSWORD_LENGTH} characters`).max(128);
+
+export const adminLoginSchema = z.object({ email, password: z.string().min(1).max(128) });
+export type AdminLoginBody = z.infer<typeof adminLoginSchema>;
+export const acceptInviteSchema = z.object({ token: z.string().min(20).max(200), password: adminPassword });
+export type AcceptInviteBody = z.infer<typeof acceptInviteSchema>;
+export const changeAdminPasswordSchema = z.object({ currentPassword: z.string().min(1).max(128), newPassword: adminPassword });
+export type ChangeAdminPasswordBody = z.infer<typeof changeAdminPasswordSchema>;
+
+const personName = z.string().trim().min(2).max(80);
+const permissionList = z.array(z.string().max(40)).max(40).default([]);
+const roleName = z.string().trim().min(2).max(40);
+export const createAdminSchema = z.object({ email, name: personName, roleId: z.uuid().nullable().default(null), permissions: permissionList });
+export type CreateAdminBody = z.infer<typeof createAdminSchema>;
+export const updateAdminSchema = z.object({ name: personName.optional(), roleId: z.uuid().nullable().optional(), permissions: permissionList.optional() });
+export type UpdateAdminBody = z.infer<typeof updateAdminSchema>;
+export const roleBodySchema = z.object({ name: roleName, permissions: permissionList });
+export type RoleBody = z.infer<typeof roleBodySchema>;

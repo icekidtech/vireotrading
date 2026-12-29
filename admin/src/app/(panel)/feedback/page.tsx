@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { HandledButton, Pager, Tabs } from "@/components/Parts";
-import { read, requireAdmin } from "@/lib/api";
+import { can, read, requirePermission } from "@/lib/api";
 import { pageNumber, toolName, when } from "@/lib/format";
 import type { FeedbackItem, Page } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Feedback" };
 
 export default async function FeedbackPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  await requireAdmin();
+  const admin = await requirePermission("feedback:read");
   const params = await searchParams;
   const show = params.show === "all" ? "all" : "open";
   const page = pageNumber(params.page);
@@ -42,7 +42,7 @@ export default async function FeedbackPage({ searchParams }: { searchParams: Pro
               {f.category ? <span className="tag">{toolName(f.category)}</span> : null}
               <Link href={`/users/${f.userId}`}>{f.email}</Link> <span className="muted">{when(f.createdAt)}</span>
             </p>
-            <HandledButton kind="feedback" id={f.id} handled={Boolean(f.handledAt)} />
+            {can(admin, "feedback:write") ? <HandledButton kind="feedback" id={f.id} handled={Boolean(f.handledAt)} /> : null}
           </div>
           {f.message ? <p className="quote">{f.message}</p> : null}
         </section>

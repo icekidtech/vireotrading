@@ -70,6 +70,17 @@ const requestPath = (context: ExecutionContext) => context.switchToHttp().getReq
             return `${req.ip}|${email}`;
           },
         },
+        // Admin sign-in: tighter than the product's, and counted per IP and email as well.
+        {
+          name: 'adminLogin',
+          ttl: 15 * 60_000,
+          limit: 8,
+          skipIf: (c) => requestPath(c) !== '/admin/auth/login',
+          getTracker: (req) => {
+            const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase().slice(0, 254) : '';
+            return `${req.ip}|${email}`;
+          },
+        },
         // Sign-in attempts per IP *and* email, so a single account can't be guessed at from one place.
         {
           name: 'login',

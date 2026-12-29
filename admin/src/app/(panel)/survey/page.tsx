@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import { Bars } from "@/components/Parts";
-import { read, requireAdmin } from "@/lib/api";
+import { read, requirePermission } from "@/lib/api";
 import { QUESTIONS } from "@/lib/survey";
 import type { SurveyResponse } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Survey" };
 
 export default async function SurveyPage() {
-  await requireAdmin();
+  await requirePermission("survey:read");
   const { responses } = await read<{ responses: SurveyResponse[] }>("/admin/survey");
   return (
     <>

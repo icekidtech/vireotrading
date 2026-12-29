@@ -89,3 +89,10 @@ label { display: flex; flex-direction: column; gap: 4px; }
   .account { margin-top: 8px; }
   .main { padding: 16px; }
 }
+
+/* Permissions: a tick list in two columns, each with what it allows in plain words. */
+.perms { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 6px 16px; margin: 0; padding: 0; border: 0; }
+.perms legend { padding: 0; font-weight: 600; }
+.tick { display: flex; flex-direction: row; align-items: flex-start; gap: 8px; }
+.tick input { margin-top: 3px; }
+.wide { width: min(100%, 560px); }

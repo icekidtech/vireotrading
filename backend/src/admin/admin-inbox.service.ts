@@ -3,7 +3,7 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { asc, count, desc, eq, isNull } from 'drizzle-orm';
 import type { Database } from '../db/database.js';
 import { contactMessages, feedback, supportMessages, surveyResponses, users } from '../db/schema.js';
-import type { User } from '../users/users.repository.js';
+import type { AdminContext } from './admin-context.js';
 import { PAGE_SIZE, type InboxQuery } from './admin.schemas.js';
 import { AuditService } from './audit.service.js';
 
@@ -44,7 +44,7 @@ export class AdminInboxService {
   }
 
   /** The team answers conversations; it does not open them. */
-  async reply(admin: User, userId: string, body: string) {
+  async reply(admin: AdminContext, userId: string, body: string) {
     const { person } = await this.conversation(userId);
     const [message] = await this.db.insert(supportMessages).values({ userId, body, fromTeam: true }).returning(messageColumns);
     await this.audit.record(admin, 'replied in support chat', person.email);
@@ -66,7 +66,7 @@ export class AdminInboxService {
     return { feedback: rows, total: total!.n, pageSize: PAGE_SIZE, ratings: ratings.filter((r) => r.tool && r.rating) };
   }
 
-  async setFeedbackHandled(admin: User, id: string, handled: boolean): Promise<void> {
+  async setFeedbackHandled(admin: AdminContext, id: string, handled: boolean): Promise<void> {
     const rows = await this.db.update(feedback).set({ handledAt: handled ? new Date() : null }).where(eq(feedback.id, id)).returning({ id: feedback.id });
     if (!rows.length) throw new NotFoundException();
     await this.audit.record(admin, handled ? 'marked feedback handled' : 'reopened feedback');
@@ -79,7 +79,7 @@ export class AdminInboxService {
     return { contacts, total: total!.n, pageSize: PAGE_SIZE };
   }
 
-  async setContactHandled(admin: User, id: string, handled: boolean): Promise<void> {
+  async setContactHandled(admin: AdminContext, id: string, handled: boolean): Promise<void> {
     const [row] = await this.db.update(contactMessages).set({ handledAt: handled ? new Date() : null }).where(eq(contactMessages.id, id)).returning({ email: contactMessages.email });
     if (!row) throw new NotFoundException();
     await this.audit.record(admin, handled ? 'marked contact message handled' : 'reopened contact message', row.email);

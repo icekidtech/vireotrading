@@ -7,6 +7,7 @@ import type { Env } from '../config/env.js';
 import type { Database } from '../db/database.js';
 import { contactMessages, drawings, feedback, indicators, newsItems, refreshTokens, supportMessages, surveyResponses, users } from '../db/schema.js';
 import { EmailService } from '../email/email.service.js';
+import type { Permission } from './permissions.js';
 
 export const SIGNUP_DAYS = 30;
 const DAY_MS = 86_400_000;
@@ -19,6 +20,21 @@ export class AdminStatsService {
     private readonly config: ConfigService<Env, true>,
     private readonly email: EmailService,
   ) {}
+
+  /** What is waiting for the team, for the badges in the menu. Only the kinds the caller may read are counted. */
+  async waiting(can: (permission: Permission) => boolean) {
+    const chats = can('support:read')
+      ? (
+          await this.db
+            .selectDistinctOn([supportMessages.userId], { fromTeam: supportMessages.fromTeam })
+            .from(supportMessages)
+            .orderBy(asc(supportMessages.userId), desc(supportMessages.createdAt))
+        ).filter((m) => !m.fromTeam).length
+      : 0;
+    const [openFeedback] = can('feedback:read') ? await this.db.select({ n: count() }).from(feedback).where(isNull(feedback.handledAt)) : [{ n: 0 }];
+    const [openContacts] = can('contacts:read') ? await this.db.select({ n: count() }).from(contactMessages).where(isNull(contactMessages.handledAt)) : [{ n: 0 }];
+    return { chats, feedback: openFeedback!.n, contacts: openContacts!.n };
+  }
 
   async overview() {
     const now = Date.now();

@@ -1,107 +1,276 @@
+import { PasswordHasher } from '@nestjs/authentication';
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { users } from '../src/db/schema.js';
-import { ACCEPTED, createApp } from './create-app.js';
+import { AdminSessionsService } from '../src/admin/admin-sessions.service.js';
+import { adminSessions, admins } from '../src/db/schema.js';
+import { ACCEPTED, createApp, tokenFromEmail } from './create-app.js';
 
 const password = 'a-long-test-password-1';
+const adminPassword = 'a-long-admin-password-1';
 
 describe('admin (e2e)', () => {
   let ctx: Awaited<ReturnType<typeof createApp>>;
-  let admin: { Authorization: string };
   let trader: { Authorization: string };
   let traderId: string;
-  let adminId: string;
   let traderRefresh: string;
+  let boss: { Authorization: string }; // the super admin
   const http = () => request(ctx.app.getHttpServer());
+  const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
 
-  async function signIn(email: string) {
+  async function signInTrader(email: string) {
     const made = await http().post('/auth/register').send({ email, password, ...ACCEPTED }).expect(201);
-    return { headers: { Authorization: `Bearer ${made.body.accessToken}` }, id: made.body.user.id as string, refresh: made.body.refreshToken as string };
+    return { headers: bearer(made.body.accessToken), id: made.body.user.id as string, refresh: made.body.refreshToken as string, token: made.body.accessToken as string };
+  }
+
+  /** The super admin is made the way it is in real life: outside the app (here, straight into the table, as the script does). */
+  async function makeSuper(email: string) {
+    const passwordHash = await ctx.app.get(PasswordHasher).hash(adminPassword);
+    await ctx.db.insert(admins).values({ email, name: 'The Boss', passwordHash, isSuper: true });
+  }
+
+  function adminLogin(email: string, pass = adminPassword) {
+    return http().post('/admin/auth/login').send({ email, password: pass });
+  }
+
+  /**
+   * A session for an admin, made directly. Signing in over HTTP is limited to 8 tries in 15 minutes per person (as it should be),
+   * so only the tests about signing in do that; the rest start from a session.
+   */
+  async function signInAdmin(email: string) {
+    const [admin] = await ctx.db.select({ id: admins.id }).from(admins).where(eq(admins.email, email));
+    return bearer((await ctx.app.get(AdminSessionsService).create(admin!.id)).token);
+  }
+
+  /** Invites an admin as the super admin, follows the emailed link, and returns their session. */
+  async function newAdmin(email: string, body: { roleId?: string | null; permissions?: string[] }) {
+    const before = ctx.sent.length;
+    await http().post('/admin/team').set(boss).send({ email, name: 'New Admin', roleId: null, permissions: [], ...body }).expect(201);
+    const token = tokenFromEmail(ctx.sent[before]!);
+    await http().post('/admin/auth/accept-invite').send({ token, password: adminPassword }).expect(204);
+    return signInAdmin(email);
   }
 
   beforeAll(async () => {
     ctx = await createApp();
-    const a = await signIn('boss@example.com');
-    const t = await signIn('trader@example.com');
-    [admin, adminId, trader, traderId, traderRefresh] = [a.headers, a.id, t.headers, t.id, t.refresh];
-    await ctx.db.update(users).set({ role: 'admin' }).where(eq(users.id, adminId));
+    const t = await signInTrader('trader@example.com');
+    [trader, traderId, traderRefresh] = [t.headers, t.id, t.refresh];
+    await makeSuper('boss@example.com');
+    boss = await signInAdmin('boss@example.com');
   });
   afterAll(async () => {
     await ctx.app.close();
   });
 
-  it('refuses signed-out visitors and ordinary accounts on every route', async () => {
-    const routes: [string, 'get' | 'post' | 'patch' | 'delete'][] = [
-      ['/admin/me', 'get'], ['/admin/overview', 'get'], ['/admin/system', 'get'], ['/admin/activity', 'get'],
-      ['/admin/users', 'get'], [`/admin/users/${adminId}`, 'get'], [`/admin/users/${adminId}/suspend`, 'post'], [`/admin/users/${adminId}/role`, 'patch'],
-      [`/admin/users/${adminId}`, 'delete'], ['/admin/conversations', 'get'], ['/admin/feedback', 'get'], ['/admin/contacts', 'get'], ['/admin/survey', 'get'],
-    ];
+  const routes: [string, 'get' | 'post' | 'patch' | 'delete'][] = [
+    ['/admin/me', 'get'], ['/admin/badges', 'get'], ['/admin/overview', 'get'], ['/admin/system', 'get'], ['/admin/activity', 'get'],
+    ['/admin/users', 'get'], ['/admin/users/00000000-0000-4000-8000-000000000000', 'get'], ['/admin/users/00000000-0000-4000-8000-000000000000/suspend', 'post'],
+    ['/admin/users/00000000-0000-4000-8000-000000000000', 'delete'], ['/admin/conversations', 'get'], ['/admin/feedback', 'get'], ['/admin/contacts', 'get'],
+    ['/admin/survey', 'get'], ['/admin/team', 'get'], ['/admin/team', 'post'], ['/admin/roles', 'get'], ['/admin/roles', 'post'],
+  ];
+
+  it('keeps the two kinds of sign-in apart, whatever the credentials', async () => {
+    const t = await signInTrader('second-trader@example.com');
+    // A trader's token opens nothing in the admin, and neither does having no token at all.
     for (const [path, method] of routes) {
       expect((await http()[method](path)).status, `signed out ${method} ${path}`).toBe(401);
-      expect((await http()[method](path).set(trader)).status, `trader ${method} ${path}`).toBe(403);
+      expect((await http()[method](path).set(t.headers)).status, `trader ${method} ${path}`).toBe(401);
     }
+    // An admin's session is not a product token either.
+    const adminToken = boss.Authorization.slice(7);
+    await http().get('/auth/me').set(boss).expect(401);
+    await http().get('/market/quotes').set(boss);
+    expect((await http().get('/drawings?symbol=XAUUSD').set(boss)).status).toBe(401);
+    // The same email and password do not cross over: an admin is not a trader, and a trader is not an admin.
+    await http().post('/auth/login').send({ email: 'boss@example.com', password: adminPassword }).expect(401);
+    await adminLogin('trader@example.com', password).expect(401);
+    expect(adminToken.length).toBeGreaterThan(20);
+  });
+
+  it('signs an admin in, names who they are, and signs them out', async () => {
+    const response = await adminLogin('boss@example.com').expect(200);
+    expect(response.body.admin).toMatchObject({ email: 'boss@example.com', isSuper: true });
+    expect(response.body.admin.permissions.length).toBeGreaterThan(5);
+    expect(JSON.stringify(response.body)).not.toMatch(/passwordHash|password_hash/i);
+    const session = bearer(response.body.token);
+    await http().get('/admin/me').set(session).expect(200);
+    await http().post('/admin/auth/logout').set(session).expect(204);
+    await http().get('/admin/me').set(session).expect(401);
+  });
+
+  it('answers a wrong password and an unknown email the same way, and locks an account after repeated failures', async () => {
+    await makeSuper('target@example.com');
+    const unknown = await adminLogin('nobody@example.com', 'whatever-password-1').expect(401);
+    const wrong = await adminLogin('target@example.com', 'wrong-password-123').expect(401);
+    expect(wrong.body.message).toBe(unknown.body.message);
+    for (let i = 0; i < 5; i++) await adminLogin('target@example.com', 'wrong-password-123').expect(401);
+    // Locked: even the right password is refused for a while, with the same answer.
+    const locked = await adminLogin('target@example.com').expect(401);
+    expect(locked.body.message).toBe(unknown.body.message);
+    await ctx.db.update(admins).set({ lockedUntil: new Date(Date.now() - 1000) }).where(eq(admins.email, 'target@example.com'));
+    await adminLogin('target@example.com').expect(200);
+  });
+
+  it('limits admin sign-in attempts per person', async () => {
+    await makeSuper('limited@example.com');
+    const statuses: number[] = [];
+    for (let i = 0; i < 10; i++) statuses.push((await adminLogin('limited@example.com', 'wrong-password-123')).status);
+    expect(statuses.slice(0, 8)).toEqual(Array(8).fill(401));
+    expect(statuses.slice(8)).toEqual([429, 429]);
+  });
+
+  it('only lets the super admin invite, and the invited admin chooses their own password from a single-use link', async () => {
+    const before = ctx.sent.length;
+    await http().post('/admin/team').set(boss).send({ email: 'Ada@Example.com', name: 'Ada', roleId: null, permissions: ['support:write'] }).expect(201);
+    const mail = ctx.sent[before]!;
+    expect(mail.to).toBe('ada@example.com');
+    expect(mail.html).toContain('http://localhost:3100/accept-invite?token=');
+    // Until the link is used there is no password, so there is nothing to sign in with.
+    await adminLogin('ada@example.com').expect(401);
+    const token = tokenFromEmail(mail);
+    await http().post('/admin/auth/accept-invite').send({ token, password: 'short' }).expect(400);
+    await http().post('/admin/auth/accept-invite').send({ token: 'x'.repeat(40), password: adminPassword }).expect(400);
+    await http().post('/admin/auth/accept-invite').send({ token, password: adminPassword }).expect(204);
+    await http().post('/admin/auth/accept-invite').send({ token, password: 'another-long-password-1' }).expect(400);
+    await adminLogin('ada@example.com').expect(200);
+    await http().post('/admin/team').set(boss).send({ email: 'ada@example.com', name: 'Ada', roleId: null, permissions: [] }).expect(409);
+  });
+
+  it('shows and allows only what an admin was given, and a write includes its read', async () => {
+    const support = await newAdmin('agent@example.com', { permissions: ['support:write'] });
+    expect((await http().get('/admin/me').set(support).expect(200)).body.permissions).toEqual(['support:read', 'support:write']);
+    await http().get('/admin/conversations').set(support).expect(200);
+    await http().get('/admin/users').set(support).expect(403);
+    await http().get('/admin/overview').set(support).expect(403);
+    await http().get('/admin/activity').set(support).expect(403);
+    await http().get('/admin/team').set(support).expect(403);
+    await http().post('/admin/team').set(support).send({ email: 'x@example.com', name: 'X Y', roleId: null, permissions: [] }).expect(403);
+    await http().delete(`/admin/users/${traderId}`).set(support).expect(403);
+    // The menu badges only count what this admin may read.
+    expect((await http().get('/admin/badges').set(support).expect(200)).body).toEqual({ chats: 0, feedback: 0, contacts: 0 });
+  });
+
+  it('applies read and write separately, and changes take effect on the next request', async () => {
+    const viewer = await newAdmin('viewer@example.com', { permissions: ['users:read'] });
+    await http().get('/admin/users').set(viewer).expect(200);
+    await http().post(`/admin/users/${traderId}/suspend`).set(viewer).expect(403);
+    await http().delete(`/admin/users/${traderId}`).set(viewer).expect(403);
+    const { id } = (await http().get('/admin/team').set(boss)).body.admins.find((a: { email: string }) => a.email === 'viewer@example.com');
+    await http().patch(`/admin/team/${id}`).set(boss).send({ permissions: ['users:write'] }).expect(204);
+    await http().post(`/admin/users/${traderId}/suspend`).set(viewer).expect(204);
+    await http().post(`/admin/users/${traderId}/unsuspend`).set(viewer).expect(204);
+    await http().patch(`/admin/team/${id}`).set(boss).send({ permissions: [] }).expect(204);
+    await http().get('/admin/users').set(viewer).expect(403);
+  });
+
+  it('gives permissions through reusable roles, and refuses unknown permissions', async () => {
+    const roleId = (await http().post('/admin/roles').set(boss).send({ name: 'Moderator', permissions: ['feedback:write', 'contacts:read'] }).expect(201)).body.id as string;
+    await http().post('/admin/roles').set(boss).send({ name: 'moderator', permissions: [] }).expect(409);
+    await http().post('/admin/roles').set(boss).send({ name: 'Bad', permissions: ['everything:all'] }).expect(400);
+    const moderator = await newAdmin('mod@example.com', { roleId, permissions: ['survey:read'] });
+    expect((await http().get('/admin/me').set(moderator).expect(200)).body).toMatchObject({ roleName: 'Moderator', permissions: ['feedback:read', 'feedback:write', 'contacts:read', 'survey:read'] });
+    await http().get('/admin/feedback').set(moderator).expect(200);
+    await http().get('/admin/support').set(moderator).expect(404);
+    await http().get('/admin/conversations').set(moderator).expect(403);
+    // Changing the role changes everyone who has it, at once.
+    await http().patch(`/admin/roles/${roleId}`).set(boss).send({ name: 'Moderator', permissions: ['contacts:read'] }).expect(204);
+    await http().get('/admin/feedback').set(moderator).expect(403);
+    await http().delete(`/admin/roles/${roleId}`).set(boss).expect(409);
+  });
+
+  it('keeps the super admin out of reach of the dashboard, and takes access away at once', async () => {
+    const colleague = await newAdmin('colleague@example.com', { permissions: ['overview:read'] });
+    const list = (await http().get('/admin/team').set(boss).expect(200)).body.admins as { id: string; email: string; isSuper: boolean; status: string }[];
+    const superId = list.find((a) => a.email === 'boss@example.com')!.id;
+    const colleagueId = list.find((a) => a.email === 'colleague@example.com')!.id;
+    expect(list.find((a) => a.email === 'colleague@example.com')).toMatchObject({ isSuper: false, status: 'active' });
+    expect(JSON.stringify(list)).not.toMatch(/password|hash/i);
+    // Nobody can suspend, change or delete a super admin through the API, not even another super admin or themselves.
+    for (const call of [http().post(`/admin/team/${superId}/suspend`), http().delete(`/admin/team/${superId}`), http().patch(`/admin/team/${superId}`).send({ permissions: [] })]) {
+      expect((await call.set(boss)).status).toBe(409);
+    }
+    // The API cannot make a super admin: the field is simply not read.
+    await http().post('/admin/team').set(boss).send({ email: 'sneaky@example.com', name: 'Sneaky', roleId: null, permissions: [], isSuper: true }).expect(201);
+    expect((await ctx.db.select().from(admins).where(eq(admins.email, 'sneaky@example.com')))[0]!.isSuper).toBe(false);
+
+    await http().get('/admin/overview').set(colleague).expect(200);
+    await http().post(`/admin/team/${colleagueId}/suspend`).set(boss).expect(204);
+    await http().get('/admin/overview').set(colleague).expect(401);
+    await adminLogin('colleague@example.com').expect(403);
+    await http().post(`/admin/team/${colleagueId}/unsuspend`).set(boss).expect(204);
+    await adminLogin('colleague@example.com').expect(200);
+    await http().delete(`/admin/team/${colleagueId}`).set(boss).expect(204);
+    expect(await ctx.db.select().from(adminSessions).where(eq(adminSessions.adminId, colleagueId))).toHaveLength(0);
+  });
+
+  it('ends a session that has been idle too long, and one that is past its limit', async () => {
+    const session = await signInAdmin('boss@example.com');
+    const hash = (await ctx.db.select().from(adminSessions).orderBy(adminSessions.createdAt)).at(-1)!;
+    await ctx.db.update(adminSessions).set({ lastUsedAt: new Date(Date.now() - 2 * 60 * 60_000) }).where(eq(adminSessions.id, hash.id));
+    await http().get('/admin/me').set(session).expect(401);
+    const another = await signInAdmin('boss@example.com');
+    const row = (await ctx.db.select().from(adminSessions).orderBy(adminSessions.createdAt)).at(-1)!;
+    await ctx.db.update(adminSessions).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(adminSessions.id, row.id));
+    await http().get('/admin/me').set(another).expect(401);
+  });
+
+  it('lets an admin change their own password, and signs their other browsers out', async () => {
+    const first = await signInAdmin('boss@example.com');
+    const second = await signInAdmin('boss@example.com');
+    await http().post('/admin/auth/change-password').set(second).send({ currentPassword: 'not-the-password-1', newPassword: 'a-new-long-password-1' }).expect(400);
+    await http().post('/admin/auth/change-password').set(second).send({ currentPassword: adminPassword, newPassword: 'short' }).expect(400);
+    await http().post('/admin/auth/change-password').set(second).send({ currentPassword: adminPassword, newPassword: 'a-new-long-password-1' }).expect(204);
+    await http().get('/admin/me').set(first).expect(401);
+    await http().get('/admin/me').set(second).expect(200);
+    await adminLogin('boss@example.com').expect(401);
+    await adminLogin('boss@example.com', 'a-new-long-password-1').expect(200);
+    boss = await signInAdmin('boss@example.com');
   });
 
   it('counts what is there and finds accounts, without ever sending a password hash', async () => {
-    const overview = (await http().get('/admin/overview').set(admin).expect(200)).body;
+    const overview = (await http().get('/admin/overview').set(boss).expect(200)).body;
     expect(overview.accounts.total).toBe(2);
     expect(overview.signups).toHaveLength(30);
-    expect(overview.signups.at(-1).n).toBe(2);
-    const found = (await http().get('/admin/users?q=TRADER').set(admin).expect(200)).body;
-    expect(found.users.map((u: { email: string }) => u.email)).toEqual(['trader@example.com']);
-    expect((await http().get('/admin/users?q=%25').set(admin).expect(200)).body.total).toBe(0);
-    const detail = await http().get(`/admin/users/${traderId}`).set(admin).expect(200);
+    const found = (await http().get('/admin/users?q=TRADER').set(boss).expect(200)).body;
+    expect(found.users.map((u: { email: string }) => u.email).sort()).toEqual(['second-trader@example.com', 'trader@example.com']);
+    expect((await http().get('/admin/users?q=%25').set(boss).expect(200)).body.total).toBe(0);
+    const detail = await http().get(`/admin/users/${traderId}`).set(boss).expect(200);
     expect(JSON.stringify([found, detail.body])).not.toMatch(/password|hash/i);
-    const system = (await http().get('/admin/system').set(admin).expect(200)).body;
-    expect(system).toMatchObject({ database: true, cache: true });
+    expect((await http().get('/admin/system').set(boss).expect(200)).body).toMatchObject({ database: true, cache: true });
   });
 
   it('answers the chat, and marks feedback and contact messages handled', async () => {
-    await http().post(`/admin/conversations/${traderId}`).set(admin).send({ body: 'too early' }).expect(404);
+    await http().post(`/admin/conversations/${traderId}`).set(boss).send({ body: 'too early' }).expect(404);
     await http().post('/support/messages').set(trader).send({ body: 'Help with fib' }).expect(201);
-    expect((await http().get('/admin/overview').set(admin)).body.waiting.chats).toBe(1);
-    await http().post(`/admin/conversations/${traderId}`).set(admin).send({ body: 'On it' }).expect(201);
-    expect((await http().get('/admin/overview').set(admin)).body.waiting.chats).toBe(0);
+    expect((await http().get('/admin/badges').set(boss)).body.chats).toBe(1);
+    await http().post(`/admin/conversations/${traderId}`).set(boss).send({ body: 'On it' }).expect(201);
+    expect((await http().get('/admin/badges').set(boss)).body.chats).toBe(0);
     expect((await http().get('/support/messages').set(trader).expect(200)).body.messages.at(-1)).toMatchObject({ body: 'On it', fromTeam: true });
 
     await http().post('/support/feedback').set(trader).send({ source: 'tool', tool: 'rectangle', rating: 'down' }).expect(204);
     await http().post('/support/contact').send({ name: 'Ada', email: 'ada@example.com', message: 'Hi' }).expect(204);
     for (const kind of ['feedback', 'contacts'] as const) {
-      const [item] = (await http().get(`/admin/${kind}`).set(admin).expect(200)).body[kind];
-      await http().patch(`/admin/${kind}/${item.id}`).set(admin).send({ handled: true }).expect(204);
-      expect((await http().get(`/admin/${kind}`).set(admin)).body.total).toBe(0);
-      expect((await http().get(`/admin/${kind}?show=all`).set(admin)).body.total).toBe(1);
+      const [item] = (await http().get(`/admin/${kind}`).set(boss).expect(200)).body[kind];
+      await http().patch(`/admin/${kind}/${item.id}`).set(boss).send({ handled: true }).expect(204);
+      expect((await http().get(`/admin/${kind}`).set(boss)).body.total).toBe(0);
+      expect((await http().get(`/admin/${kind}?show=all`).set(boss)).body.total).toBe(1);
     }
   });
 
   it('suspends an account at once, and lets it back', async () => {
-    await http().post(`/admin/users/${traderId}/suspend`).set(admin).expect(204);
+    await http().post(`/admin/users/${traderId}/suspend`).set(boss).expect(204);
     await http().get('/auth/me').set(trader).expect(401);
     await http().post('/auth/refresh').send({ refreshToken: traderRefresh }).expect(401);
     await http().post('/auth/login').send({ email: 'trader@example.com', password }).expect(403);
     await http().post('/auth/login').send({ email: 'trader@example.com', password: 'wrong-password-123' }).expect(401);
-    await http().post(`/admin/users/${traderId}/unsuspend`).set(admin).expect(204);
+    await http().post(`/admin/users/${traderId}/unsuspend`).set(boss).expect(204);
     await http().post('/auth/login').send({ email: 'trader@example.com', password }).expect(200);
   });
 
-  it('protects admins from being locked out, and takes the role away at once', async () => {
-    await http().post(`/admin/users/${adminId}/suspend`).set(admin).expect(409);
-    await http().delete(`/admin/users/${adminId}`).set(admin).expect(409);
-    await http().patch(`/admin/users/${adminId}/role`).set(admin).send({ role: 'user' }).expect(409);
-
-    const second = (await http().post('/auth/login').send({ email: 'trader@example.com', password })).body.accessToken as string;
-    await http().patch(`/admin/users/${traderId}/role`).set(admin).send({ role: 'admin' }).expect(204);
-    await http().get('/admin/me').set({ Authorization: `Bearer ${second}` }).expect(200);
-    await http().delete(`/admin/users/${traderId}`).set(admin).expect(409);
-    await http().patch(`/admin/users/${traderId}/role`).set(admin).send({ role: 'user' }).expect(204);
-    await http().get('/admin/me').set({ Authorization: `Bearer ${second}` }).expect(403);
-  });
-
   it('deletes an account, and keeps a record of what admins did', async () => {
-    await http().delete(`/admin/users/${traderId}`).set(admin).expect(204);
-    await http().get(`/admin/users/${traderId}`).set(admin).expect(404);
-    const { actions } = (await http().get('/admin/activity').set(admin).expect(200)).body;
+    await http().delete(`/admin/users/${traderId}`).set(boss).expect(204);
+    await http().get(`/admin/users/${traderId}`).set(boss).expect(404);
+    const { actions } = (await http().get('/admin/activity').set(boss).expect(200)).body;
     expect(actions[0]).toMatchObject({ adminEmail: 'boss@example.com', action: 'deleted account', target: 'trader@example.com' });
   });
 });

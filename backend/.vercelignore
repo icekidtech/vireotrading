@@ -1,0 +1,2 @@
+# Kept out of what Vercel uploads: it creates super admins and must only ever run on a trusted computer.
+scripts/super-admin.mjs

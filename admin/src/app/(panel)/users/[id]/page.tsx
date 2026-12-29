@@ -2,14 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AccountActions } from "@/components/Forms";
-import { read, requireAdmin } from "@/lib/api";
+import { can, read, requirePermission } from "@/lib/api";
 import { toolName, when } from "@/lib/format";
 import type { AccountDetail } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Account" };
 
 export default async function UserPage({ params }: { params: Promise<{ id: string }> }) {
-  const me = await requireAdmin();
+  const me = await requirePermission("users:read");
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const d = await read<AccountDetail>(`/admin/users/${id}`);
@@ -20,7 +20,6 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
       <p><Link href="/users">← Users</Link></p>
       <h1>{u.name ?? u.email}</h1>
       <p>
-        {u.role === "admin" ? <span className="tag good">Admin</span> : null}
         {u.suspendedAt ? <span className="tag bad">Suspended {when(u.suspendedAt)}</span> : null}
         <span className="tag">{u.emailVerifiedAt ? "Email confirmed" : "Email unconfirmed"}</span>
       </p>
@@ -55,7 +54,7 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
         </section>
         <section className="card">
           <h2>Actions</h2>
-          {u.id === me.id ? <p className="muted">This is your own account. Manage it in the product app.</p> : <AccountActions id={u.id} email={u.email} admin={u.role === "admin"} suspended={Boolean(u.suspendedAt)} confirmed={Boolean(u.emailVerifiedAt)} />}
+          {can(me, "users:write") || can(me, "users:delete") ? <AccountActions id={u.id} email={u.email} suspended={Boolean(u.suspendedAt)} confirmed={Boolean(u.emailVerifiedAt)} canWrite={can(me, "users:write")} canDelete={can(me, "users:delete")} /> : <p className="muted">You can look at this account but not change it.</p>}
         </section>
       </div>
     </>

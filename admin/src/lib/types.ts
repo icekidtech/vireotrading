@@ -3,7 +3,36 @@
 export interface Admin {
   id: string;
   email: string;
-  name: string | null;
+  name: string;
+  isSuper: boolean;
+  roleName: string | null;
+  permissions: string[];
+}
+
+export interface TeamAdmin {
+  id: string;
+  email: string;
+  name: string;
+  isSuper: boolean;
+  status: "active" | "invited" | "suspended";
+  roleId: string | null;
+  roleName: string | null;
+  extraPermissions: string[];
+  permissions: string[];
+  lastSignInAt: string | null;
+  createdAt: string;
+}
+
+export interface RoleInfo {
+  id: string;
+  name: string;
+  permissions: string[];
+  members: number;
+}
+
+export interface PermissionInfo {
+  id: string;
+  description: string;
 }
 
 export interface Page {
@@ -15,7 +44,6 @@ export interface Account {
   id: string;
   email: string;
   name: string | null;
-  role: "user" | "admin";
   emailVerifiedAt: string | null;
   suspendedAt: string | null;
   createdAt: string;

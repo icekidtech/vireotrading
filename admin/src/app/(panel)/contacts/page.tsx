@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import { HandledButton, Pager, Tabs } from "@/components/Parts";
-import { read, requireAdmin } from "@/lib/api";
+import { can, read, requirePermission } from "@/lib/api";
 import { pageNumber, when } from "@/lib/format";
 import type { Contact, Page } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Contact form" };
 
 export default async function ContactsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  await requireAdmin();
+  const admin = await requirePermission("contacts:read");
   const params = await searchParams;
   const show = params.show === "all" ? "all" : "open";
   const page = pageNumber(params.page);
@@ -26,7 +26,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
             <p>
               <strong>{c.name}</strong> · <a href={`mailto:${encodeURIComponent(c.email)}`}>{c.email}</a> <span className="muted">{when(c.createdAt)}</span>
             </p>
-            <HandledButton kind="contacts" id={c.id} handled={Boolean(c.handledAt)} />
+            {can(admin, "contacts:write") ? <HandledButton kind="contacts" id={c.id} handled={Boolean(c.handledAt)} /> : null}
           </div>
           <p className="quote">{c.message}</p>
         </section>

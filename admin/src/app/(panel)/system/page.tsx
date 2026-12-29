@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { read, requireAdmin } from "@/lib/api";
+import { read, requirePermission } from "@/lib/api";
 import { when } from "@/lib/format";
 import type { SystemStatus } from "@/lib/types";
 
@@ -13,7 +13,7 @@ const Row = ({ label, ok, yes = "Working", no = "Not working" }: { label: string
 );
 
 export default async function SystemPage() {
-  await requireAdmin();
+  await requirePermission("system:read");
   const s = await read<SystemStatus>("/admin/system");
   const set = { yes: "Key set", no: "No key" };
   const hours = Math.floor(s.uptimeSeconds / 3600);

@@ -10,7 +10,7 @@ const Said = ({ result }: { result: Result }) => (
   </>
 );
 
-export function AccountActions({ id, email, admin, suspended, confirmed }: { id: string; email: string; admin: boolean; suspended: boolean; confirmed: boolean }) {
+export function AccountActions({ id, email, suspended, confirmed, canWrite, canDelete }: { id: string; email: string; suspended: boolean; confirmed: boolean; canWrite: boolean; canDelete: boolean }) {
   const [result, action, pending] = useActionState(accountAction, {});
   const button = (what: string, label: string, style = "quiet") => (
     <button className={`button ${style}`} type="submit" name="what" value={what} disabled={pending}>
@@ -19,14 +19,15 @@ export function AccountActions({ id, email, admin, suspended, confirmed }: { id:
   );
   return (
     <>
-      <form action={action} className="row">
-        <input type="hidden" name="id" value={id} />
-        {button("sign-out", "Sign out everywhere")}
-        {confirmed ? null : button("confirm-email", "Confirm email")}
-        {admin ? button("remove-admin", "Remove admin") : button("make-admin", "Make admin")}
-        {suspended ? button("unsuspend", "Lift suspension") : admin ? null : button("suspend", "Suspend", "danger")}
-      </form>
-      {admin ? null : (
+      {canWrite ? (
+        <form action={action} className="row">
+          <input type="hidden" name="id" value={id} />
+          {button("sign-out", "Sign out everywhere")}
+          {confirmed ? null : button("confirm-email", "Confirm email")}
+          {suspended ? button("unsuspend", "Lift suspension") : button("suspend", "Suspend", "danger")}
+        </form>
+      ) : null}
+      {canDelete ? (
         <details>
           <summary className="error">Delete this account</summary>
           <form action={action} className="row" style={{ marginTop: 10 }}>
@@ -39,7 +40,7 @@ export function AccountActions({ id, email, admin, suspended, confirmed }: { id:
             {button("delete", "Delete forever", "danger")}
           </form>
         </details>
-      )}
+      ) : null}
       <Said result={result} />
     </>
   );

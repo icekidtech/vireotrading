@@ -3,14 +3,13 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { count, desc } from 'drizzle-orm';
 import type { Database } from '../db/database.js';
 import { adminActions } from '../db/schema.js';
-import type { User } from '../users/users.repository.js';
 import { PAGE_SIZE } from './admin.schemas.js';
 
 @Injectable()
 export class AuditService {
   constructor(@InjectDrizzle() private readonly db: Database) {}
 
-  async record(admin: User, action: string, target: string | null = null): Promise<void> {
+  async record(admin: { email: string }, action: string, target: string | null = null): Promise<void> {
     await this.db.insert(adminActions).values({ adminEmail: admin.email, action, target });
   }
 

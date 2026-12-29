@@ -94,6 +94,12 @@ export const envSchema = z
     /** Also append every log line, as JSON, to this file. Not rotated: use logrotate or your host's log tools. */
     LOG_FILE: optional(z.string().min(1)),
 
+    /**
+     * The admin dashboard's address, for the links in admin invitations. No trailing slash. Without it (or without email) the super admin cannot
+     * invite anyone.
+     */
+    ADMIN_URL: optional(z.url().transform((value) => value.replace(/\/+$/, ''))),
+
     /** The product app. Links in emails (verify, reset) point here. No trailing slash. */
     APP_URL: z.url().transform((value) => value.replace(/\/+$/, '')),
 

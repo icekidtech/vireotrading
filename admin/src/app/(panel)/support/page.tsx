@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Refresh } from "@/components/Refresh";
-import { read, requireAdmin } from "@/lib/api";
+import { read, requirePermission } from "@/lib/api";
 import { when } from "@/lib/format";
 import type { Conversation } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Support chat" };
 
 export default async function SupportPage() {
-  await requireAdmin();
+  await requirePermission("support:read");
   const { conversations } = await read<{ conversations: Conversation[] }>("/admin/conversations");
   return (
     <>

@@ -1,13 +1,22 @@
 import Link from "next/link";
 import { Bars } from "@/components/Parts";
-import { read, requireAdmin } from "@/lib/api";
+import { can, read, requireAdmin } from "@/lib/api";
 import { day, toolName } from "@/lib/format";
 import type { Overview } from "@/lib/types";
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export default async function OverviewPage() {
-  await requireAdmin();
+  const admin = await requireAdmin();
+  // Someone who was not given the overview still lands somewhere that makes sense.
+  if (!can(admin, "overview:read")) {
+    return (
+      <>
+        <h1>Welcome, {admin.name}</h1>
+        <p className="muted">Use the menu to open the parts of the dashboard you have been given.</p>
+      </>
+    );
+  }
   const o = await read<Overview>("/admin/overview");
   const top = Math.max(1, ...o.signups.map((s) => s.n));
   const stat = (label: string, figure: number, note: string, href: string) => (

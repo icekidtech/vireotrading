@@ -1,15 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Pager } from "@/components/Parts";
-import { read, requireAdmin } from "@/lib/api";
+import { read, requirePermission } from "@/lib/api";
 import { pageNumber, when } from "@/lib/format";
 import type { Account, Page } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Users" };
-const FILTERS = ["all", "admins", "suspended", "unconfirmed"];
+const FILTERS = ["all", "suspended", "unconfirmed"];
 
 export default async function UsersPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  await requireAdmin();
+  await requirePermission("users:read");
   const params = await searchParams;
   const q = typeof params.q === "string" ? params.q.slice(0, 100) : "";
   const filter = FILTERS.includes(String(params.filter)) ? String(params.filter) : "all";
@@ -40,7 +40,6 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                     <div className="muted">{u.name}</div>
                   </td>
                   <td>
-                    {u.role === "admin" ? <span className="tag good">Admin</span> : null}
                     {u.suspendedAt ? <span className="tag bad">Suspended</span> : null}
                     <span className="tag">{u.emailVerifiedAt ? "Confirmed" : "Unconfirmed"}</span>
                   </td>

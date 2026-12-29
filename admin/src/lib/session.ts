@@ -1,26 +1,23 @@
-// The admin's session cookies. Their own names: on one machine the product app and this one share cookies otherwise,
-// and signing in to one would sign you out of the other.
+// The admin's session cookie. Its own name: on one machine the product app and this one share cookies otherwise, and signing in to one
+// would sign you out of the other. The value is an admin session token, which means nothing to the product's side of the backend.
 
 const isProduction = process.env.NODE_ENV === "production";
-export const ACCESS_COOKIE = isProduction ? "__Host-vta_at" : "vta_at";
-export const REFRESH_COOKIE = isProduction ? "__Host-vta_rt" : "vta_rt";
+export const SESSION_COOKIE = isProduction ? "__Host-vta_s" : "vta_s";
 
-export interface TokenPair {
-  accessToken: string;
-  refreshToken: string;
-  expiresIn: number;
+export interface AdminSession {
+  token: string;
+  expiresAt: Date;
 }
 
-// Strict: nothing on another site has any business arriving here signed in.
-const base = (maxAge: number) => ({ httpOnly: true as const, secure: isProduction, sameSite: "strict" as const, path: "/", maxAge });
-
-export const sessionCookies = (tokens: TokenPair) => [
-  { name: ACCESS_COOKIE, value: tokens.accessToken, options: base(Math.max(tokens.expiresIn - 30, 1)) },
-  // Shorter than the product's: an admin session left idle for a day ends.
-  { name: REFRESH_COOKIE, value: tokens.refreshToken, options: base(24 * 60 * 60) },
-];
-
-export function parseTokenPair(data: unknown): TokenPair | null {
-  const { accessToken, refreshToken, expiresIn } = (data ?? {}) as Record<string, unknown>;
-  return typeof accessToken === "string" && accessToken && typeof refreshToken === "string" && refreshToken && typeof expiresIn === "number" ? { accessToken, refreshToken, expiresIn } : null;
+export function parseSession(data: unknown): AdminSession | null {
+  const { token, expiresAt } = (data ?? {}) as Record<string, unknown>;
+  const when = typeof expiresAt === "string" ? new Date(expiresAt) : null;
+  return typeof token === "string" && token && when && !Number.isNaN(when.getTime()) ? { token, expiresAt: when } : null;
 }
+
+// Strict: nothing on another site has any business arriving here signed in. It ends when the session does.
+export const sessionCookie = (session: AdminSession) => ({
+  name: SESSION_COOKIE,
+  value: session.token,
+  options: { httpOnly: true as const, secure: isProduction, sameSite: "strict" as const, path: "/", expires: session.expiresAt },
+});

@@ -20,6 +20,7 @@ const SAMPLES: { [K in EmailTemplateName]: EmailTemplates[K] } = {
   welcome: { url: 'https://app.example/dashboard' },
   'password-reset': { email: 'a@example.com', url: 'https://app.example/reset-password?token=abc', expiresIn: '1 hour' },
   'password-changed': { email: 'a@example.com', url: 'https://app.example/forgot-password' },
+  'admin-invite': { name: 'Ada Admin', url: 'https://admin.example/accept-invite?token=abc', expiresIn: '48 hours' },
   'team-chat': { from: 'trader@example.com', message: 'The fib levels look off\nand this is a second line' },
   'team-feedback': { from: 'trader@example.com', kind: 'An idea', tool: 'fib-retracement', rating: 'Good', message: 'Add alerts' },
   'team-survey': { answers: 'markets: gold, btc\nwish: more tools' },
