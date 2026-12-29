@@ -60,7 +60,7 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
       ) : null}
       {u.suspendedAt ? <p className="banner" role="status">Suspended since {when(u.suspendedAt)}. They cannot sign in or use anything until it is lifted.</p> : null}
 
-      <section className="stats" aria-label="Usage">
+      <section className="stats even" aria-label="Usage">
         {tiles.map(([label, value, note]) => (
           <div key={label} className="stat">
             <h2>{label}</h2>

@@ -374,6 +374,12 @@ table.users td { vertical-align: middle; }
   .even-panels { grid-template-columns: minmax(0, 1fr); }
   .profile { align-items: flex-start; }
   .avatar.big { width: 48px; height: 48px; font-size: 20px; }
-  .actionbar > form { margin-left: 0; }
-  .menu-list { right: 0; left: auto; max-width: calc(100vw - 28px); }
+  /* The bar on a phone: "Back to users" across the top, then the actions two to a row, a last odd one stretching across. */
+  .actionbar { gap: 8px; }
+  .actionbar > .button { flex: 1 1 100%; }
+  .actionbar > form { flex: 1 1 100%; margin-left: 0; }
+  .actionbar > form > .button, .actionbar > form > .menu { flex: 1 1 150px; min-width: 0; }
+  .actionbar > form > .menu > .button { width: 100%; }
+  .menu-list { right: auto; left: 0; width: min(300px, calc(100vw - 28px)); min-width: 0; }
+  .stat .muted { overflow-wrap: anywhere; }
 }
