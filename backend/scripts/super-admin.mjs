@@ -122,6 +122,10 @@ try {
     await client.query('insert into admin_actions (admin_email, action, target) values ($1, $2, $3)', ['command line', 'reset a super admin password', email]);
     console.log(`\nThe password for ${email} is changed, and they are signed out everywhere.`);
   }
+} catch (error) {
+  // 42P01: the table is missing, so the migrations have not been applied to this database yet.
+  if (error?.code === '42P01') fail('The database has no admin tables yet. Run: pnpm migrate (then run this command again).');
+  fail(`Could not do that: ${error?.message ?? error}`);
 } finally {
   await client.end();
 }
