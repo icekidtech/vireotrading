@@ -24,6 +24,8 @@ export const users = pgTable('users', {
   playbookBookmarks: jsonb('playbook_bookmarks').$type<string[]>(),
   /** The colour theme the user chose; follows them to every device. */
   theme: text().notNull().default('teal'),
+  /** The last time this account made a request, kept to the minute: who is online now. */
+  lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
   /** Set when the owner proves control of the address (verification link, or a password reset link). */
   emailVerifiedAt: timestamp('email_verified_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -394,4 +396,19 @@ export const adminInvites = pgTable(
       .defaultNow(),
   },
   (t) => [index('admin_invites_admin_id_idx').on(t.adminId)],
+);
+
+/**
+ * What accounts did, one short line each, for the admin dashboard's live feed ("Ada signed in"). Only the kind of thing and who: never
+ * a message, a password, an address or anything typed. Old rows are removed after 30 days. The person is cleared if the account goes.
+ */
+export const activityEvents = pgTable(
+  'activity_events',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    kind: text().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('activity_events_created_at_idx').on(t.createdAt)],
 );

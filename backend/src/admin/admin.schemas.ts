@@ -9,6 +9,8 @@ export const usersQuerySchema = z.object({ q: z.string().trim().max(100).optiona
 export type UsersQuery = z.infer<typeof usersQuerySchema>;
 export const inboxQuerySchema = z.object({ show: z.enum(['open', 'all']).default('open'), page });
 export type InboxQuery = z.infer<typeof inboxQuerySchema>;
+export const liveQuerySchema = z.object({ after: z.iso.datetime().pipe(z.coerce.date()).optional() });
+export type LiveQuery = z.infer<typeof liveQuerySchema>;
 export const pageSchema = z.object({ page });
 
 export const replySchema = z.object({ body: z.string().trim().min(1).max(MAX_MESSAGE_LENGTH) });

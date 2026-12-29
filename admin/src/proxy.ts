@@ -12,6 +12,8 @@ export function proxy(request: NextRequest) {
 
   // Only a shortcut: every page and action asks the backend whether this session is still good and what it may do.
   if (!request.cookies.get(SESSION_COOKIE) && !OPEN.includes(pathname)) {
+    // A page the browser asked for goes to sign-in; a data request from the page gets a plain answer it can act on.
+    if (pathname.startsWith("/api/")) return NextResponse.json({ message: "Unauthorized" }, { status: 401, headers: { "Cache-Control": "private, no-store" } });
     return NextResponse.redirect(new URL("/login", request.url));
   }
 

@@ -47,6 +47,7 @@ export class AdminStatsService {
         (select count(*)::int from users) as accounts_total,
         (select count(email_verified_at)::int from users) as accounts_confirmed,
         (select count(suspended_at)::int from users) as accounts_suspended,
+        (select count(*)::int from users where last_seen_at >= now() - interval '5 minutes') as online_now,
         (select count(distinct user_id)::int from refresh_tokens where created_at >= ${weekAgo}::timestamptz) as active_this_week,
         (select count(*)::int from drawings) as drawings_total,
         (select count(distinct user_id)::int from drawings) as drawing_people,
@@ -62,6 +63,7 @@ export class AdminStatsService {
         accountsTotal: n('accounts_total'),
         accountsConfirmed: n('accounts_confirmed'),
         accountsSuspended: n('accounts_suspended'),
+        onlineNow: n('online_now'),
         activeThisWeek: n('active_this_week'),
         drawingsTotal: n('drawings_total'),
         drawingPeople: n('drawing_people'),
@@ -105,7 +107,7 @@ export class AdminStatsService {
   async overview() {
     const [c, charts] = await Promise.all([this.counts(), this.charts()]);
     return {
-      accounts: { total: c.accountsTotal, confirmed: c.accountsConfirmed, suspended: c.accountsSuspended, activeThisWeek: c.activeThisWeek },
+      accounts: { total: c.accountsTotal, confirmed: c.accountsConfirmed, suspended: c.accountsSuspended, onlineNow: c.onlineNow, activeThisWeek: c.activeThisWeek },
       drawings: { total: c.drawingsTotal, people: c.drawingPeople },
       indicators: c.indicators,
       waiting: { chats: c.chats, feedback: c.openFeedback, contacts: c.openContacts },

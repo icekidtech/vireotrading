@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { Public } from '@nestjs/authentication';
 import { AdminInboxService } from './admin-inbox.service.js';
+import { AdminLiveService } from './admin-live.service.js';
 import { AdminStatsService } from './admin-stats.service.js';
 import { AdminTeamService } from './admin-team.service.js';
 import { AdminUsersService } from './admin-users.service.js';
@@ -13,6 +14,7 @@ import {
   handledSchema,
   idSchema,
   inboxQuerySchema,
+  liveQuerySchema,
   pageSchema,
   replySchema,
   roleBodySchema,
@@ -21,6 +23,7 @@ import {
   type CreateAdminBody,
   type HandledBody,
   type InboxQuery,
+  type LiveQuery,
   type ReplyBody,
   type RoleBody,
   type UpdateAdminBody,
@@ -42,6 +45,7 @@ export class AdminController {
     private readonly inbox: AdminInboxService,
     private readonly audit: AuditService,
     private readonly team: AdminTeamService,
+    private readonly live: AdminLiveService,
   ) {}
 
   /** Who is signed in, what they may do, and the numbers for the menu (only for what they may read): everything a page needs to start, in one call. */
@@ -61,6 +65,12 @@ export class AdminController {
   @Get('system')
   system() {
     return this.stats.system();
+  }
+
+  @RequirePermission('activity:read')
+  @Get('live')
+  liveFeed(@Query({ schema: liveQuerySchema }) query: LiveQuery) {
+    return this.live.events(query.after);
   }
 
   @RequirePermission('audit:read')

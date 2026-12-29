@@ -1,10 +1,13 @@
 import Link from "next/link";
 import { Bars } from "@/components/Parts";
+import { Refresh } from "@/components/Refresh";
+import { LiveActivity } from "@/components/LiveActivity";
 import { can, read, requireAdmin } from "@/lib/api";
 import { day, toolName } from "@/lib/format";
-import type { Overview } from "@/lib/types";
+import type { LiveEvent, Overview } from "@/lib/types";
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const figure = (n: number) => n.toLocaleString("en-GB");
 
 export default async function OverviewPage() {
   const admin = await requireAdmin();
@@ -17,31 +20,59 @@ export default async function OverviewPage() {
       </>
     );
   }
-  const o = await read<Overview>("/admin/overview");
+  const [o, live] = await Promise.all([read<Overview>("/admin/overview"), can(admin, "activity:read") ? read<{ events: LiveEvent[] }>("/admin/live") : Promise.resolve(null)]);
   const top = Math.max(1, ...o.signups.map((s) => s.n));
-  const stat = (label: string, figure: number, note: string, href: string) => (
-    <Link href={href} className="card" style={{ color: "inherit", textDecoration: "none" }}>
-      <h2 className="muted">{label}</h2>
-      <p className="figure">{figure.toLocaleString("en-GB")}</p>
-      <p className="muted">{note}</p>
-    </Link>
-  );
+  const busiest = Math.max(0, ...o.signups.map((s) => s.n));
 
   return (
     <>
+      <Refresh seconds={30} />
       <h1>Overview</h1>
-      <div className="cards">
-        {stat("Accounts", o.accounts.total, `${o.accounts.confirmed} confirmed · ${o.accounts.suspended} suspended`, "/users")}
-        {stat("Active this week", o.accounts.activeThisWeek, "signed in or kept a session going", "/users")}
-        {stat("Drawings", o.drawings.total, `by ${count(o.drawings.people, "person", "people")} · ${count(o.indicators, "indicator")}`, "/users")}
-        {stat("Chats waiting", o.waiting.chats, "need an answer", "/support")}
-        {stat("Open feedback", o.waiting.feedback, `${count(o.waiting.contacts, "contact message")} open`, "/feedback")}
-        {stat("Survey responses", o.surveys, "from traders", "/survey")}
-      </div>
-      <div className="grid">
+
+      <section className="stats" aria-label="Key figures">
+        <Link href="/users" className="stat wide">
+          <h2>Accounts</h2>
+          <p className="figure">{figure(o.accounts.total)}</p>
+          <p className="online">
+            <span className={o.accounts.onlineNow ? "pulse on" : "pulse"} aria-hidden="true" />
+            <strong>{figure(o.accounts.onlineNow)}</strong> online now
+          </p>
+          <p className="muted">{o.accounts.confirmed} confirmed · {o.accounts.suspended} suspended</p>
+        </Link>
+        <Link href="/users" className="stat">
+          <h2>Active this week</h2>
+          <p className="figure">{figure(o.accounts.activeThisWeek)}</p>
+          <p className="muted">signed in or kept a session going</p>
+        </Link>
+        <Link href="/users" className="stat">
+          <h2>Drawings</h2>
+          <p className="figure">{figure(o.drawings.total)}</p>
+          <p className="muted">by {count(o.drawings.people, "person", "people")} · {count(o.indicators, "indicator")}</p>
+        </Link>
+        <Link href="/support" className="stat">
+          <h2>Chats waiting</h2>
+          <p className="figure">{figure(o.waiting.chats)}</p>
+          <p className="muted">need an answer</p>
+        </Link>
+        <Link href="/feedback" className="stat">
+          <h2>Open feedback</h2>
+          <p className="figure">{figure(o.waiting.feedback)}</p>
+          <p className="muted">{count(o.waiting.contacts, "contact message")} open</p>
+        </Link>
+        <Link href="/survey" className="stat">
+          <h2>Survey responses</h2>
+          <p className="figure">{figure(o.surveys)}</p>
+          <p className="muted">from traders</p>
+        </Link>
+      </section>
+
+      <div className="panels">
         <section className="card" aria-labelledby="signups">
-          <h2 id="signups">New accounts a day, last {o.signups.length} days (UTC)</h2>
-          <p className="muted">Most in one day: {Math.max(0, ...o.signups.map((s) => s.n))}</p>
+          <div className="head">
+            <h2 id="signups">New accounts a day</h2>
+            <Link href="/new-accounts">View as a table →</Link>
+          </div>
+          <p className="muted">Last {o.signups.length} days (UTC) · most in one day: {busiest}</p>
           <div className="columns">
             {o.signups.map((s) => (
               <div key={s.day} className="column" tabIndex={0} data-tip={`${day(s.day)}: ${s.n}`} aria-label={`${day(s.day)}: ${s.n}`}>
@@ -53,19 +84,14 @@ export default async function OverviewPage() {
             <span>{day(o.signups[0]!.day)}</span>
             <span>{day(o.signups.at(-1)!.day)}</span>
           </div>
-          <details>
-            <summary>Show as a table</summary>
-            <table>
-              <thead><tr><th>Day</th><th>New accounts</th></tr></thead>
-              <tbody>{o.signups.map((s) => <tr key={s.day}><td>{day(s.day)}</td><td>{s.n}</td></tr>)}</tbody>
-            </table>
-          </details>
         </section>
         <section className="card" aria-labelledby="tools">
           <h2 id="tools">Drawings by tool</h2>
           {o.tools.length ? <Bars rows={o.tools.map((t) => ({ label: toolName(t.kind), value: t.n }))} /> : <p className="muted">Nothing drawn yet.</p>}
         </section>
       </div>
+
+      {live ? <LiveActivity initial={live.events} canOpenUsers={can(admin, "users:read")} /> : null}
     </>
   );
 }

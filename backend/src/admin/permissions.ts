@@ -17,6 +17,7 @@ export const PERMISSIONS = {
   'contacts:read': 'Read contact form messages',
   'contacts:write': 'Mark contact messages as handled',
   'survey:read': 'See survey results and download them',
+  'activity:read': 'See the live feed of what accounts are doing',
   'system:read': 'See system health',
   'audit:read': 'See the log of what admins did',
 } as const;

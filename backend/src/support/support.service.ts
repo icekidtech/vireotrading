@@ -5,6 +5,8 @@ import { CACHE_STORE, type CacheStore } from '../cache/cache.store.js';
 import type { Database } from '../db/database.js';
 import { contactMessages, feedback, supportMessages, surveyResponses } from '../db/schema.js';
 import type { User } from '../users/users.repository.js';
+import { ActivityService } from '../activity/activity.service.js';
+import { finishAfterResponse } from '../runtime.js';
 import { SupportNotifier } from './support-notifier.js';
 import type { ContactBody, FeedbackBody, SurveyBody } from './support.schemas.js';
 
@@ -30,6 +32,7 @@ export class SupportService {
     @InjectDrizzle() private readonly db: Database,
     @Inject(CACHE_STORE) private readonly cache: CacheStore,
     private readonly notifier: SupportNotifier,
+    private readonly activity: ActivityService,
   ) {}
 
   private async countSend(userId: string): Promise<void> {
@@ -44,6 +47,7 @@ export class SupportService {
     const used = await this.cache.increment(`support:contact:${ip}:${Math.floor(Date.now() / 3_600_000)}`, 3600);
     if (used > MAX_CONTACTS_PER_HOUR) throw new HttpException('Too many messages. Try again in a while, or email us.', HttpStatus.TOO_MANY_REQUESTS);
     await this.db.insert(contactMessages).values({ name, email, message });
+    finishAfterResponse(this.activity.record('sent_contact', null));
   }
 
   async addSurvey(ip: string, { answers, website }: SurveyBody): Promise<void> {
@@ -51,6 +55,7 @@ export class SupportService {
     const used = await this.cache.increment(`support:survey:${ip}:${Math.floor(Date.now() / 3_600_000)}`, 3600);
     if (used > MAX_SURVEYS_PER_HOUR) throw new HttpException('Too many surveys. Try again in a while.', HttpStatus.TOO_MANY_REQUESTS);
     await this.db.insert(surveyResponses).values({ answers });
+    finishAfterResponse(this.activity.record('took_survey', null));
     this.notifier.survey(answers);
   }
 
@@ -58,6 +63,7 @@ export class SupportService {
     await this.countSend(user.id);
     await this.db.insert(feedback).values({ userId: user.id, ...body, message: body.message || null });
     this.notifier.feedback(user, body);
+    finishAfterResponse(this.activity.record('sent_feedback', user.id));
   }
 
   /** The newest part of a person's conversation, oldest first. */
@@ -70,6 +76,7 @@ export class SupportService {
     await this.countSend(user.id);
     const [message] = await this.db.insert(supportMessages).values({ userId: user.id, body }).returning(messageColumns);
     this.notifier.chat(user, body);
+    finishAfterResponse(this.activity.record('sent_chat', user.id));
     return message!;
   }
 }

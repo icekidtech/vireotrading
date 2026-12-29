@@ -13,6 +13,19 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how entries and commit messages are w
   /login and /register sent you straight back to the dashboard. They now clear the cookies with the same attributes they were
   set with, in the product app and the admin dashboard.
 
+### Added
+- **Admin overview redesigned.** The figures sit in a tidy grid (three across, then the chart and the tools beside each other),
+  "Accounts" shows how many are **online now**, and the chart's table moved to its own page (`/new-accounts`). A **live
+  activity** panel at the bottom shows what accounts do as it happens (signed up, signed in, changed or reset a password,
+  confirmed their email, wrote in the chat, sent feedback or a contact message, took the survey, deleted their account). It only
+  carries the kind of thing and who, never what anyone typed, keeps 30 days, and asks for news every 10 seconds while the tab is
+  open and in use. New permission `activity:read` for it. "Online" means a request in the last 5 minutes (new `last_seen_at`,
+  written at most once a minute). Run `pnpm migrate`.
+- **Admin menu on a computer** redesigned: an icon on every link, the links grouped under small headings (People, Inbox, Insights, Admin),
+  the open page highlighted, and a card at the bottom with who is signed in and the Password and Sign out buttons.
+- **Admin on a phone:** a bottom bar (Overview, Users, Support, Feedback, More) that stays put while you scroll, with the rest
+  and your account under More.
+
 ### Changed
 - The product app's sign-in and sign-up pages have an animated market scene (candles growing in, a price line drawing itself to a
   live dot, the mark floating). It is built to be cheap (only transform and opacity move, no blur anywhere, three small loops after

@@ -27,6 +27,7 @@ import { hashEmail } from '../logging/identity.js';
 import { checkName } from '../users/names.js';
 import { UsersRepository, type User } from '../users/users.repository.js';
 import { finishAfterResponse } from '../runtime.js';
+import { ActivityService } from '../activity/activity.service.js';
 /** Most tries at the password in 15 minutes for one account: changing it, or deleting the account. */
 export const MAX_PASSWORD_CHECKS_PER_15_MINUTES = 10;
 
@@ -47,6 +48,7 @@ export class AuthService {
     private readonly config: ConfigService<Env, true>,
     private readonly logger: AppLogger,
     @Inject(CACHE_STORE) private readonly cache: CacheStore,
+    private readonly activity: ActivityService,
   ) {}
 
   /** Throws a 400 saying what is wrong with a name, in words fit to show beside the field. */
@@ -62,6 +64,7 @@ export class AuthService {
     // The sign-up route only lets through requests that accept these versions.
     const user = await this.users.create(email, await this.passwordHasher.hash(password), LEGAL_VERSIONS, checkedName);
     this.logger.security('log', 'account_created', { userId: user.id });
+    finishAfterResponse(this.activity.record('signed_up', user.id));
     this.sendVerificationInBackground(user);
     return { user, ...(await this.issue(user)) };
   }
@@ -89,6 +92,7 @@ export class AuthService {
     if (this.passwordHasher.needsRehash(found.passwordHash)) {
       await this.users.updatePasswordHash(found.user.id, await this.passwordHasher.hash(password));
     }
+    finishAfterResponse(this.activity.record('signed_in', found.user.id));
     return { user: found.user, ...(await this.issue(found.user)) };
   }
 
@@ -123,6 +127,7 @@ export class AuthService {
     const result = await this.passwordReset.reset(token, password);
     if (!result) throw new BadRequestException('This link is invalid or has expired. Request a new one.');
 
+    finishAfterResponse(this.activity.record('reset_password', result.userId));
     const user = await this.users.findById(result.userId);
     if (user) {
       this.email.sendInBackground('password-changed', user.email, {
@@ -164,6 +169,7 @@ export class AuthService {
     await this.users.updatePasswordHash(user.id, await this.passwordHasher.hash(newPassword));
     await this.tokens.revokeAll(user.id);
     this.logger.security('log', 'password_changed', { userId: user.id });
+    finishAfterResponse(this.activity.record('changed_password', user.id));
     this.email.sendInBackground('password-changed', user.email, { email: user.email, url: `${this.config.get('APP_URL', { infer: true })}/forgot-password` });
     return this.issue(user);
   }
@@ -173,6 +179,8 @@ export class AuthService {
     await this.limitPasswordChecks(user.id);
     await this.requirePassword(user, password, 'account_delete_failed');
     await this.tokens.revokeAll(user.id);
+    // Noted before the account goes; the note keeps "an account was deleted" without the person.
+    await this.activity.record('deleted_account', user.id);
     await this.users.delete(user.id);
     this.logger.security('log', 'account_deleted', { userId: user.id });
   }
@@ -181,6 +189,7 @@ export class AuthService {
   async verifyEmail(token: string): Promise<void> {
     const verified = await this.emailVerification.verify(token);
     if (!verified) throw new BadRequestException('This link is invalid or has expired. Request a new one.');
+    finishAfterResponse(this.activity.record('confirmed_email', verified.userId));
     this.email.sendInBackground('welcome', verified.email, { url: `${this.config.get('APP_URL', { infer: true })}/dashboard` });
   }
 

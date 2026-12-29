@@ -32,6 +32,8 @@ export interface User {
   watchlist: string[];
   /** The playbooks the user saved. */
   playbookBookmarks: string[];
+  /** The last time this account made a request (to the minute), or null if never recorded. */
+  lastSeenAt: Date | null;
 }
 
 const publicColumns = {
@@ -48,6 +50,7 @@ const publicColumns = {
   toolPrefs: users.toolPrefs,
   watchlist: users.watchlist,
   playbookBookmarks: users.playbookBookmarks,
+  lastSeenAt: users.lastSeenAt,
 };
 
 function toUser(row: {
@@ -64,6 +67,7 @@ function toUser(row: {
   toolPrefs: Record<string, unknown> | null;
   watchlist: string[] | null;
   playbookBookmarks: string[] | null;
+  lastSeenAt: Date | null;
 }): User {
   return {
     id: row.id,
@@ -81,6 +85,7 @@ function toUser(row: {
     toolPrefs: toolPrefsSchema.safeParse(row.toolPrefs ?? {}).data ?? { pinned: [], last: {} },
     watchlist: cleanWatchlist(row.watchlist),
     playbookBookmarks: cleanBookmarks(row.playbookBookmarks),
+    lastSeenAt: row.lastSeenAt,
   };
 }
 
@@ -119,6 +124,11 @@ export class UsersRepository {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
     const [row] = await this.db.select(publicColumns).from(users).where(eq(users.id, id)).limit(1);
     return row ? toUser(row) : null;
+  }
+
+  /** Notes that the account is in use now. Written at most once a minute per person (the caller checks), so reading never means writing every time. */
+  async touchLastSeen(id: string): Promise<void> {
+    await this.db.update(users).set({ lastSeenAt: new Date() }).where(eq(users.id, id));
   }
 
   async findCredentials(email: string): Promise<{ user: User; passwordHash: string } | null> {

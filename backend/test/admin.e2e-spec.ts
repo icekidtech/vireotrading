@@ -68,7 +68,7 @@ describe('admin (e2e)', () => {
     ['/admin/me', 'get'], ['/admin/overview', 'get'], ['/admin/system', 'get'], ['/admin/activity', 'get'],
     ['/admin/users', 'get'], ['/admin/users/00000000-0000-4000-8000-000000000000', 'get'], ['/admin/users/00000000-0000-4000-8000-000000000000/suspend', 'post'],
     ['/admin/users/00000000-0000-4000-8000-000000000000', 'delete'], ['/admin/conversations', 'get'], ['/admin/feedback', 'get'], ['/admin/contacts', 'get'],
-    ['/admin/survey', 'get'], ['/admin/team', 'get'], ['/admin/team', 'post'], ['/admin/roles', 'get'], ['/admin/roles', 'post'],
+    ['/admin/survey', 'get'], ['/admin/live', 'get'], ['/admin/team', 'get'], ['/admin/team', 'post'], ['/admin/roles', 'get'], ['/admin/roles', 'post'],
   ];
 
   it('keeps the two kinds of sign-in apart, whatever the credentials', async () => {
@@ -340,5 +340,52 @@ describe('admin (e2e)', () => {
     const statuses: number[] = [];
     for (let i = 0; i < 5; i++) statuses.push((await http().post('/admin/auth/forgot-password').send({ email: 'spam-target@example.com' })).status);
     expect(statuses).toEqual([204, 204, 204, 429, 429]);
+  });
+
+  it('shows what accounts just did in a live feed, to the admins allowed to see it, and counts who is online', async () => {
+    const waitFor = async (check: () => Promise<boolean>) => {
+      for (let i = 0; i < 60 && !(await check()); i++) await new Promise((done) => setTimeout(done, 25));
+    };
+    const feedOf = async (session: { Authorization: string }, query = '') => (await http().get(`/admin/live${query}`).set(session).expect(200)).body.events as { id: string; kind: string; createdAt: string; email: string | null }[];
+
+    const person = await signInTrader('feed-person@example.com'); // signed up
+    await http().post('/auth/login').send({ email: 'feed-person@example.com', password }).expect(200); // signed in
+    await http().post('/support/messages').set(person.headers).send({ body: 'a private question about my account' }).expect(201); // wrote in the chat
+    await waitFor(async () => (await feedOf(boss)).filter((e) => e.email === 'feed-person@example.com').length >= 3);
+
+    const mine = (await feedOf(boss)).filter((e) => e.email === 'feed-person@example.com');
+    expect(mine.map((e) => e.kind).sort()).toEqual(['sent_chat', 'signed_in', 'signed_up']);
+    // Newest first, and nothing anyone typed is in it.
+    const all = await feedOf(boss);
+    expect(all.map((e) => e.createdAt)).toEqual(all.map((e) => e.createdAt).toSorted().reverse());
+    expect(JSON.stringify(all)).not.toMatch(/private question|password/i);
+
+    // Only what is new since a moment.
+    const newest = all[0]!.createdAt;
+    expect((await feedOf(boss, `?after=${encodeURIComponent(newest)}`)).every((e) => e.createdAt >= newest)).toBe(true);
+    await http().get('/admin/live?after=yesterday').set(boss).expect(400);
+
+    // Who may see it.
+    const reader = await newAdmin('feed-reader@example.com', { permissions: ['users:read'] });
+    await http().get('/admin/live').set(reader).expect(403);
+    const { id } = (await http().get('/admin/team').set(boss)).body.admins.find((a: { email: string }) => a.email === 'feed-reader@example.com');
+    await http().patch(`/admin/team/${id}`).set(boss).send({ permissions: ['users:read', 'activity:read'] }).expect(204);
+    await http().get('/admin/live').set(reader).expect(200);
+
+    // The account that just made requests counts as online.
+    await waitFor(async () => {
+      stats().forget();
+      return (await http().get('/admin/overview').set(boss)).body.accounts.onlineNow >= 1;
+    });
+    expect((await http().get('/admin/overview').set(boss)).body.accounts.onlineNow).toBeGreaterThanOrEqual(1);
+  });
+
+  it('keeps the note of a deleted account without the person', async () => {
+    const gone = await signInTrader('soon-gone@example.com');
+    await http().post('/auth/delete-account').set(gone.headers).send({ password }).expect(204);
+    await new Promise((done) => setTimeout(done, 100));
+    const feed = (await http().get('/admin/live').set(boss).expect(200)).body.events as { kind: string; email: string | null }[];
+    expect(feed.find((e) => e.kind === 'deleted_account')).toMatchObject({ email: null });
+    expect(JSON.stringify(feed)).not.toContain('soon-gone@example.com');
   });
 });

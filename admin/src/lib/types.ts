@@ -62,7 +62,7 @@ export interface AccountDetail {
 }
 
 export interface Overview {
-  accounts: { total: number; confirmed: number; suspended: number; activeThisWeek: number };
+  accounts: { total: number; confirmed: number; suspended: number; onlineNow: number; activeThisWeek: number };
   drawings: { total: number; people: number };
   indicators: number;
   waiting: { chats: number; feedback: number; contacts: number };
@@ -133,4 +133,13 @@ export interface ActivityEntry {
   action: string;
   target: string | null;
   createdAt: string;
+}
+
+export interface LiveEvent {
+  id: string;
+  kind: string;
+  createdAt: string;
+  userId: string | null;
+  email: string | null;
+  name: string | null;
 }
