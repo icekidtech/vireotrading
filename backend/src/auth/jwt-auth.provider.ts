@@ -23,7 +23,7 @@ export class JwtAuth extends JwtBearerProvider<User> {
   async validate({ sub }: JwtClaims) {
     const user = sub ? await this.users.findById(sub) : null;
     // A suspended account stops working at once, like a deleted one.
-    if (!user || user.suspended) return null;
+    if (!user || user.suspended || user.closing) return null;
     // Who is online: noted to the minute, in the background, so reading never waits on it.
     if (!user.lastSeenAt || Date.now() - user.lastSeenAt.getTime() > SEEN_EVERY_MS) finishAfterResponse(this.users.touchLastSeen(user.id).catch(() => undefined));
     return user;

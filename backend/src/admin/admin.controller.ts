@@ -119,11 +119,26 @@ export class AdminController {
     return this.users.confirmEmail(admin, id);
   }
 
+  @RequirePermission('users:write')
+  @Post('users/:id/send-confirmation')
+  @HttpCode(204)
+  sendConfirmation(@CurrentAdmin() admin: AdminContext, @Param('id', { schema: idSchema }) id: string) {
+    return this.users.sendConfirmation(admin, id);
+  }
+
+  /** Starts the 30 days before the account is deleted for good. */
   @RequirePermission('users:delete')
   @Delete('users/:id')
   @HttpCode(204)
   deleteUser(@CurrentAdmin() admin: AdminContext, @Param('id', { schema: idSchema }) id: string) {
-    return this.users.delete(admin, id);
+    return this.users.scheduleDeletion(admin, id);
+  }
+
+  @RequirePermission('users:delete')
+  @Post('users/:id/cancel-deletion')
+  @HttpCode(204)
+  cancelDeletion(@CurrentAdmin() admin: AdminContext, @Param('id', { schema: idSchema }) id: string) {
+    return this.users.cancelDeletion(admin, id);
   }
 
   @RequirePermission('support:read')

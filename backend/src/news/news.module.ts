@@ -38,5 +38,6 @@ import { currentsFeed } from './sources/currents.js';
     { provide: NEWS_STORE, useClass: DrizzleNewsStore },
     NewsService,
   ],
+  exports: [NewsService],
 })
 export class NewsModule {}

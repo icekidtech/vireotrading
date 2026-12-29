@@ -88,6 +88,10 @@ export class AuthService {
       this.logger.security('warn', 'login_refused_suspended', { userId: found.user.id });
       throw new ForbiddenException('This account is suspended. Contact support.');
     }
+    if (found.user.closing) {
+      this.logger.security('warn', 'login_refused_closing', { userId: found.user.id });
+      throw new ForbiddenException('This account has been closed. Contact support if this is a mistake.');
+    }
 
     if (this.passwordHasher.needsRehash(found.passwordHash)) {
       await this.users.updatePasswordHash(found.user.id, await this.passwordHasher.hash(password));

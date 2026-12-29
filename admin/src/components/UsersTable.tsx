@@ -37,6 +37,7 @@ export function UsersTable({ users, extra = "active", empty }: { users: Account[
                 <td>
                   {online ? <span className="tag good">Online</span> : null}
                   {u.suspendedAt ? <span className="tag bad">Suspended</span> : null}
+                  {u.deleteAfter ? <span className="tag bad">Deletion scheduled</span> : null}
                   <span className={u.emailVerifiedAt ? "tag" : "tag warn"}>{u.emailVerifiedAt ? "Verified" : "Unconfirmed"}</span>
                 </td>
                 <td className="wide-only muted">{extra === "suspended" ? when(u.suspendedAt) : online ? "Now" : when(u.lastSeenAt)}</td>

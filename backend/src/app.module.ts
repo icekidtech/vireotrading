@@ -13,6 +13,7 @@ import { envSchema, type Env } from './config/env.js';
 import { EmailModule } from './email/email.module.js';
 import { DatabaseModule } from './db/database.module.js';
 import { LoggingModule } from './logging/logging.module.js';
+import { MaintenanceModule } from './maintenance/maintenance.module.js';
 import { HealthModule } from './health/health.module.js';
 import { DrawingsModule } from './drawings/drawings.module.js';
 import { IndicatorsModule } from './indicators/indicators.module.js';
@@ -111,6 +112,7 @@ const requestPath = (context: ExecutionContext) => context.switchToHttp().getReq
     AccountModule,
     MarketDataModule,
     NewsModule,
+    MaintenanceModule,
     PlaybooksModule,
     DrawingsModule,
     AiModule,

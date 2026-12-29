@@ -38,16 +38,21 @@ function outcome(status: number, data: unknown, done: string): Result {
 
 export async function accountAction(_previous: Result, form: FormData): Promise<Result> {
   const user = id(form);
-  const what = z.enum(["suspend", "unsuspend", "sign-out", "confirm-email", "delete"]).parse(form.get("what"));
+  const what = z.enum(["suspend", "unsuspend", "sign-out", "confirm-email", "send-confirmation", "delete", "cancel-deletion"]).parse(form.get("what"));
   if (what === "delete") {
-    // Typed by hand: there is no undo.
+    // Typed by hand, so it is never a slip of the mouse. This starts the 30 days; it does not delete anything yet.
     if (String(form.get("confirm")).trim().toLowerCase() !== String(form.get("email")).toLowerCase()) return { error: "The email you typed does not match." };
     const response = await call(`/admin/users/${user}`, { method: "DELETE" });
-    if (response.status === 204) redirect("/users?deleted=1");
-    return outcome(response.status, response.data, "");
+    return outcome(response.status, response.data, "Deletion is scheduled. The account is closed now and will be deleted in 30 days.");
   }
   const response = await call(`/admin/users/${user}/${what}`, { method: "POST" });
-  return outcome(response.status, response.data, "Done.");
+  const done: Record<string, string> = {
+    "send-confirmation": "A confirmation email is on its way.",
+    "confirm-email": "The email is marked as confirmed.",
+    "cancel-deletion": "Deletion cancelled. The account works again.",
+    "sign-out": "Signed out everywhere.",
+  };
+  return outcome(response.status, response.data, done[what] ?? "Done.");
 }
 
 export async function replyAction(_previous: Result, form: FormData): Promise<Result> {

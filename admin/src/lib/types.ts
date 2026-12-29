@@ -52,6 +52,8 @@ export interface Account {
   lastSeenAt: string | null;
   /** Made a request in the last five minutes. Only the users list says; the detail page does not. */
   online?: boolean;
+  /** When an account scheduled for deletion will go, or null. */
+  deleteAfter?: string | null;
 }
 
 export interface UserStats {
@@ -67,10 +69,18 @@ export interface AccountDetail {
   user: Account;
   lastSeenAt: string | null;
   drawings: { symbol: string; n: number }[];
+  tools: { kind: string; n: number }[];
   indicators: number;
   messages: number;
+  feedbackSent: number;
+  sessions: number;
+  watchlist: number;
+  playbooks: number;
+  theme: string | null;
+  deletesInDays: number | null;
   accepted: { document: string; version: string; acceptedAt: string }[];
   feedback: { id: string; tool: string | null; rating: "up" | "down" | null; category: string | null; message: string | null; createdAt: string }[];
+  activity: { id: string; kind: string; createdAt: string }[];
 }
 
 export interface Overview {

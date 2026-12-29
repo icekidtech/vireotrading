@@ -21,7 +21,7 @@ export const envSchema = z
      */
     DATABASE_SSL_CA: optional(z.string().min(1)),
     /**
-     * Vercel sends this as `Authorization: Bearer <secret>` when its scheduled job calls GET /news/refresh (the news timer cannot run
+     * Vercel sends this as `Authorization: Bearer <secret>` when its scheduled job calls GET /maintenance/run (news, and deleting the accounts whose 30 days are up) (the news timer cannot run
      * in a function). At least 32 characters (`openssl rand -hex 32`). Without it, that route does not exist.
      */
     CRON_SECRET: optional(z.string().min(32)),

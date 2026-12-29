@@ -18,6 +18,8 @@ export interface User {
   /** True once the owner has proved control of the address. */
   emailVerified: boolean;
   suspended: boolean;
+  /** An admin has scheduled the account for deletion: it is closed until then (or until the admin cancels). */
+  closing: boolean;
   /** The colour theme the user chose. */
   theme: Theme;
   /** The user closed the "confirm your email" bar for good. */
@@ -43,6 +45,7 @@ const publicColumns = {
   createdAt: users.createdAt,
   emailVerifiedAt: users.emailVerifiedAt,
   suspendedAt: users.suspendedAt,
+  deleteAfter: users.deleteAfter,
   theme: users.theme,
   verifyBannerDismissedAt: users.verifyBannerDismissedAt,
   drawingDefaults: users.drawingDefaults,
@@ -60,6 +63,7 @@ function toUser(row: {
   createdAt: Date;
   emailVerifiedAt: Date | null;
   suspendedAt: Date | null;
+  deleteAfter: Date | null;
   theme: string;
   verifyBannerDismissedAt: Date | null;
   drawingDefaults: Record<string, unknown> | null;
@@ -76,6 +80,7 @@ function toUser(row: {
     createdAt: row.createdAt,
     emailVerified: row.emailVerifiedAt !== null,
     suspended: row.suspendedAt !== null,
+    closing: row.deleteAfter !== null,
     // The column is free text; a value we no longer offer falls back to the default instead of breaking the app.
     theme: isTheme(row.theme) ? row.theme : DEFAULT_THEME,
     verifyBannerDismissed: row.verifyBannerDismissedAt !== null,

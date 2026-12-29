@@ -28,6 +28,12 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how entries and commit messages are w
   New this week open a page listing those accounts in full, the others are figures only), filter tabs and a search, avatars, a Last active column, and a footer with Previous and Next and a choice of 25, 50 or
   100 rows per page. The backend takes `pageSize` of 25, 50 or 100 and the filters `confirmed`, `unconfirmed`, `suspended`, `online`
   and `new`, and sends the card figures with the list.
+- **Admin account page** redesigned: a header with who the person is, a bar of what can be done (Back to users, Confirm email, Sign
+  out everywhere, Suspend), six usage figures, a profile, recent activity, drawings by market and by tool, and the latest feedback.
+  **Confirm email** is a small menu: send the person a confirmation email, or confirm it now. **Deleting an account no longer deletes
+  it at once**: it starts a 30-day countdown (the account is closed straight away, cannot sign in, and an admin can cancel), and when the
+  30 days are up it is deleted for good, by an hourly timer on a server that stays running or by `GET /maintenance/run` (guarded by
+  `CRON_SECRET`; it also refreshes the news) on Vercel. Run `pnpm migrate`.
 - **Admin on a phone:** a bottom bar (Overview, Users, Support, Feedback, More) that stays put while you scroll, with the rest
   and your account under More.
 

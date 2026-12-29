@@ -9,7 +9,7 @@ export const PERMISSIONS = {
   'overview:read': 'See the overview numbers',
   'users:read': 'See accounts and their details',
   'users:write': 'Suspend, sign out and confirm the email of accounts',
-  'users:delete': 'Delete accounts permanently',
+  'users:delete': 'Schedule accounts for deletion (and cancel it)',
   'support:read': 'Read the support chat',
   'support:write': 'Reply in the support chat',
   'feedback:read': 'Read feedback',

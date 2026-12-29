@@ -3,6 +3,8 @@ import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AdminStatsService } from '../src/admin/admin-stats.service.js';
+import { AuthService } from '../src/auth/auth.service.js';
+import { AccountDeletionService } from '../src/users/account-deletion.service.js';
 import { AdminSessionsService } from '../src/admin/admin-sessions.service.js';
 import { adminSessions, admins, users } from '../src/db/schema.js';
 import { ACCEPTED, createApp, tokenFromEmail } from './create-app.js';
@@ -20,9 +22,13 @@ describe('admin (e2e)', () => {
   const stats = () => ctx.app.get(AdminStatsService);
   const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
 
+  /**
+   * A new trader account, made through the service. (Sign-up over HTTP is limited to 5 a minute per address, which this file would
+   * soon pass; the sign-up route itself is tested in auth.e2e-spec.)
+   */
   async function signInTrader(email: string) {
-    const made = await http().post('/auth/register').send({ email, password, ...ACCEPTED }).expect(201);
-    return { headers: bearer(made.body.accessToken), id: made.body.user.id as string, refresh: made.body.refreshToken as string, token: made.body.accessToken as string };
+    const made = await ctx.app.get(AuthService).register(email, password, ACCEPTED.name);
+    return { headers: bearer(made.accessToken), id: made.user.id, refresh: made.refreshToken, token: made.accessToken };
   }
 
   /** The super admin is made the way it is in real life: outside the app (here, straight into the table, as the script does). */
@@ -272,11 +278,76 @@ describe('admin (e2e)', () => {
     await http().post('/auth/login').send({ email: 'trader@example.com', password }).expect(200);
   });
 
-  it('deletes an account, and keeps a record of what admins did', async () => {
-    await http().delete(`/admin/users/${traderId}`).set(boss).expect(204);
-    await http().get(`/admin/users/${traderId}`).set(boss).expect(404);
-    const { actions } = (await http().get('/admin/activity').set(boss).expect(200)).body;
-    expect(actions[0]).toMatchObject({ adminEmail: 'boss@example.com', action: 'deleted account', target: 'trader@example.com' });
+  it('schedules an account for deletion in 30 days instead of deleting it, lets an admin cancel, and deletes it when the time is up', async () => {
+    const doomed = await signInTrader('doomed@example.com');
+    const detail = async () => (await http().get(`/admin/users/${doomed.id}`).set(boss)).body;
+    const days = (iso: string) => (new Date(iso).getTime() - Date.now()) / 86_400_000;
+
+    await http().delete(`/admin/users/${doomed.id}`).set(boss).expect(204);
+    // Not deleted: there, with a date 30 days away, and already closed.
+    const scheduled = (await detail()).user.deleteAfter as string;
+    expect(days(scheduled)).toBeGreaterThan(29.9);
+    expect(days(scheduled)).toBeLessThan(30.1);
+    await http().get('/auth/me').set(doomed.headers).expect(401);
+    await http().post('/auth/refresh').send({ refreshToken: doomed.refresh }).expect(401);
+    const refused = await http().post('/auth/login').send({ email: 'doomed@example.com', password }).expect(403);
+    expect(refused.body.message).toMatch(/closed/i);
+    // Asking again does not push the date.
+    await http().delete(`/admin/users/${doomed.id}`).set(boss).expect(204);
+    expect((await detail()).user.deleteAfter).toBe(scheduled);
+
+    // Cancelled: back to normal.
+    await http().post(`/admin/users/${doomed.id}/cancel-deletion`).set(boss).expect(204);
+    expect((await detail()).user.deleteAfter).toBeNull();
+    await http().post('/auth/login').send({ email: 'doomed@example.com', password }).expect(200);
+
+    // Scheduled again, and the 30 days run out.
+    await http().delete(`/admin/users/${doomed.id}`).set(boss).expect(204);
+    expect(await ctx.app.get(AccountDeletionService).purgeDue()).toBe(0); // not due yet
+    await ctx.db.update(users).set({ deleteAfter: new Date(Date.now() - 1000) }).where(eq(users.id, doomed.id));
+    expect(await ctx.app.get(AccountDeletionService).purgeDue()).toBe(1);
+    await http().get(`/admin/users/${doomed.id}`).set(boss).expect(404);
+
+    const { actions } = (await http().get('/admin/activity').set(boss).expect(200)).body as { actions: { adminEmail: string; action: string; target: string }[] };
+    expect(actions.map((a) => `${a.adminEmail}: ${a.action}`)).toEqual(expect.arrayContaining(['boss@example.com: scheduled account for deletion in 30 days', 'boss@example.com: cancelled the scheduled deletion', expect.stringMatching(/^system: deleted account after the 30-day wait/)]));
+  });
+
+  it('lets an admin confirm an email by hand, or send the person a confirmation link', async () => {
+    const waitQuiet = () => new Promise((done) => setTimeout(done, 150));
+    const person = await signInTrader('confirm-me@example.com');
+    await waitQuiet(); // the sign-up's own confirmation email goes out in the background
+    const before = ctx.sent.length;
+
+    await http().post(`/admin/users/${person.id}/send-confirmation`).set(boss).expect(204);
+    expect(ctx.sent.length).toBe(before + 1);
+    expect(ctx.sent[before]!.to).toBe('confirm-me@example.com');
+    await http().post('/auth/verify-email').send({ token: tokenFromEmail(ctx.sent[before]!) }).expect(200);
+    expect((await http().get(`/admin/users/${person.id}`).set(boss)).body.user.emailVerifiedAt).not.toBeNull();
+    // Already confirmed: nothing to send.
+    await http().post(`/admin/users/${person.id}/send-confirmation`).set(boss).expect(409);
+
+    const other = await signInTrader('confirm-by-hand@example.com');
+    await http().post(`/admin/users/${other.id}/confirm-email`).set(boss).expect(204);
+    expect((await http().get(`/admin/users/${other.id}`).set(boss)).body.user.emailVerifiedAt).not.toBeNull();
+
+    // Only admins allowed to change accounts can do either.
+    const reader = await newAdmin('reader-confirm@example.com', { permissions: ['users:read'] });
+    const third = await signInTrader('confirm-third@example.com');
+    await http().post(`/admin/users/${third.id}/send-confirmation`).set(reader).expect(403);
+    await http().post(`/admin/users/${third.id}/confirm-email`).set(reader).expect(403);
+  });
+
+  it('shows more about one account: how much it is used, what it did lately, what it agreed to', async () => {
+    const person = await signInTrader('profile-person@example.com');
+    await http().post('/auth/login').send({ email: 'profile-person@example.com', password }).expect(200);
+    await http().post('/support/messages').set(person.headers).send({ body: 'Hello team' }).expect(201);
+    await new Promise((done) => setTimeout(done, 200));
+    const d = (await http().get(`/admin/users/${person.id}`).set(boss).expect(200)).body;
+    expect(d).toMatchObject({ messages: 1, feedbackSent: 0, indicators: 0, watchlist: 0, playbooks: 0, theme: 'teal' });
+    expect(d.sessions).toBeGreaterThanOrEqual(2);
+    expect(d.accepted.map((a: { document: string }) => a.document).sort()).toEqual(['privacy', 'terms']);
+    expect(d.activity.map((e: { kind: string }) => e.kind).sort()).toEqual(['sent_chat', 'signed_in', 'signed_up']);
+    expect(JSON.stringify(d)).not.toMatch(/password|hash|Hello team/i);
   });
 
   it('keeps the figures for a few seconds, and shows a change made in the dashboard at once', async () => {

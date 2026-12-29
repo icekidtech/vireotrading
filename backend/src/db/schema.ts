@@ -24,6 +24,8 @@ export const users = pgTable('users', {
   playbookBookmarks: jsonb('playbook_bookmarks').$type<string[]>(),
   /** The colour theme the user chose; follows them to every device. */
   theme: text().notNull().default('teal'),
+  /** Set when an admin has scheduled the account for deletion: from then it cannot be used, and when this moment passes it is deleted for good. Cleared by cancelling. */
+  deleteAfter: timestamp('delete_after', { withTimezone: true }),
   /** The last time this account made a request, kept to the minute: who is online now. */
   lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
   /** Set when the owner proves control of the address (verification link, or a password reset link). */
