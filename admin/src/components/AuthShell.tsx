@@ -1,7 +1,8 @@
 import Image from "next/image";
+import { SceneMotion } from "@/components/SceneMotion";
 
 // Heights and timing of each candle are in the stylesheet, so the row looks like a market and not a pattern.
-const CANDLES = Array.from({ length: 26 }, (_, i) => i);
+const CANDLES = Array.from({ length: 16 }, (_, i) => i);
 const FACES = ["front", "back", "right", "left", "top", "bottom"];
 
 /** A turning cube with the Vireo mark, a price line drawing itself, candles and a moving grid: the trading platform's back office, in motion. */
@@ -21,10 +22,13 @@ function Scene() {
       <div className="stage">
         <div className="ring one" />
         <div className="ring two" />
+        <div className="orbit">
+          <i />
+        </div>
         <div className="cube">
           {FACES.map((face) => (
             <div key={face} className={`face ${face}`}>
-              <Image src="/vireo-mark.png" alt="" width={90} height={80} priority />
+              <Image src="/vireo-mark.png" alt="" width={90} height={80} />
             </div>
           ))}
         </div>
@@ -38,6 +42,7 @@ function Scene() {
 export function AuthShell({ children }: { children: React.ReactNode }) {
   return (
     <main className="auth">
+      <SceneMotion />
       <section className="auth-visual">
         <Scene />
         <div className="auth-brand">

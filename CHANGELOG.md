@@ -21,8 +21,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how entries and commit messages are w
   is refused; permissions are read on each request, so changes apply at once. Sign-in is limited (8 tries per 15 minutes, and
   a 15 minute lock after 5 wrong passwords), sessions end after an hour idle or 12 hours, and everything is in the activity log.
   New setting `ADMIN_URL` (where invitation links lead). Run `pnpm migrate` before using it.
-- Admin sign-in pages redesigned: an animated scene (a turning cube with the Vireo mark, a price line, candles and a moving
-  grid, all CSS and switched off for reduced motion) beside a glass sign-in card, and an eye button to show the password
+- Admin sign-in pages redesigned: an animated scene (a turning cube with the Vireo mark, a price line, candles and a grid, all CSS; only transform and
+  opacity animate, it freezes in a hidden or idle tab and on weak devices and for reduced motion, and on a phone it sits behind the form) beside a glass sign-in card, and an eye button to show the password
   while typing (also on choosing and changing passwords). **Forgot password for admins**: `/forgot-password` emails a
   single-use link (1 hour, one every 2 minutes at most, the same answer whether or not the address is an admin, nothing sent
   to suspended or not-yet-invited accounts), `/reset-password` sets the new password and signs out every other session.
