@@ -185,6 +185,10 @@ describe('drawings (e2e)', () => {
       const service = app.get(DrawingsService);
       const body = (price: number) => ({ symbol: 'BTCUSD', kind: 'horizontal-line' as const, data: { price }, style: { ...style, line: 'solid' as const } });
 
+      // The limit counts per clock minute, so 120 writes must not straddle a minute boundary (the count would start over and the
+      // test fail now and then). Near the end of a minute, wait for the next one to begin.
+      const untilNextMinute = 60_000 - (Date.now() % 60_000);
+      if (untilNextMinute < 20_000) await new Promise((done) => setTimeout(done, untilNextMinute + 50));
       // Straight through the service: sending this many requests over HTTP would meet the request-rate limit first.
       for (let i = 0; i < MAX_DRAWING_WRITES_PER_MINUTE; i++) await service.create(dana.user.id, body(1000 + i));
       await expect(service.create(dana.user.id, body(5))).rejects.toMatchObject({ status: 429 });

@@ -4,7 +4,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AdminStatsService } from '../src/admin/admin-stats.service.js';
 import { AdminSessionsService } from '../src/admin/admin-sessions.service.js';
-import { adminSessions, admins } from '../src/db/schema.js';
+import { adminSessions, admins, users } from '../src/db/schema.js';
 import { ACCEPTED, createApp, tokenFromEmail } from './create-app.js';
 
 const password = 'a-long-test-password-1';
@@ -406,5 +406,44 @@ describe('admin (e2e)', () => {
     await http().get('/admin/me').set(elsewhere).expect(401);
     const { actions } = (await http().get('/admin/activity').set(boss).expect(200)).body;
     expect(actions.map((a: { action: string }) => a.action)).toEqual(expect.arrayContaining(['changed their name', 'signed out their other browsers']));
+  });
+
+  it('lists accounts a page at a time (25, 50 or 100), with the figures for the cards and the filters behind them', async () => {
+    const list = async (query = '') => (await http().get(`/admin/users${query}`).set(boss).expect(200)).body;
+    const base = (await list()).stats as Record<string, number>;
+    const before = base.total!;
+    // 30 more accounts, straight into the table (sign-up is limited to a few a minute): half confirmed, one suspended, one online, one older.
+    const now = new Date();
+    await ctx.db.insert(users).values(
+      Array.from({ length: 30 }, (_, i) => ({
+        email: `bulk-${i}@example.com`,
+        name: `Bulk ${i}`,
+        passwordHash: 'not-a-real-hash',
+        emailVerifiedAt: i % 2 === 0 ? now : null,
+        suspendedAt: i === 0 ? now : null,
+        lastSeenAt: i === 1 ? now : null,
+        createdAt: new Date(now.getTime() - (i === 2 ? 30 * 86_400_000 : 1000 * (i + 1))),
+      })),
+    );
+
+    const first = await list();
+    expect(first.pageSize).toBe(25);
+    expect(first.users).toHaveLength(25);
+    expect(first.total).toBe(before + 30);
+    expect((await list('?page=2')).users).toHaveLength(before + 30 - 25 > 25 ? 25 : before + 30 - 25);
+    expect((await list('?pageSize=50')).users).toHaveLength(Math.min(50, before + 30));
+    expect((await list('?pageSize=100')).pageSize).toBe(100);
+    for (const bad of ['?pageSize=10', '?pageSize=500', '?pageSize=abc', '?filter=nope', '?page=0']) await http().get(`/admin/users${bad}`).set(boss).expect(400);
+
+    // The cards count everyone, whatever is searched or filtered; each card's filter lists exactly what it counts.
+    const filtered = await list('?filter=suspended&q=bulk');
+    expect(filtered.stats.total).toBe(before + 30);
+    expect(filtered.stats.confirmed + filtered.stats.unconfirmed).toBe(filtered.stats.total);
+    // Of the 30: 15 confirmed and 15 not, 1 suspended, 1 online, 29 new this week.
+    expect(filtered.stats).toMatchObject({ confirmed: base.confirmed! + 15, unconfirmed: base.unconfirmed! + 15, suspended: base.suspended! + 1, online: base.online! + 1, newThisWeek: base.newThisWeek! + 29 });
+    for (const [filter, key] of [['confirmed', 'confirmed'], ['unconfirmed', 'unconfirmed'], ['suspended', 'suspended'], ['online', 'online'], ['new', 'newThisWeek']] as const) {
+      expect((await list(`?filter=${filter}&pageSize=100`)).total, filter).toBe(first.stats[key]);
+    }
+    expect(JSON.stringify(first)).not.toMatch(/password|hash/i);
   });
 });

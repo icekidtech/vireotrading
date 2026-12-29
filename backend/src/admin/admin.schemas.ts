@@ -5,7 +5,14 @@ export const PAGE_SIZE = 25;
 
 export const idSchema = z.uuid();
 const page = z.coerce.number().int().min(1).max(10_000).default(1);
-export const usersQuerySchema = z.object({ q: z.string().trim().max(100).optional(), filter: z.enum(['all', 'suspended', 'unconfirmed']).default('all'), page });
+/** How many accounts one page of the users list can hold. */
+export const USER_PAGE_SIZES = [25, 50, 100] as const;
+export const usersQuerySchema = z.object({
+  q: z.string().trim().max(100).optional(),
+  filter: z.enum(['all', 'confirmed', 'unconfirmed', 'suspended', 'online', 'new']).default('all'),
+  page,
+  pageSize: z.enum(['25', '50', '100']).default('25').transform(Number),
+});
 export type UsersQuery = z.infer<typeof usersQuerySchema>;
 export const inboxQuerySchema = z.object({ show: z.enum(['open', 'all']).default('open'), page });
 export type InboxQuery = z.infer<typeof inboxQuerySchema>;

@@ -49,6 +49,18 @@ export interface Account {
   emailVerifiedAt: string | null;
   suspendedAt: string | null;
   createdAt: string;
+  lastSeenAt: string | null;
+  /** Made a request in the last five minutes. Only the users list says; the detail page does not. */
+  online?: boolean;
+}
+
+export interface UserStats {
+  total: number;
+  confirmed: number;
+  unconfirmed: number;
+  suspended: number;
+  online: number;
+  newThisWeek: number;
 }
 
 export interface AccountDetail {
