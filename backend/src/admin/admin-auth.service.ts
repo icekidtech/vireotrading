@@ -156,6 +156,19 @@ export class AdminAuthService {
     if (admin) await this.audit.record(admin, 'chose a password from an emailed link');
   }
 
+  /** An admin's own name. Everything else about them (email, role, permissions) is the super admin's to change. */
+  async updateProfile(admin: AdminContext, name: string): Promise<void> {
+    await this.db.update(admins).set({ name, updatedAt: new Date() }).where(eq(admins.id, admin.id));
+    await this.audit.record(admin, 'changed their name', name);
+  }
+
+  /** Signs out every other browser this admin is signed in on; this one stays. */
+  async signOutOthers(admin: AdminContext): Promise<void> {
+    await this.sessions.revokeAll(admin.id, admin.sessionId);
+    this.logger.security('log', 'admin_signed_out_elsewhere', { adminId: admin.id });
+    await this.audit.record(admin, 'signed out their other browsers');
+  }
+
   async changePassword(admin: AdminContext, currentPassword: string, newPassword: string): Promise<void> {
     const [row] = await this.db.select({ passwordHash: admins.passwordHash, lockedUntil: admins.lockedUntil }).from(admins).where(eq(admins.id, admin.id)).limit(1);
     const locked = Boolean(row?.lockedUntil && row.lockedUntil.getTime() > Date.now());

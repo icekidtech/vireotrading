@@ -72,6 +72,16 @@ export async function changePasswordAction(_previous: Result, form: FormData): P
   return outcome(response.status, response.data, "Your password is changed. Your other browsers were signed out.");
 }
 
+export async function updateProfileAction(_previous: Result, form: FormData): Promise<Result> {
+  const response = await call("/admin/auth/profile", { method: "PATCH", body: { name: String(form.get("name") ?? "") } });
+  return outcome(response.status, response.data, "Your name is saved.");
+}
+
+export async function signOutOthersAction(): Promise<Result> {
+  const response = await call("/admin/auth/sign-out-others", { method: "POST" });
+  return outcome(response.status, response.data, "Every other browser is signed out.");
+}
+
 // ---- The team and roles (super admin only; the backend enforces it) ----
 
 const permissions = (form: FormData) => form.getAll("permissions").map(String);

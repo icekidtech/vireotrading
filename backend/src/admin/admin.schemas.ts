@@ -33,6 +33,9 @@ export const changeAdminPasswordSchema = z.object({ currentPassword: z.string().
 export type ChangeAdminPasswordBody = z.infer<typeof changeAdminPasswordSchema>;
 
 const personName = z.string().trim().min(2).max(80);
+/** A name for yourself: plain text on one line. */
+export const updateProfileSchema = z.object({ name: z.string().trim().min(2, 'Use at least 2 characters').max(80).regex(/^[^\p{Cc}<>]+$/u, 'Use letters, numbers and ordinary punctuation only') });
+export type UpdateProfileBody = z.infer<typeof updateProfileSchema>;
 const permissionList = z.array(z.string().max(40)).max(40).default([]);
 const roleName = z.string().trim().min(2).max(40);
 export const createAdminSchema = z.object({ email, name: personName, roleId: z.uuid().nullable().default(null), permissions: permissionList });

@@ -21,6 +21,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
     { href: "/activity", label: "Activity", needs: "audit:read", group: "Insights" },
     { href: "/team", label: "Team", superOnly: true, group: "Admin" },
     { href: "/roles", label: "Roles", superOnly: true, group: "Admin" },
+    { href: "/settings", label: "Settings", group: "Admin" },
   ];
   const items = all.filter((item) => (item.superOnly ? admin.isSuper : !item.needs || can(admin, item.needs)));
   const nav = items.map(({ href, label, count }) => ({ href, label, count }));
@@ -54,18 +55,12 @@ export default async function PanelLayout({ children }: { children: React.ReactN
               <p className="role">{roleLabel}</p>
             </div>
           </div>
-          <div className="actions">
-            <Link href="/account" className="button quiet small">
-              <Icon name="/account" />
-              Password
-            </Link>
-            <form action={signOut}>
-              <button className="button quiet small" type="submit">
-                <Icon name="signout" />
-                Sign out
-              </button>
-            </form>
-          </div>
+          <form action={signOut}>
+            <button className="button quiet" type="submit">
+              <Icon name="signout" />
+              Sign out
+            </button>
+          </form>
         </div>
       </aside>
       <main className="main">{children}</main>

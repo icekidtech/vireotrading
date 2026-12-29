@@ -388,4 +388,23 @@ describe('admin (e2e)', () => {
     expect(feed.find((e) => e.kind === 'deleted_account')).toMatchObject({ email: null });
     expect(JSON.stringify(feed)).not.toContain('soon-gone@example.com');
   });
+
+  it('lets an admin change their own name, and sign their other browsers out', async () => {
+    await makeSuper('settings-person@example.com');
+    const here = await signInAdmin('settings-person@example.com');
+    const elsewhere = await signInAdmin('settings-person@example.com');
+
+    await http().patch('/admin/auth/profile').set(here).send({ name: 'A' }).expect(400);
+    await http().patch('/admin/auth/profile').set(here).send({ name: 'Bad\nName' }).expect(400);
+    await http().patch('/admin/auth/profile').set(here).send({ name: '<b>x</b>' }).expect(400);
+    await http().patch('/admin/auth/profile').send({ name: 'No Session' }).expect(401);
+    await http().patch('/admin/auth/profile').set(here).send({ name: '  Grace Hopper  ' }).expect(204);
+    expect((await http().get('/admin/me').set(here).expect(200)).body.name).toBe('Grace Hopper');
+
+    await http().post('/admin/auth/sign-out-others').set(here).expect(204);
+    await http().get('/admin/me').set(here).expect(200);
+    await http().get('/admin/me').set(elsewhere).expect(401);
+    const { actions } = (await http().get('/admin/activity').set(boss).expect(200)).body;
+    expect(actions.map((a: { action: string }) => a.action)).toEqual(expect.arrayContaining(['changed their name', 'signed out their other browsers']));
+  });
 });

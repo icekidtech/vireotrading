@@ -1,10 +1,10 @@
-import { Body, Controller, HttpCode, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, HttpCode, Patch, Post, UseGuards } from '@nestjs/common';
 import { Public } from '@nestjs/authentication';
 import { AdminAuthService } from './admin-auth.service.js';
 import { AnyAdmin, CurrentAdmin } from './admin-access.js';
 import type { AdminContext } from './admin-context.js';
 import { AdminGuard } from './admin.guard.js';
-import { acceptInviteSchema, adminLoginSchema, changeAdminPasswordSchema, forgotAdminPasswordSchema, type ForgotAdminPasswordBody, type AcceptInviteBody, type AdminLoginBody, type ChangeAdminPasswordBody } from './admin.schemas.js';
+import { acceptInviteSchema, adminLoginSchema, changeAdminPasswordSchema, forgotAdminPasswordSchema, updateProfileSchema, type ForgotAdminPasswordBody, type UpdateProfileBody, type AcceptInviteBody, type AdminLoginBody, type ChangeAdminPasswordBody } from './admin.schemas.js';
 
 /**
  * Admin sign-in. Separate from the product's sign-in on purpose: other accounts, other sessions, other tokens. Marked public only
@@ -46,6 +46,22 @@ export class AdminAuthController {
   @HttpCode(204)
   logout(@CurrentAdmin() admin: AdminContext) {
     return this.auth.logout(admin);
+  }
+
+  @UseGuards(AdminGuard)
+  @AnyAdmin()
+  @Patch('profile')
+  @HttpCode(204)
+  updateProfile(@CurrentAdmin() admin: AdminContext, @Body({ schema: updateProfileSchema }) body: UpdateProfileBody) {
+    return this.auth.updateProfile(admin, body.name);
+  }
+
+  @UseGuards(AdminGuard)
+  @AnyAdmin()
+  @Post('sign-out-others')
+  @HttpCode(204)
+  signOutOthers(@CurrentAdmin() admin: AdminContext) {
+    return this.auth.signOutOthers(admin);
   }
 
   @UseGuards(AdminGuard)

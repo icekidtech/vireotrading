@@ -44,10 +44,9 @@ a { color: var(--accent); text-underline-offset: 3px; }
 .avatar { display: grid; width: 36px; height: 36px; flex: none; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--accent) 30%, var(--raised)); color: var(--text); font-weight: 700; }
 .account .name { overflow: hidden; color: var(--text); font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .account .role { color: var(--muted); font-size: 12px; }
-.account .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.account .actions form { display: contents; }
-.account .actions .button { width: 100%; min-height: 34px; gap: 5px; padding: 0 6px; font-size: 12.5px; white-space: nowrap; }
-.account .actions svg { width: 15px; height: 15px; flex: none; }
+.account form { display: contents; }
+.account .button { width: 100%; min-height: 36px; gap: 8px; font-size: 13px; }
+.account .button svg { width: 16px; height: 16px; flex: none; }
 .main { display: flex; min-width: 0; flex-direction: column; gap: 18px; padding: 28px; }
 .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .muted { color: var(--muted); }
@@ -291,3 +290,12 @@ a.stat:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)
   .pulse.on, .livetag::before { animation: none; }
   .sheet { animation: none; }
 }
+
+/* Settings: label and value pairs. */
+.details { display: grid; gap: 14px; margin: 0; }
+.details > div { display: grid; grid-template-columns: 100px minmax(0, 1fr); align-items: start; gap: 12px; }
+.details dt { padding-top: 6px; color: var(--muted); font-size: 13px; }
+.details dd { margin: 0; padding-top: 4px; overflow-wrap: anywhere; }
+.details dd form input { flex: 1; min-width: 160px; }
+.button.small { min-height: 28px; padding: 0 10px; font-size: 12.5px; }
+@media (max-width: 520px) { .details > div { grid-template-columns: minmax(0, 1fr); gap: 2px; } .details dt { padding-top: 0; } }

@@ -22,7 +22,7 @@ export function MobileNav({ items, name, roleLabel }: { items: NavItem[]; name: 
   const sheet = useRef<HTMLDivElement>(null);
   const bar = items.slice(0, IN_BAR);
   const rest = items.slice(IN_BAR);
-  const inMore = rest.some((item) => isCurrent(pathname, item.href)) || pathname.startsWith("/account");
+  const inMore = rest.some((item) => isCurrent(pathname, item.href));
   const waiting = rest.reduce((sum, item) => sum + (item.count ?? 0), 0);
 
   // Escape closes the sheet too.
@@ -68,12 +68,6 @@ export function MobileNav({ items, name, roleLabel }: { items: NavItem[]; name: 
                   </Link>
                 </li>
               ))}
-              <li>
-                <Link href="/account" aria-current={pathname.startsWith("/account") ? "page" : undefined}>
-                  <Icon name="/account" />
-                  <span>Your password</span>
-                </Link>
-              </li>
             </ul>
             <div className="who">
               <p>
