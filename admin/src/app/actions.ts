@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { call } from "@/lib/api";
 import { backendFetch } from "@/lib/backend";
-import { SESSION_COOKIE } from "@/lib/session";
+import { SESSION_COOKIE, clearedSessionCookie } from "@/lib/session";
 
 // Everything that changes something. The backend checks the permission on each call; nothing is trusted from here.
 
@@ -16,7 +16,8 @@ export async function signOut() {
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
   if (token) await backendFetch("/admin/auth/logout", { method: "POST", accessToken: token });
-  jar.delete(SESSION_COOKIE);
+  const cleared = clearedSessionCookie();
+  jar.set(cleared.name, cleared.value, cleared.options);
   redirect("/login");
 }
 

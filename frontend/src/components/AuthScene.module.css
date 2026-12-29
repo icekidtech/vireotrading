@@ -1,0 +1,51 @@
+/* The animated side of the sign-in pages. Cheap by design: only transform and opacity move, nothing is blurred or filtered, and
+   after the first second only three small things keep moving. AuthMotion pauses it when the tab is hidden or idle and keeps it still
+   on weak devices. */
+.scene { position: absolute; inset: 0; overflow: hidden; contain: layout paint style; pointer-events: none; }
+.glow { position: absolute; left: 50%; top: 30%; width: 380px; height: 380px; margin: -190px 0 0 -190px; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--accent) 32%, transparent), transparent 64%); }
+.grid { position: absolute; inset: 0; background-image: linear-gradient(var(--border) 1px, transparent 1px); background-size: 100% 44px; opacity: 0.28; mask-image: linear-gradient(to bottom, transparent, #000 35%, #000 70%, transparent); }
+
+.mark { position: absolute; left: 50%; top: 13%; width: 78px; height: auto; margin-left: -39px; animation: float 7s ease-in-out infinite; will-change: transform; }
+
+.chart { position: absolute; left: 8%; right: 8%; top: 32%; bottom: 20%; }
+.bars { position: absolute; inset: 0; display: flex; align-items: stretch; justify-content: space-between; }
+.bar { position: relative; width: 14px; }
+/* One candle: a body and a wick, both drawn from the same box and grown from the bottom, once. */
+.body, .wick { position: absolute; background: var(--c); transform-origin: 50% 100%; animation: rise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) var(--in) both; }
+.body { left: 0; right: 0; bottom: var(--b); height: calc(var(--h) * 0.5); border-radius: 3px; opacity: 0.9; }
+.wick { left: 50%; width: 2px; margin-left: -1px; bottom: calc(var(--b) - 6%); height: calc(var(--h) * 0.5 + 12%); opacity: 0.8; }
+.bar:last-child .body { animation: rise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) var(--in) both, live 3.2s ease-in-out 2.2s infinite; transform-origin: 50% 100%; }
+
+.trend { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.trend path { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 1.8s ease-out 0.6s forwards; }
+.pulse { position: absolute; right: -5px; top: 0; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; background: var(--accent); opacity: 0; animation: show 0.3s linear 2.3s forwards; }
+.pulse::after { position: absolute; inset: 0; border-radius: 50%; background: var(--accent); content: ""; animation: ping 2.4s ease-out 2.4s infinite; }
+
+@keyframes rise { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes live { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(1.08); } }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+@keyframes show { to { opacity: 1; } }
+@keyframes ping { from { transform: scale(1); opacity: 0.6; } to { transform: scale(3); opacity: 0; } }
+@keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-9px); } }
+
+/* Paused (tab hidden, or untouched for a while) and still (weak device, or reduced motion): see AuthMotion. */
+:global(html[data-motion="paused"]) .scene * { animation-play-state: paused !important; }
+:global(html[data-motion="still"]) .scene * { animation: none !important; }
+:global(html[data-motion="still"]) .trend path { stroke-dashoffset: 0; }
+:global(html[data-motion="still"]) .pulse { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .scene * { animation: none !important; }
+  .trend path { stroke-dashoffset: 0; }
+  .pulse { opacity: 1; }
+}
+
+/* Candle heights, positions and timing. */
+.bar:nth-child(1) { --h: 46%; --b: 8%; --c: var(--up); --in: 0.62s; }
+.bar:nth-child(2) { --h: 60%; --b: 14%; --c: var(--up); --in: 0.74s; }
+.bar:nth-child(3) { --h: 52%; --b: 10%; --c: var(--down); --in: 0.86s; }
+.bar:nth-child(4) { --h: 70%; --b: 22%; --c: var(--up); --in: 0.98s; }
+.bar:nth-child(5) { --h: 64%; --b: 18%; --c: var(--up); --in: 1.10s; }
+.bar:nth-child(6) { --h: 80%; --b: 30%; --c: var(--up); --in: 1.22s; }
+.bar:nth-child(7) { --h: 72%; --b: 26%; --c: var(--down); --in: 1.34s; }
+.bar:nth-child(8) { --h: 90%; --b: 38%; --c: var(--up); --in: 1.46s; }
+.bar:nth-child(9) { --h: 100%; --b: 46%; --c: var(--up); --in: 1.58s; }

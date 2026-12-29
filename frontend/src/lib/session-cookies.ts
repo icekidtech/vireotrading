@@ -56,6 +56,17 @@ export function sessionCookies(tokens: TokenPair) {
   ];
 }
 
+/**
+ * The two session cookies, set to nothing and already expired: what signing out sends to the browser.
+ *
+ * In production the cookie names start with `__Host-`, and a browser ignores ANY Set-Cookie for such a name that is not also Secure,
+ * a deletion included. A plain `cookies().delete(name)` has no Secure flag, so the browser kept the session and signing out did nothing
+ * (the visitor was still sent from /login to the dashboard). Clearing must repeat the same attributes the cookie was set with.
+ */
+export function clearedSessionCookies() {
+  return [ACCESS_COOKIE, REFRESH_COOKIE].map((name) => ({ name, value: "", options: { ...base(0), maxAge: 0, expires: new Date(0) } }));
+}
+
 export function parseTokenPair(data: unknown): TokenPair | null {
   if (typeof data !== "object" || data === null) return null;
   const { accessToken, refreshToken, expiresIn } = data as Record<string, unknown>;

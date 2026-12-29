@@ -19,6 +19,7 @@ import {
   ACCESS_COOKIE,
   REFRESH_COOKIE,
   THEME_COOKIE,
+  clearedSessionCookies,
   parseTokenPair,
   sessionCookies,
   themeCookieOptions,
@@ -38,8 +39,7 @@ async function startSession(tokens: TokenPair, backendBody: unknown) {
 
 async function endSession() {
   const store = await cookies();
-  store.delete(ACCESS_COOKIE);
-  store.delete(REFRESH_COOKIE);
+  for (const cookie of clearedSessionCookies()) store.set(cookie.name, cookie.value, cookie.options);
 }
 
 function firstFieldErrors(issues: { path: PropertyKey[]; message: string }[]): FormState["fieldErrors"] {

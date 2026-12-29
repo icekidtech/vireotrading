@@ -16,8 +16,8 @@
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 22px;
-  background: color-mix(in srgb, var(--surface) 72%, transparent);
-  backdrop-filter: blur(22px);
+  /* Not blurred: a blur over moving shapes is costly. A little see-through is enough. */
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.4);
 }
 
@@ -38,55 +38,50 @@
   background: linear-gradient(160deg, color-mix(in srgb, var(--accent-strong) 35%, var(--bg)), var(--bg));
 }
 
-.art {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-
-.grid line {
-  stroke: var(--border);
-  stroke-width: 1;
-  opacity: 0.5;
-}
-
-.up line {
-  stroke: var(--up);
-  stroke-width: 2;
-}
-
-.up rect {
-  fill: var(--up);
-}
-
-.down line {
-  stroke: var(--down);
-  stroke-width: 2;
-}
-
-.down rect {
-  fill: var(--down);
-}
-
 .tagline {
   position: relative;
+  z-index: 1;
   font-size: 22px;
   font-weight: 600;
   letter-spacing: -0.02em;
 }
 
+/* Phones: the scene fills the screen behind the form, and the form is a little see-through, never so much that typing is hard to read. */
 @media (max-width: 760px) {
+  .page {
+    padding: 16px;
+  }
+
   .card {
     grid-template-columns: 1fr;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    overflow: visible;
   }
 
   .artSide {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .tagline {
     display: none;
   }
 
   .formSide {
-    padding: 32px 24px;
+    position: relative;
+    z-index: 1;
+    padding: 28px 22px;
+    border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
+    border-radius: 18px;
+    background: color-mix(in srgb, var(--surface) 88%, transparent);
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
   }
 }
 

@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { backendFetch } from "@/lib/backend";
 import { getClientIp } from "@/lib/dal";
 import { changePasswordSchema, deleteAccountSchema, profileSchema, type FormState } from "@/lib/schemas";
-import { ACCESS_COOKIE, REFRESH_COOKIE, parseTokenPair, sessionCookies } from "@/lib/session-cookies";
+import { ACCESS_COOKIE, clearedSessionCookies, parseTokenPair, sessionCookies } from "@/lib/session-cookies";
 
 const GENERIC_ERROR = "Something went wrong. Please try again.";
 const TOO_MANY = "Too many attempts. Wait a few minutes and try again.";
@@ -93,8 +93,7 @@ export async function deleteAccountAction(_previous: FormState, formData: FormDa
   const response = await backendFetch("/auth/delete-account", { method: "POST", body: { password: parsed.data.password }, accessToken, clientIp: await getClientIp() });
   if (response.status === 204) {
     const store = await cookies();
-    store.delete(ACCESS_COOKIE);
-    store.delete(REFRESH_COOKIE);
+    for (const cookie of clearedSessionCookies()) store.set(cookie.name, cookie.value, cookie.options);
     redirect("/login");
   }
   if (response.status === 400 && (response.data as { message?: unknown } | null)?.message === WRONG_PASSWORD) return { fieldErrors: { password: "That password is not right." } };

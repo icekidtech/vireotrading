@@ -21,3 +21,10 @@ export const sessionCookie = (session: AdminSession) => ({
   value: session.token,
   options: { httpOnly: true as const, secure: isProduction, sameSite: "strict" as const, path: "/", expires: session.expiresAt },
 });
+
+/** The session cookie set to nothing and already expired. With the `__Host-` name used in production a browser ignores any change that is not also Secure, so a plain delete would leave the admin signed in. */
+export const clearedSessionCookie = () => ({
+  name: SESSION_COOKIE,
+  value: "",
+  options: { httpOnly: true as const, secure: isProduction, sameSite: "strict" as const, path: "/", maxAge: 0, expires: new Date(0) },
+});

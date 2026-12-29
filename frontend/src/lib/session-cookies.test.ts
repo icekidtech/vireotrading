@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { accessCookieOptions, parseTokenPair, refreshCookieOptions, sessionCookies } from "./session-cookies";
 
 describe("session cookies", () => {
@@ -39,4 +39,34 @@ describe("parseTokenPair", () => {
       expect(parseTokenPair(input)).toBeNull();
     },
   );
+});
+
+describe("clearing the session", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it("repeats the attributes the cookies were set with, so a __Host- cookie is really removed in production", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.resetModules();
+    const { clearedSessionCookies, sessionCookies } = await import("./session-cookies");
+    const set = sessionCookies({ accessToken: "a", refreshToken: "r", expiresIn: 900 });
+    const cleared = clearedSessionCookies();
+    expect(cleared.map((c) => c.name)).toEqual(set.map((c) => c.name));
+    for (const cookie of cleared) {
+      expect(cookie.name.startsWith("__Host-")).toBe(true);
+      // Without Secure a browser ignores a change to a __Host- cookie, deletions included.
+      expect(cookie.options).toMatchObject({ secure: true, httpOnly: true, path: "/", maxAge: 0 });
+      expect(cookie.value).toBe("");
+      expect(cookie.options.expires.getTime()).toBe(0);
+    }
+  });
+
+  it("clears the same two cookies in development, where the names have no prefix", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.resetModules();
+    const { clearedSessionCookies } = await import("./session-cookies");
+    expect(clearedSessionCookies().map((c) => c.name)).toEqual(["vt_at", "vt_rt"]);
+  });
 });

@@ -6,6 +6,18 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how entries and commit messages are w
 
 ## [Unreleased]
 
+### Fixed
+- **Signing out did not sign you out in production.** The session cookies are named with a `__Host-` prefix there, and a
+  browser ignores any change to such a cookie that is not also marked Secure, deletions included. Signing out (and ending an
+  expired session, and deleting an account) used a plain delete, so the browser kept the cookies: you stayed signed in, and
+  /login and /register sent you straight back to the dashboard. They now clear the cookies with the same attributes they were
+  set with, in the product app and the admin dashboard.
+
+### Changed
+- The product app's sign-in and sign-up pages have an animated market scene (candles growing in, a price line drawing itself to a
+  live dot, the mark floating). It is built to be cheap (only transform and opacity move, no blur anywhere, three small loops after
+  the first second), freezes in a hidden or idle tab and on weak devices or reduced motion, and on a phone sits behind the form.
+
 ### Added
 - An **admin dashboard**, a separate Next.js app in `admin/`: overview counts and sign-ups, accounts (search, suspend,
   sign out everywhere, confirm an email, delete), the support chat with replies, feedback and contact messages to mark

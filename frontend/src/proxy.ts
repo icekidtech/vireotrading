@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { firstForwardedIp } from "@/lib/backend";
 import { buildCsp, generateNonce } from "@/lib/csp";
 import { refreshTokens } from "@/lib/refresh";
-import { ACCESS_COOKIE, REFRESH_COOKIE, sessionCookies } from "@/lib/session-cookies";
+import { ACCESS_COOKIE, REFRESH_COOKIE, clearedSessionCookies, sessionCookies } from "@/lib/session-cookies";
 
 // Runs before every page. It does three things:
 //  1. sets a per-request Content-Security-Policy,
@@ -16,6 +16,11 @@ const GUEST_ONLY_PATHS = ["/login", "/register"];
 
 const isProtected = (path: string) => PROTECTED_PREFIXES.some((p) => path === p || path.startsWith(`${p}/`));
 const isGuestOnly = (path: string) => GUEST_ONLY_PATHS.includes(path);
+
+/** Ends the session in the browser: with the same attributes it was set with, or a `__Host-` cookie is not removed (see clearedSessionCookies). */
+function clearSession(response: NextResponse) {
+  for (const cookie of clearedSessionCookies()) response.cookies.set(cookie.name, cookie.value, cookie.options);
+}
 
 function redirectTo(request: NextRequest, path: string, csp: string) {
   const response = NextResponse.redirect(new URL(path, request.url));
@@ -53,11 +58,11 @@ export async function proxy(request: NextRequest) {
     // Data requests from the chart get a plain 401 the page can act on, not a redirect to an HTML page.
     if (pathname.startsWith("/api/")) {
       const unauthorized = NextResponse.json({ message: "Unauthorized" }, { status: 401, headers: { "Cache-Control": "private, no-store" } });
-      if (sessionEnded) unauthorized.cookies.delete(REFRESH_COOKIE);
+      if (sessionEnded) clearSession(unauthorized);
       return unauthorized;
     }
     const response = redirectTo(request, "/login", csp);
-    if (sessionEnded) response.cookies.delete(REFRESH_COOKIE);
+    if (sessionEnded) clearSession(response);
     return response;
   }
   if (isGuestOnly(pathname) && signedIn) {
@@ -81,7 +86,7 @@ export async function proxy(request: NextRequest) {
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set("Content-Security-Policy", csp);
   for (const cookie of renewed ?? []) response.cookies.set(cookie.name, cookie.value, cookie.options);
-  if (sessionEnded) response.cookies.delete(REFRESH_COOKIE);
+  if (sessionEnded) clearSession(response);
   return response;
 }
 
