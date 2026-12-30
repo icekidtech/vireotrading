@@ -563,3 +563,20 @@ table.users td { vertical-align: middle; }
 .picks li { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; }
 .picks .track { grid-column: 1 / -1; }
 .conclusion .notes { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 0; padding-left: 18px; }
+
+/* Activity log */
+.filters { flex-wrap: wrap; }
+.filters input[name="q"] { width: 240px; }
+.filters select { max-width: 220px; }
+.log { margin: 0; padding: 0; list-style: none; }
+.log li { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; padding: 12px 4px; border-top: 1px solid var(--border); }
+.log .what { min-width: 0; overflow-wrap: anywhere; }
+.log .who { color: var(--text); font-weight: 600; text-decoration: none; }
+.log .who:hover { text-decoration: underline; }
+.log time { font-size: 13px; white-space: nowrap; }
+.empty { padding: 24px 0; text-align: center; }
+@media (max-width: 700px) {
+  .log li { grid-template-columns: auto 1fr; }
+  .log time { grid-column: 2; }
+  .filters input[name="q"], .filters select { width: 100%; max-width: none; flex: 1 1 100%; }
+}

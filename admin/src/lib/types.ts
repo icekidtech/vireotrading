@@ -185,6 +185,12 @@ export interface ActivityEntry {
   createdAt: string;
 }
 
+export interface ActivityList extends Page {
+  actions: ActivityEntry[];
+  stats: { today: number; week: number; activeAdmins: number };
+  admins: string[];
+}
+
 export interface LiveEvent {
   id: string;
   kind: string;

@@ -1,4 +1,5 @@
 import { PasswordHasher } from '@nestjs/authentication';
+import { readdirSync, readFileSync } from 'node:fs';
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -6,7 +7,8 @@ import { AdminStatsService } from '../src/admin/admin-stats.service.js';
 import { AuthService } from '../src/auth/auth.service.js';
 import { AccountDeletionService } from '../src/users/account-deletion.service.js';
 import { AdminSessionsService } from '../src/admin/admin-sessions.service.js';
-import { adminSessions, admins, users } from '../src/db/schema.js';
+import { AUDIT_KINDS } from '../src/admin/audit.service.js';
+import { adminActions, adminSessions, admins, users } from '../src/db/schema.js';
 import { ACCEPTED, createApp, tokenFromEmail } from './create-app.js';
 
 const password = 'a-long-test-password-1';
@@ -484,6 +486,41 @@ describe('admin (e2e)', () => {
     await http().get('/admin/me').set(elsewhere).expect(401);
     const { actions } = (await http().get('/admin/activity').set(boss).expect(200)).body;
     expect(actions.map((a: { action: string }) => a.action)).toEqual(expect.arrayContaining(['changed their name', 'signed out their other browsers']));
+  });
+
+  it('filters the activity log by kind, admin, time and words, and every recorded action belongs to a kind', async () => {
+    const old = new Date(Date.now() - 40 * 24 * 60 * 60 * 1000);
+    await ctx.db.insert(adminActions).values([
+      { adminEmail: 'filter-a@example.com', action: 'replied to ticket #7', target: 'pat_100%@example.com', createdAt: new Date() },
+      { adminEmail: 'filter-b@example.com', action: 'suspended account', target: 'someone@example.com', createdAt: new Date() },
+      { adminEmail: 'filter-b@example.com', action: 'created role', target: 'Editors', createdAt: old },
+    ]);
+    const get = async (query: string) => (await http().get(`/admin/activity?${query}`).set(boss).expect(200)).body;
+    expect((await get('admin=filter-a@example.com')).actions.map((a: { action: string }) => a.action)).toEqual(['replied to ticket #7']);
+    expect((await get('kind=support&admin=filter-b@example.com')).total).toBe(0);
+    expect((await get('kind=people&admin=filter-b@example.com')).actions.map((a: { action: string }) => a.action)).toEqual(['suspended account']);
+    expect((await get('kind=team&admin=filter-b@example.com&range=all')).total).toBe(1);
+    expect((await get('kind=team&admin=filter-b@example.com&range=month')).total).toBe(0); // 40 days old
+    // A % in the search is a letter, not a wildcard.
+    expect((await get('q=100%25')).actions.map((a: { target: string }) => a.target)).toEqual(['pat_100%@example.com']);
+    expect((await get('q=%25')).total).toBe(1);
+    const page = await get('pageSize=25');
+    expect(page.admins).toEqual(expect.arrayContaining(['filter-a@example.com', 'filter-b@example.com']));
+    expect(page.stats.week).toBeGreaterThanOrEqual(2);
+    await http().get('/admin/activity?kind=bogus').set(boss).expect(400);
+
+    // Every action the code can record is in exactly one kind (so no entry is unreachable from the filters).
+    const source = readdirSync('src/admin')
+      .filter((f) => f.endsWith('.service.ts'))
+      .map((f) => readFileSync(`src/admin/${f}`, 'utf8'))
+      .join('\n');
+    const actions = [...source.matchAll(/audit\.record\([^,]+, ([^)]*?)(?:, [^,)]+)?\)/g)].flatMap((m) => [...m[1]!.matchAll(/['`]([^'`]+)['`]/g)].map((x) => x[1]!.replace(/\$\{[^}]*\}/g, '1')));
+    expect(actions.length).toBeGreaterThan(15);
+    const like = (text: string, pattern: string) => new RegExp(`^${pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*')}$`, 'i').test(text);
+    for (const action of actions) {
+      const kinds = Object.entries(AUDIT_KINDS).filter(([, patterns]) => patterns.some((p) => like(action, p))).map(([k]) => k);
+      expect(kinds, action).toHaveLength(1);
+    }
   });
 
   it('lists accounts a page at a time (25, 50 or 100), with the figures for the cards and the filters behind them', async () => {

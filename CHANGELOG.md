@@ -7,6 +7,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how entries and commit messages are w
 ## [Unreleased]
 
 ### Changed
+- **Admin Activity page redesigned, with filters.** Figures on top (last 24 hours, last 7 days, active admins), then the log as
+  a list with who did what, to whom and when. Filter by kind (support, accounts, team, own account), by admin, by time, or search
+  the words; 25/50/100 per page. Clicking an admin's name shows only their actions.
+
+### Changed
 - **Admin survey page rebuilt.** Statistics come first (responses, last 7 days, questions answered on average, how many would
   pay, top market, top style, biggest annoyance), then the results by question, the free-text answers, and a list of
   responses (newest first, 25/50/100 per page). Clicking a row opens that response: every question with the answer given and

@@ -19,6 +19,15 @@ export type InboxQuery = z.infer<typeof inboxQuerySchema>;
 export const liveQuerySchema = z.object({ after: z.iso.datetime().pipe(z.coerce.date()).optional() });
 export type LiveQuery = z.infer<typeof liveQuerySchema>;
 export const pageSchema = z.object({ page });
+export const activityQuerySchema = z.object({
+  q: z.string().trim().max(100).optional(),
+  kind: z.enum(['all', 'account', 'support', 'people', 'team']).default('all'),
+  admin: z.string().trim().max(254).optional(),
+  range: z.enum(['today', 'week', 'month', 'all']).default('all'),
+  page,
+  pageSize: z.enum(['25', '50', '100']).default('25').transform(Number),
+});
+export type ActivityQuery = z.infer<typeof activityQuerySchema>;
 
 export const replySchema = z.object({ body: z.string().trim().min(1).max(MAX_MESSAGE_LENGTH) });
 export type ReplyBody = z.infer<typeof replySchema>;

@@ -18,7 +18,8 @@ import {
   liveQuerySchema,
   noteSchema,
   resolveSchema,
-  pageSchema,
+  activityQuerySchema,
+  type ActivityQuery,
   replySchema,
   roleBodySchema,
   updateAdminSchema,
@@ -81,8 +82,8 @@ export class AdminController {
 
   @RequirePermission('audit:read')
   @Get('activity')
-  activity(@Query({ schema: pageSchema }) query: { page: number }) {
-    return this.audit.list(query.page);
+  activity(@Query({ schema: activityQuerySchema }) query: ActivityQuery) {
+    return this.audit.list(query);
   }
 
   @RequirePermission('users:read')
