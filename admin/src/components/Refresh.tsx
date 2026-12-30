@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
-/** Reads the page again now and then, so new chat messages appear. What is being typed is kept. */
+/** Reads the page again now and then, so new tickets and messages appear. What is being typed is kept. */
 export function Refresh({ seconds }: { seconds: number }) {
   const router = useRouter();
   useEffect(() => {

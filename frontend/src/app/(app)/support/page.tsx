@@ -1,24 +1,25 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Chat } from "@/components/support/Chat";
 import { FeedbackForm } from "@/components/support/FeedbackForm";
+import { MyFeedback } from "@/components/support/MyFeedback";
+import { TicketsPanel } from "@/components/support/TicketsPanel";
 import supportStyles from "@/components/support/support.module.css";
 import { requireUser } from "@/lib/dal";
 import { SUPPORT_EMAIL } from "@/lib/support";
-import { loadChat, supportWhatsapp } from "@/lib/support-server";
+import { loadMyFeedback, loadTickets, supportWhatsapp } from "@/lib/support-server";
 import styles from "../app.module.css";
 
 export const metadata: Metadata = { title: "Support" };
 
 export default async function SupportPage() {
   await requireUser();
-  const messages = await loadChat();
+  const [tickets, myFeedback] = await Promise.all([loadTickets(), loadMyFeedback()]);
   const whatsapp = supportWhatsapp();
 
   return (
     <div data-roomy>
       <h1 className={styles.pageTitle}>Support</h1>
-      <p className={styles.pageIntro}>You trade, we build. Tell us what helps, what gets in the way and what is missing.</p>
+      <p className={styles.pageIntro}>Something wrong? Open a ticket and we will fix it. Got an idea or an opinion? Share feedback. You trade, we build.</p>
 
       <section className={supportStyles.banner} aria-labelledby="survey-title">
         <div>
@@ -31,30 +32,17 @@ export default async function SupportPage() {
       </section>
 
       <div className={supportStyles.layout}>
-        <section className={supportStyles.chatPanel} aria-labelledby="chat-title">
-          <header className={supportStyles.chatHead}>
-            <span className={supportStyles.teamAvatar} aria-hidden="true">
-              V
-            </span>
-            <div>
-              <h2 id="chat-title">Chat with the Vireo team</h2>
-              <p>A person reads every message. Answers can take a while, and they appear here.</p>
-            </div>
-          </header>
-          {messages === null ? (
-            <p className={supportStyles.error} role="alert">
-              The conversation could not be loaded. Refresh the page in a moment.
-            </p>
-          ) : null}
-          <Chat path="messages" initial={messages} label="Your conversation with the team" tall />
+        <section className={supportStyles.card} aria-labelledby="tickets-title">
+          <TicketsPanel tickets={tickets} />
         </section>
 
         <div className={supportStyles.side}>
           <section className={supportStyles.card} aria-labelledby="feedback-title">
             <h2 id="feedback-title">Share feedback</h2>
-            <p className={supportStyles.quiet}>An idea, a problem or a question. It goes to the team with the tool you pick, if any.</p>
+            <p className={supportStyles.quiet}>An idea, an opinion or a question that is not a problem to fix. It goes to the team with the tool you pick, if any.</p>
             <FeedbackForm />
           </section>
+          {myFeedback ? <MyFeedback items={myFeedback} /> : null}
           <section className={supportStyles.card} aria-labelledby="contact-title">
             <h2 id="contact-title">Contact us</h2>
             <p className={supportStyles.contactLine}>

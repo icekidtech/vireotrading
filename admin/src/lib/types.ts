@@ -71,7 +71,7 @@ export interface AccountDetail {
   drawings: { symbol: string; n: number }[];
   tools: { kind: string; n: number }[];
   indicators: number;
-  messages: number;
+  tickets: { id: string; number: number; subject: string; status: "open" | "resolved"; updatedAt: string }[];
   feedbackSent: number;
   sessions: number;
   watchlist: number;
@@ -93,19 +93,24 @@ export interface Overview {
   tools: { kind: string; n: number }[];
 }
 
-export type ConversationStatus = "waiting" | "answered" | "resolved";
+export type TicketStatus = "waiting" | "answered" | "resolved";
 
-export interface Conversation {
+export interface Ticket {
+  id: string;
+  number: number;
+  subject: string;
+  status: TicketStatus;
   userId: string;
   email: string;
   name: string | null;
   fromTeam: boolean;
   body: string;
   createdAt: string;
-  status: ConversationStatus;
+  updatedAt: string;
 }
 
-export interface ConversationDetail {
+export interface TicketDetail {
+  ticket: { id: string; number: number; subject: string; status: TicketStatus; open: boolean; createdAt: string; resolvedAt: string | null; resolvedBy: "team" | "person" | null };
   person: {
     id: string;
     email: string;
@@ -117,10 +122,9 @@ export interface ConversationDetail {
     online: boolean;
   };
   messages: ChatMessage[];
-  status: ConversationStatus;
   messageCount: number;
-  startedAt: string | null;
   notes: { id: string; adminEmail: string; body: string; createdAt: string }[];
+  otherTickets: { id: string; number: number; subject: string; status: "open" | "resolved" }[];
 }
 
 export interface ChatMessage {
@@ -141,6 +145,8 @@ export interface FeedbackItem {
   rating: "up" | "down" | null;
   message: string | null;
   handledAt: string | null;
+  reply: string | null;
+  repliedAt: string | null;
   createdAt: string;
 }
 

@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AuthService, MAX_PASSWORD_CHECKS_PER_15_MINUTES } from '../src/auth/auth.service.js';
-import { feedback, supportMessages, users } from '../src/db/schema.js';
+import { feedback, supportMessages, supportTickets, users } from '../src/db/schema.js';
 import { ACCEPTED, createApp } from './create-app.js';
 
 const PASSWORD = 'a-long-test-password-1';
@@ -127,9 +127,9 @@ describe('names and account management (e2e)', () => {
       const email = 'to-delete@example.com';
       const gone = await signUp(email, 'Delete Me');
       const stays = await signUp('stays@example.com', 'Stay Here');
-      await http().post('/support/messages').set(bearer(gone.token)).send({ body: 'a message of mine' }).expect(201);
+      await http().post('/support/tickets').set(bearer(gone.token)).send({ subject: 'Help with my chart', body: 'a message of mine' }).expect(201);
       await http().post('/support/feedback').set(bearer(gone.token)).send({ source: 'form', message: 'feedback of mine' }).expect(204);
-      await http().post('/support/messages').set(bearer(stays.token)).send({ body: 'someone else' }).expect(201);
+      await http().post('/support/tickets').set(bearer(stays.token)).send({ subject: 'A question', body: 'someone else' }).expect(201);
 
       await http().post('/auth/delete-account').send({ password: PASSWORD }).expect(401);
       const wrong = await http().post('/auth/delete-account').set(bearer(gone.token)).send({ password: 'nope-nope-nope' }).expect(400);
@@ -142,10 +142,11 @@ describe('names and account management (e2e)', () => {
       await http().post('/auth/refresh').send({ refreshToken: gone.refresh }).expect(401);
       expect(await ctx.db.select().from(users).where(eq(users.id, gone.id))).toEqual([]);
       expect(await ctx.db.select().from(supportMessages).where(eq(supportMessages.userId, gone.id))).toEqual([]);
+      expect(await ctx.db.select().from(supportTickets).where(eq(supportTickets.userId, gone.id))).toEqual([]);
       expect(await ctx.db.select().from(feedback).where(eq(feedback.userId, gone.id))).toEqual([]);
 
       // Nobody else lost anything, and the address can be used to sign up again.
-      expect((await http().get('/support/messages').set(bearer(stays.token)).expect(200)).body.messages).toHaveLength(1);
+      expect((await http().get('/support/tickets').set(bearer(stays.token)).expect(200)).body.tickets).toHaveLength(1);
       expect((await ctx.app.get(AuthService).register(email, PASSWORD, 'Back Again')).user.name).toBe('Back Again');
     });
   });

@@ -3,7 +3,7 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { EmailVerificationService, TokenService } from '@nestjs/authentication';
 import { and, count, desc, eq, gte, ilike, isNotNull, isNull, max, or, sql, type SQL } from 'drizzle-orm';
 import type { Database } from '../db/database.js';
-import { activityEvents, drawings, feedback, indicators, legalAcceptances, refreshTokens, supportMessages, users } from '../db/schema.js';
+import { activityEvents, drawings, feedback, indicators, legalAcceptances, refreshTokens, supportTickets, users } from '../db/schema.js';
 import { describeWait, EmailRateLimiter } from '../email/email-rate-limiter.js';
 import { EmailService } from '../email/email.service.js';
 import { AccountDeletionService, DELETION_GRACE_MS } from '../users/account-deletion.service.js';
@@ -79,11 +79,11 @@ export class AdminUsersService {
   /** Everything on one account's page: who they are, how much they use the product, what they have done lately, and what has been agreed. */
   async detail(id: string) {
     const user = await this.find(id);
-    const [bySymbol, byTool, [indicatorCount], [messageCount], [feedbackCount], [seen], [sessions], accepted, recentFeedback, recent, [preferences]] = await Promise.all([
+    const [bySymbol, byTool, [indicatorCount], tickets, [feedbackCount], [seen], [sessions], accepted, recentFeedback, recent, [preferences]] = await Promise.all([
       this.db.select({ symbol: drawings.symbol, n: count() }).from(drawings).where(eq(drawings.userId, id)).groupBy(drawings.symbol).orderBy(desc(count())),
       this.db.select({ kind: drawings.kind, n: count() }).from(drawings).where(and(eq(drawings.userId, id), isNotNull(drawings.kind))).groupBy(drawings.kind).orderBy(desc(count())).limit(8),
       this.db.select({ n: count() }).from(indicators).where(eq(indicators.userId, id)),
-      this.db.select({ n: count() }).from(supportMessages).where(eq(supportMessages.userId, id)),
+      this.db.select({ id: supportTickets.id, number: supportTickets.number, subject: supportTickets.subject, status: supportTickets.status, updatedAt: supportTickets.updatedAt }).from(supportTickets).where(eq(supportTickets.userId, id)).orderBy(desc(supportTickets.updatedAt)).limit(8),
       this.db.select({ n: count() }).from(feedback).where(eq(feedback.userId, id)),
       // A sign-in, or a session being renewed, writes a token: the newest one is when the account was last in use.
       this.db.select({ at: max(refreshTokens.createdAt) }).from(refreshTokens).where(eq(refreshTokens.userId, id)),
@@ -99,7 +99,7 @@ export class AdminUsersService {
       drawings: bySymbol,
       tools: byTool,
       indicators: indicatorCount!.n,
-      messages: messageCount!.n,
+      tickets,
       feedbackSent: feedbackCount!.n,
       sessions: sessions!.n,
       watchlist: preferences?.watchlist?.length ?? 0,

@@ -11,6 +11,7 @@ import type { AdminContext } from './admin-context.js';
 import { AdminGuard } from './admin.guard.js';
 import {
   createAdminSchema,
+  feedbackReplySchema,
   handledSchema,
   idSchema,
   inboxQuerySchema,
@@ -23,6 +24,7 @@ import {
   updateAdminSchema,
   usersQuerySchema,
   type CreateAdminBody,
+  type FeedbackReplyBody,
   type HandledBody,
   type InboxQuery,
   type LiveQuery,
@@ -146,46 +148,53 @@ export class AdminController {
   }
 
   @RequirePermission('support:read')
-  @Get('conversations')
-  conversations() {
-    return this.inbox.conversations();
+  @Get('tickets')
+  tickets() {
+    return this.inbox.tickets();
   }
 
   @RequirePermission('support:read')
-  @Get('conversations/:userId')
-  conversation(@Param('userId', { schema: idSchema }) userId: string) {
-    return this.inbox.conversation(userId);
+  @Get('tickets/:id')
+  ticket(@Param('id', { schema: idSchema }) id: string) {
+    return this.inbox.ticket(id);
   }
 
   @RequirePermission('support:read')
-  @Get('conversations/:userId/pulse')
-  pulse(@Param('userId', { schema: idSchema }) userId: string) {
-    return this.inbox.pulse(userId);
+  @Get('tickets/:id/pulse')
+  pulse(@Param('id', { schema: idSchema }) id: string) {
+    return this.inbox.pulse(id);
   }
 
   @RequirePermission('support:write')
-  @Post('conversations/:userId')
-  reply(@CurrentAdmin() admin: AdminContext, @Param('userId', { schema: idSchema }) userId: string, @Body({ schema: replySchema }) body: ReplyBody) {
-    return this.inbox.reply(admin, userId, body.body);
+  @Post('tickets/:id/messages')
+  reply(@CurrentAdmin() admin: AdminContext, @Param('id', { schema: idSchema }) id: string, @Body({ schema: replySchema }) body: ReplyBody) {
+    return this.inbox.reply(admin, id, body.body);
   }
 
   @RequirePermission('support:write')
-  @Post('conversations/:userId/resolve')
+  @Post('tickets/:id/resolve')
   @HttpCode(204)
-  resolveConversation(@CurrentAdmin() admin: AdminContext, @Param('userId', { schema: idSchema }) userId: string, @Body({ schema: resolveSchema }) body: ResolveBody) {
-    return this.inbox.setResolved(admin, userId, body.resolved);
+  resolveTicket(@CurrentAdmin() admin: AdminContext, @Param('id', { schema: idSchema }) id: string, @Body({ schema: resolveSchema }) body: ResolveBody) {
+    return this.inbox.setResolved(admin, id, body.resolved);
   }
 
   @RequirePermission('support:write')
-  @Post('conversations/:userId/notes')
-  addNote(@CurrentAdmin() admin: AdminContext, @Param('userId', { schema: idSchema }) userId: string, @Body({ schema: noteSchema }) body: NoteBody) {
-    return this.inbox.addNote(admin, userId, body.body);
+  @Post('tickets/:id/notes')
+  addNote(@CurrentAdmin() admin: AdminContext, @Param('id', { schema: idSchema }) id: string, @Body({ schema: noteSchema }) body: NoteBody) {
+    return this.inbox.addNote(admin, id, body.body);
   }
 
   @RequirePermission('feedback:read')
   @Get('feedback')
   feedback(@Query({ schema: inboxQuerySchema }) query: InboxQuery) {
     return this.inbox.feedback(query);
+  }
+
+  @RequirePermission('feedback:write')
+  @Post('feedback/:id/reply')
+  @HttpCode(204)
+  replyToFeedback(@CurrentAdmin() admin: AdminContext, @Param('id', { schema: idSchema }) id: string, @Body({ schema: feedbackReplySchema }) body: FeedbackReplyBody) {
+    return this.inbox.replyToFeedback(admin, id, body.body);
   }
 
   @RequirePermission('feedback:write')

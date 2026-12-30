@@ -249,12 +249,42 @@ export const feedback = pgTable(
     message: text(),
     /** When someone on the team marked it dealt with. */
     handledAt: timestamp('handled_at', { withTimezone: true }),
+    /** The team's answer to this feedback, shown to the person under it on their Support page. It is not part of any support chat. */
+    reply: text(),
+    /** When the team last answered this feedback. */
+    repliedAt: timestamp('replied_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('feedback_created_at_idx').on(t.createdAt)],
 );
 
 /** One conversation per person with the team, a row per message. */
+/**
+ * A support ticket: one problem a person needs help with, from the first message to the answer. It is open while it is being worked on and
+ * resolved when it is solved (by the team, or by the person); a resolved ticket is closed (no more messages) but stays in the person's past
+ * tickets, where they can still open and read it. A new problem is a new ticket.
+ */
+export const supportTickets = pgTable(
+  'support_tickets',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    /** The short number people and the team use to talk about a ticket: #1042. */
+    number: integer().generatedAlwaysAsIdentity().notNull().unique(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    subject: text().notNull(),
+    status: text().$type<'open' | 'resolved'>().notNull().default('open'),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+    /** Who closed it. */
+    resolvedBy: text('resolved_by').$type<'team' | 'person'>(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    /** The last message, or the last change of status. */
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('support_tickets_user_id_created_at_idx').on(t.userId, t.createdAt), index('support_tickets_status_updated_at_idx').on(t.status, t.updatedAt)],
+);
+
 export const supportMessages = pgTable(
   'support_messages',
   {
@@ -262,25 +292,18 @@ export const supportMessages = pgTable(
     userId: uuid('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
+    /** The ticket this message is part of. */
+    ticketId: uuid('ticket_id')
+      .notNull()
+      .references(() => supportTickets.id, { onDelete: 'cascade' }),
     fromTeam: boolean('from_team').notNull().default(false),
     body: text().notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('support_messages_user_id_created_at_idx').on(t.userId, t.createdAt)],
+  (t) => [index('support_messages_user_id_created_at_idx').on(t.userId, t.createdAt), index('support_messages_ticket_id_created_at_idx').on(t.ticketId, t.createdAt)],
 );
 
-/**
- * Where a person's support conversation stands. There is one row only for a conversation an admin has marked resolved: it counts as
- * resolved until the person writes again (a newer message than `resolved_at` reopens it by itself), so nothing needs to change when they do.
- */
-export const supportThreads = pgTable('support_threads', {
-  userId: uuid('user_id')
-    .primaryKey()
-    .references(() => users.id, { onDelete: 'cascade' }),
-  resolvedAt: timestamp('resolved_at', { withTimezone: true }).notNull(),
-});
-
-/** Notes the team writes to itself about a conversation. The person never sees them. */
+/** Notes the team writes to itself about a ticket. The person never sees them. */
 export const supportNotes = pgTable(
   'support_notes',
   {
@@ -288,12 +311,15 @@ export const supportNotes = pgTable(
     userId: uuid('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
+    ticketId: uuid('ticket_id')
+      .notNull()
+      .references(() => supportTickets.id, { onDelete: 'cascade' }),
     /** Who wrote it, as an email: it stays meaningful if that admin is deleted. */
     adminEmail: text('admin_email').notNull(),
     body: text().notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('support_notes_user_id_created_at_idx').on(t.userId, t.createdAt)],
+  (t) => [index('support_notes_ticket_id_created_at_idx').on(t.ticketId, t.createdAt)],
 );
 
 /** Messages from the public contact page: from people who may have no account, so they are answered by email. */

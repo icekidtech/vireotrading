@@ -55,10 +55,10 @@ export class AdminStatsService {
         (select count(*)::int from feedback where handled_at is null) as open_feedback,
         (select count(*)::int from contact_messages where handled_at is null) as open_contacts,
         (select count(*)::int from survey_responses) as surveys,
-        -- Conversations whose last message is from the trader.
-        (select count(*)::int from (select distinct on (user_id) user_id, from_team, created_at from support_messages order by user_id, created_at desc) as last
-           left join support_threads t on t.user_id = last.user_id
-           where not last.from_team and (t.resolved_at is null or t.resolved_at < last.created_at)) as chats`);
+        -- Open tickets whose last message is from the trader.
+        (select count(*)::int from support_tickets tk
+           where tk.status = 'open'
+             and not coalesce((select m.from_team from support_messages m where m.ticket_id = tk.id order by m.created_at desc limit 1), true)) as chats`);
       const row = rows[0]!;
       const n = (name: string) => Number(row[name]);
       return {

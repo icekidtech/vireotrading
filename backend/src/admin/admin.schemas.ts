@@ -53,5 +53,7 @@ export const resolveSchema = z.object({ resolved: z.boolean() });
 export type ResolveBody = z.infer<typeof resolveSchema>;
 export const noteSchema = z.object({ body: z.string().trim().min(1).max(2000) });
 export type NoteBody = z.infer<typeof noteSchema>;
+export const feedbackReplySchema = z.object({ body: z.string().trim().min(1).max(1500) });
+export type FeedbackReplyBody = z.infer<typeof feedbackReplySchema>;
 export const roleBodySchema = z.object({ name: roleName, permissions: permissionList });
 export type RoleBody = z.infer<typeof roleBodySchema>;

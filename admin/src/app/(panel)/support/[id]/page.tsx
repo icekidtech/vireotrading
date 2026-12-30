@@ -5,19 +5,19 @@ import { MessageList, Notes, Composer, ResolveButton } from "@/components/suppor
 import { TypingWatcher } from "@/components/support/TypingWatcher";
 import { can, read, requirePermission } from "@/lib/api";
 import { day, hm, short, when } from "@/lib/format";
-import type { ConversationDetail, ConversationStatus } from "@/lib/types";
+import type { TicketDetail, TicketStatus } from "@/lib/types";
 
-export const metadata: Metadata = { title: "Conversation" };
+export const metadata: Metadata = { title: "Ticket" };
 
-const LABEL: Record<ConversationStatus, string> = { waiting: "Waiting for a reply", answered: "Answered", resolved: "Resolved" };
-const TAG: Record<ConversationStatus, string> = { waiting: "tag warn", answered: "tag good", resolved: "tag" };
+const LABEL: Record<TicketStatus, string> = { waiting: "Waiting for a reply", answered: "Answered", resolved: "Resolved" };
+const TAG: Record<TicketStatus, string> = { waiting: "tag warn", answered: "tag good", resolved: "tag" };
 
-export default async function ConversationPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function TicketPage({ params }: { params: Promise<{ id: string }> }) {
   const admin = await requirePermission("support:read");
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const d = await read<ConversationDetail>(`/admin/conversations/${id}`);
-  const { person } = d;
+  const d = await read<TicketDetail>(`/admin/tickets/${id}`);
+  const { ticket, person } = d;
   const canWrite = can(admin, "support:write");
   const display = person.name ?? person.email;
   const last = d.messages.at(-1)!;
@@ -26,13 +26,13 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
     <div className="sup-thread">
       <div className="sup-pane">
         <header className="sup-head">
-          <Link href="/support" className="back" aria-label="Back to the conversations">←</Link>
+          <Link href="/support" className="back" aria-label="Back to the tickets">←</Link>
           <div className="who">
-            <h2>{display}</h2>
-            <p className="muted">{person.email} · started {short(d.startedAt ?? last.createdAt)}</p>
+            <h2>{ticket.subject}</h2>
+            <p className="muted">Ticket #{ticket.number} · {display} · opened {short(ticket.createdAt)}</p>
           </div>
-          <span className={TAG[d.status]}>{LABEL[d.status]}</span>
-          {canWrite ? <ResolveButton id={id} resolved={d.status === "resolved"} /> : null}
+          <span className={TAG[ticket.status]}>{LABEL[ticket.status]}</span>
+          {canWrite ? <ResolveButton id={id} resolved={!ticket.open} /> : null}
         </header>
 
         <MessageList count={d.messages.length}>
@@ -52,15 +52,35 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
               </div>
             );
           })}
-          <TypingWatcher id={id} name={display} messageCount={d.messageCount} />
+          {ticket.open ? <TypingWatcher id={id} name={display} messageCount={d.messageCount} /> : null}
         </MessageList>
 
-        {canWrite ? <Composer id={id} /> : <p className="muted sup-readonly">You can read this conversation but not reply to it.</p>}
+        {!ticket.open ? (
+          <p className="muted sup-readonly">
+            This ticket is resolved{ticket.resolvedBy === "person" ? " (the person marked it solved)" : ""}, so it is closed: neither side can write in it. {canWrite ? "Reopen it above to reply." : ""}
+          </p>
+        ) : canWrite ? (
+          <Composer id={id} />
+        ) : (
+          <p className="muted sup-readonly">You can read this ticket but not reply to it.</p>
+        )}
       </div>
 
       <aside className="sup-side" aria-label="Details">
+        <section className="sup-card" aria-labelledby="ticket-title">
+          <h2 id="ticket-title">Ticket</h2>
+          <dl className="rows">
+            <div><dt>Number</dt><dd>#{ticket.number}</dd></div>
+            <div><dt>Status</dt><dd><span className={TAG[ticket.status]}>{LABEL[ticket.status]}</span></dd></div>
+            <div><dt>Opened</dt><dd>{when(ticket.createdAt)}</dd></div>
+            <div><dt>Last message</dt><dd>{when(last.createdAt)}</dd></div>
+            <div><dt>Messages</dt><dd>{d.messageCount}</dd></div>
+            {ticket.resolvedAt ? <div><dt>Resolved</dt><dd>{when(ticket.resolvedAt)}</dd></div> : null}
+          </dl>
+        </section>
+
         <section className="sup-card" aria-labelledby="who-title">
-          <h2 id="who-title">Account</h2>
+          <h2 id="who-title">Opened by</h2>
           <div className="sup-person">
             <span className="avatar" aria-hidden="true">{display.trim().charAt(0).toUpperCase()}</span>
             <div>
@@ -82,15 +102,19 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
           {can(admin, "users:read") ? <Link href={`/users/${person.id}`} className="button quiet">View the full account →</Link> : null}
         </section>
 
-        <section className="sup-card" aria-labelledby="conv-title">
-          <h2 id="conv-title">Conversation</h2>
-          <dl className="rows">
-            <div><dt>Status</dt><dd><span className={TAG[d.status]}>{LABEL[d.status]}</span></dd></div>
-            <div><dt>Started</dt><dd>{when(d.startedAt ?? last.createdAt)}</dd></div>
-            <div><dt>Last message</dt><dd>{when(last.createdAt)}</dd></div>
-            <div><dt>Messages</dt><dd>{d.messageCount}</dd></div>
-          </dl>
-        </section>
+        {d.otherTickets.length ? (
+          <section className="sup-card" aria-labelledby="others-title">
+            <h2 id="others-title">Their other tickets</h2>
+            <ul className="mini-list">
+              {d.otherTickets.map((other) => (
+                <li key={other.id}>
+                  <Link href={`/support/${other.id}`}>#{other.number} {other.subject}</Link>
+                  <span className={other.status === "open" ? "tag good" : "tag"}>{other.status === "open" ? "Open" : "Resolved"}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
 
         <Notes id={id} canWrite={canWrite} notes={d.notes.map((note) => ({ ...note, when: short(note.createdAt) }))} />
       </aside>

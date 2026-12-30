@@ -7,7 +7,7 @@ import { activityEvents } from '../db/schema.js';
 import { AppLogger } from '../logging/app-logger.js';
 
 /** What can show up in the live feed. The dashboard turns each into words. */
-export const ACTIVITY_KINDS = ['signed_up', 'signed_in', 'changed_password', 'reset_password', 'confirmed_email', 'deleted_account', 'sent_chat', 'sent_feedback', 'sent_contact', 'took_survey'] as const;
+export const ACTIVITY_KINDS = ['signed_up', 'signed_in', 'changed_password', 'reset_password', 'confirmed_email', 'deleted_account', 'opened_ticket', 'sent_chat', 'sent_feedback', 'sent_contact', 'took_survey'] as const;
 export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
 
 /** Events are kept this long. */

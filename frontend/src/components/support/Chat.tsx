@@ -1,18 +1,19 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { chatSchema, MAX_MESSAGE_LENGTH, supportRequest, type ChatMessage } from "@/lib/support";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { MAX_MESSAGE_LENGTH, supportRequest, ticketThreadSchema, type ChatMessage, type TicketThread } from "@/lib/support";
 import styles from "./support.module.css";
 
-/** How often an open conversation looks for an answer. */
 /** How often, at most, the chat tells the team that the person is typing. */
 const TYPING_PING_MS = 3_000;
+/** How often an open ticket looks for an answer. */
 const POLL_MS = 15_000;
 /** The counter of characters left shows when the message is getting long. */
 const SHOW_COUNT_FROM = Math.floor(MAX_MESSAGE_LENGTH * 0.8);
 const MAX_COMPOSER_HEIGHT = 140;
 
-const STARTERS = ["I have a question about a tool", "Something is not working for me", "I have an idea for the chart"];
 
 interface Pending {
   key: string;
@@ -33,11 +34,15 @@ const dayKey = (iso: string) => new Date(iso).toDateString();
 const clock = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 
 /**
- * A trader's conversation with the team. A message just sent shows at once, marked as sending, until the server has it.
- * Answers from the team appear here too (they are given in the admin dashboard).
+ * One support ticket: what was said, a box to write in while it is open, and a way to say it is solved. A message just sent shows at once,
+ * marked as sending, until the server has it. Answers from the team appear here too (they are given in the admin dashboard). A solved
+ * ticket is closed: it can still be read, but nothing more can be written in it, and a new problem is a new ticket.
  */
-export function Chat({ path, initial, label, tall = false }: { path: string; initial: ChatMessage[] | null; label: string; tall?: boolean }) {
-  const [messages, setMessages] = useState(initial);
+export function Chat({ ticketId, initial, label }: { ticketId: string; initial: TicketThread | null; label: string }) {
+  const router = useRouter();
+  const [messages, setMessages] = useState<ChatMessage[] | null>(initial?.messages ?? null);
+  const [status, setStatus] = useState<"open" | "resolved">(initial?.ticket.status ?? "open");
+  const [confirming, setConfirming] = useState(false);
   const [pending, setPending] = useState<Pending[]>([]);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -48,11 +53,13 @@ export function Chat({ path, initial, label, tall = false }: { path: string; ini
 
   const load = useCallback(async () => {
     try {
-      setMessages(chatSchema.parse(await supportRequest(path)).messages);
+      const thread = ticketThreadSchema.parse(await supportRequest(`tickets/${ticketId}`));
+      setMessages(thread.messages);
+      setStatus(thread.ticket.status);
     } catch {
       // Keeps what is on screen; the next look may work.
     }
-  }, [path]);
+  }, [ticketId]);
 
   useEffect(() => {
     const first = initial === null ? window.setTimeout(load, 0) : undefined;
@@ -88,7 +95,7 @@ export function Chat({ path, initial, label, tall = false }: { path: string; ini
     setError(null);
     requestAnimationFrame(resize);
     try {
-      await supportRequest(path, { body });
+      await supportRequest(`tickets/${ticketId}/messages`, { body });
       await load();
     } catch (failure) {
       setDraft(body); // nothing is lost: it is back in the box to send again
@@ -112,35 +119,22 @@ export function Chat({ path, initial, label, tall = false }: { path: string; ini
     return days;
   }, [messages]);
 
-  const empty = messages !== null && messages.length === 0 && !sending;
+  async function markSolved() {
+    setError(null);
+    try {
+      await supportRequest(`tickets/${ticketId}/close`, {});
+      setConfirming(false);
+      await load();
+      router.refresh();
+    } catch (failure) {
+      setError((failure as Error).message);
+    }
+  }
 
   return (
-    <div className={styles.chat} data-tall={tall}>
+    <div className={styles.chat} data-tall="true">
       <div className={styles.log} ref={log} role="log" aria-label={label} aria-live="polite">
-        {messages === null ? <p className={styles.quiet}>Loading the conversation…</p> : null}
-
-        {empty ? (
-          <div className={styles.starter}>
-            <p className={styles.starterTitle}>Say hello</p>
-            <>
-                <p className={styles.quiet}>A person on the team reads every message, so an answer can take a while. You can start with one of these.</p>
-                <div className={styles.starters}>
-                  {STARTERS.map((text) => (
-                    <button
-                      key={text}
-                      type="button"
-                      onClick={() => {
-                        setDraft(`${text}: `);
-                        box.current?.focus();
-                      }}
-                    >
-                      {text}
-                    </button>
-                  ))}
-                </div>
-            </>
-          </div>
-        ) : null}
+        {messages === null ? <p className={styles.quiet}>Loading the ticket…</p> : null}
 
         {groups.map((day) => (
           <div key={day.key} className={styles.day}>
@@ -191,38 +185,59 @@ export function Chat({ path, initial, label, tall = false }: { path: string; ini
         </p>
       ) : null}
 
-      <form className={styles.compose} onSubmit={send}>
-        <textarea
-          ref={box}
-          className={styles.composer}
-          rows={1}
-          maxLength={MAX_MESSAGE_LENGTH}
-          value={draft}
-          aria-label="Your message"
-          placeholder="Write a message"
-          onChange={(event) => {
-            setDraft(event.target.value);
-            resize();
-            // Lets the team see that something is being written: at most once every 3 seconds, only while there is text, and never an error.
-            if (event.target.value.trim() && Date.now() - lastTyping.current > TYPING_PING_MS) {
-              lastTyping.current = Date.now();
-              supportRequest("typing", {}).catch(() => undefined);
-            }
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) send(event);
-          }}
-        />
-        <button type="submit" className={styles.sendButton} disabled={sending || !draft.trim()} aria-label="Send message">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M22 2 11 13M22 2l-7 20-4-9-9-4z" />
-          </svg>
-        </button>
-      </form>
-      <p className={styles.hint}>
-        Enter to send, Shift and Enter for a new line.
-        {draft.length >= SHOW_COUNT_FROM ? <span className={styles.count}>{MAX_MESSAGE_LENGTH - draft.length} left</span> : null}
-      </p>
+      {status === "open" ? (
+        <>
+        <form className={styles.compose} onSubmit={send}>
+          <textarea
+            ref={box}
+            className={styles.composer}
+            rows={1}
+            maxLength={MAX_MESSAGE_LENGTH}
+            value={draft}
+            aria-label="Your message"
+            placeholder="Write a message"
+            onChange={(event) => {
+              setDraft(event.target.value);
+              resize();
+              // Lets the team see that something is being written: at most once every 3 seconds, only while there is text, and never an error.
+              if (event.target.value.trim() && Date.now() - lastTyping.current > TYPING_PING_MS) {
+                lastTyping.current = Date.now();
+                supportRequest(`tickets/${ticketId}/typing`, {}).catch(() => undefined);
+              }
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) send(event);
+            }}
+          />
+          <button type="submit" className={styles.sendButton} disabled={sending || !draft.trim()} aria-label="Send message">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M22 2 11 13M22 2l-7 20-4-9-9-4z" />
+            </svg>
+          </button>
+        </form>
+        <p className={styles.hint}>
+          Enter to send, Shift and Enter for a new line.
+          {draft.length >= SHOW_COUNT_FROM ? <span className={styles.count}>{MAX_MESSAGE_LENGTH - draft.length} left</span> : null}
+        </p>
+          <div className={styles.closeRow}>
+            {confirming ? (
+              <>
+                <span>Is it solved? It moves to your past tickets, and you cannot write in it any more.</span>
+                <button type="button" className={styles.linkButton} onClick={markSolved}>Yes, it is solved</button>
+                <button type="button" className={styles.linkButton} onClick={() => setConfirming(false)}>Not yet</button>
+              </>
+            ) : (
+              <button type="button" className={styles.linkButton} onClick={() => setConfirming(true)}>This is solved</button>
+            )}
+          </div>
+        </>
+      ) : (
+        <div className={styles.solved} role="status">
+          <p>This ticket is solved, so it is closed. You can still read it here.</p>
+          <p className={styles.quiet}>Need more help? Open a new ticket and tell us what is happening.</p>
+          <Link href="/support" className="button buttonSmall">Open a new ticket</Link>
+        </div>
+      )}
     </div>
   );
 }

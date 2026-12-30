@@ -58,20 +58,27 @@ export async function accountAction(_previous: Result, form: FormData): Promise<
 export async function replyAction(_previous: Result, form: FormData): Promise<Result> {
   const body = String(form.get("body") ?? "").trim();
   if (!body) return { error: "Write a reply first." };
-  const response = await call(`/admin/conversations/${id(form)}`, { method: "POST", body: { body } });
+  const response = await call(`/admin/tickets/${id(form)}/messages`, { method: "POST", body: { body } });
   return outcome(response.status === 201 ? 204 : response.status, response.data, "Sent.");
 }
 
 export async function resolveAction(_previous: Result, form: FormData): Promise<Result> {
-  const response = await call(`/admin/conversations/${id(form)}/resolve`, { method: "POST", body: { resolved: form.get("resolved") === "true" } });
+  const response = await call(`/admin/tickets/${id(form)}/resolve`, { method: "POST", body: { resolved: form.get("resolved") === "true" } });
   return outcome(response.status, response.data, "");
 }
 
 export async function noteAction(_previous: Result, form: FormData): Promise<Result> {
   const body = String(form.get("body") ?? "").trim();
   if (!body) return { error: "Write the note first." };
-  const response = await call(`/admin/conversations/${id(form)}/notes`, { method: "POST", body: { body } });
+  const response = await call(`/admin/tickets/${id(form)}/notes`, { method: "POST", body: { body } });
   return outcome(response.status === 201 ? 204 : response.status, response.data, "Note saved.");
+}
+
+export async function feedbackReplyAction(_previous: Result, form: FormData): Promise<Result> {
+  const body = String(form.get("body") ?? "").trim();
+  if (!body) return { error: "Write your reply first." };
+  const response = await call(`/admin/feedback/${id(form)}/reply`, { method: "POST", body: { body } });
+  return outcome(response.status, response.data, "Saved. The person sees it under their feedback.");
 }
 
 export async function handleAction(form: FormData) {

@@ -14,7 +14,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
   const all: (NavItem & { needs?: string; superOnly?: boolean; group?: string })[] = [
     { href: "/", label: "Overview" },
     { href: "/users", label: "Users", needs: "users:read", group: "People" },
-    { href: "/support", label: "Support chat", needs: "support:read", group: "Inbox" },
+    { href: "/support", label: "Tickets", needs: "support:read", group: "Inbox" },
     { href: "/feedback", label: "Feedback", needs: "feedback:read", group: "Inbox" },
     { href: "/contacts", label: "Contact form", needs: "contacts:read", group: "Inbox" },
     { href: "/survey", label: "Survey", needs: "survey:read", group: "Insights" },

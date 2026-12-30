@@ -470,6 +470,9 @@ table.users td { vertical-align: middle; }
 .note-list li { padding: 10px 12px; border-radius: 10px; background: var(--bg); }
 .note-list p { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
 .note-list span { font-size: 12px; }
+.mini-list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.mini-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; }
+.mini-list .tag { margin: 0; flex: none; }
 .spin { animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -517,6 +520,12 @@ table.users td { vertical-align: middle; }
 .tag.rating svg { width: 13px; height: 13px; }
 .tag.muted-tag { color: var(--muted); }
 .fb-message { padding: 10px 14px; border-left: 3px solid var(--accent); border-radius: 0 10px 10px 0; background: color-mix(in srgb, var(--raised) 50%, transparent); white-space: pre-wrap; overflow-wrap: anywhere; }
+.fb-reply { display: flex; flex-direction: column; gap: 10px; }
+.fb-reply .hint { font-size: 12.5px; }
+.fb-reply textarea { width: 100%; }
+.fb-answer { padding: 10px 14px; border-left: 3px solid var(--good); border-radius: 0 10px 10px 0; background: color-mix(in srgb, var(--good) 8%, transparent); }
+.fb-answer strong { color: var(--good); font-size: 12.5px; }
+.fb-answer p { margin-top: 2px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .fb-actions { display: flex; align-items: center; gap: 8px; }
 .fb-actions .tag { margin: 0; }
 .fb-actions form { display: contents; }

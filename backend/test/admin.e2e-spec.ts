@@ -31,6 +31,12 @@ describe('admin (e2e)', () => {
     return { headers: bearer(made.accessToken), id: made.user.id, refresh: made.refreshToken, token: made.accessToken };
   }
 
+  /** A person opens a support ticket (over HTTP, as the product does). Returns its id. */
+  async function openTicket(person: { Authorization: string } | { headers: { Authorization: string } }, subject: string, body = 'Details of the problem') {
+    const headers = 'headers' in person ? person.headers : person;
+    return ((await http().post('/support/tickets').set(headers).send({ subject, body }).expect(201)).body as { id: string }).id;
+  }
+
   /** The super admin is made the way it is in real life: outside the app (here, straight into the table, as the script does). */
   async function makeSuper(email: string) {
     const passwordHash = await ctx.app.get(PasswordHasher).hash(adminPassword);
@@ -73,7 +79,7 @@ describe('admin (e2e)', () => {
   const routes: [string, 'get' | 'post' | 'patch' | 'delete'][] = [
     ['/admin/me', 'get'], ['/admin/overview', 'get'], ['/admin/system', 'get'], ['/admin/activity', 'get'],
     ['/admin/users', 'get'], ['/admin/users/00000000-0000-4000-8000-000000000000', 'get'], ['/admin/users/00000000-0000-4000-8000-000000000000/suspend', 'post'],
-    ['/admin/users/00000000-0000-4000-8000-000000000000', 'delete'], ['/admin/conversations', 'get'], ['/admin/feedback', 'get'], ['/admin/contacts', 'get'],
+    ['/admin/users/00000000-0000-4000-8000-000000000000', 'delete'], ['/admin/tickets', 'get'], ['/admin/feedback', 'get'], ['/admin/contacts', 'get'],
     ['/admin/survey', 'get'], ['/admin/live', 'get'], ['/admin/team', 'get'], ['/admin/team', 'post'], ['/admin/roles', 'get'], ['/admin/roles', 'post'],
   ];
 
@@ -147,7 +153,7 @@ describe('admin (e2e)', () => {
   it('shows and allows only what an admin was given, and a write includes its read', async () => {
     const support = await newAdmin('agent@example.com', { permissions: ['support:write'] });
     expect((await http().get('/admin/me').set(support).expect(200)).body.permissions).toEqual(['support:read', 'support:write']);
-    await http().get('/admin/conversations').set(support).expect(200);
+    await http().get('/admin/tickets').set(support).expect(200);
     await http().get('/admin/users').set(support).expect(403);
     await http().get('/admin/overview').set(support).expect(403);
     await http().get('/admin/activity').set(support).expect(403);
@@ -179,7 +185,7 @@ describe('admin (e2e)', () => {
     expect((await http().get('/admin/me').set(moderator).expect(200)).body).toMatchObject({ roleName: 'Moderator', permissions: ['feedback:read', 'feedback:write', 'contacts:read', 'survey:read'] });
     await http().get('/admin/feedback').set(moderator).expect(200);
     await http().get('/admin/support').set(moderator).expect(404);
-    await http().get('/admin/conversations').set(moderator).expect(403);
+    await http().get('/admin/tickets').set(moderator).expect(403);
     // Changing the role changes everyone who has it, at once.
     await http().patch(`/admin/roles/${roleId}`).set(boss).send({ name: 'Moderator', permissions: ['contacts:read'] }).expect(204);
     await http().get('/admin/feedback').set(moderator).expect(403);
@@ -248,15 +254,15 @@ describe('admin (e2e)', () => {
     expect((await http().get('/admin/system').set(boss).expect(200)).body).toMatchObject({ database: true, cache: true });
   });
 
-  it('answers the chat, and marks feedback and contact messages handled', async () => {
-    await http().post(`/admin/conversations/${traderId}`).set(boss).send({ body: 'too early' }).expect(404);
-    await http().post('/support/messages').set(trader).send({ body: 'Help with fib' }).expect(201);
-    stats().forget(); // the numbers are kept for a few seconds; the trader's message came from outside the dashboard
+  it('answers a ticket, and marks feedback and contact messages handled', async () => {
+    await http().post('/admin/tickets/00000000-0000-4000-8000-000000000000/messages').set(boss).send({ body: 'too early' }).expect(404);
+    const ticket = await openTicket(trader, 'Help with fib', 'Help with fib');
+    stats().forget(); // the numbers are kept for a few seconds; the trader's ticket came from outside the dashboard
     expect((await http().get('/admin/me').set(boss)).body.waiting.chats).toBe(1);
-    await http().post(`/admin/conversations/${traderId}`).set(boss).send({ body: 'On it' }).expect(201);
+    await http().post(`/admin/tickets/${ticket}/messages`).set(boss).send({ body: 'On it' }).expect(201);
     // A reply made here shows at once.
     expect((await http().get('/admin/me').set(boss)).body.waiting.chats).toBe(0);
-    expect((await http().get('/support/messages').set(trader).expect(200)).body.messages.at(-1)).toMatchObject({ body: 'On it', fromTeam: true });
+    expect((await http().get(`/support/tickets/${ticket}`).set(trader).expect(200)).body.messages.at(-1)).toMatchObject({ body: 'On it', fromTeam: true });
 
     await http().post('/support/feedback').set(trader).send({ source: 'tool', tool: 'rectangle', rating: 'down' }).expect(204);
     await http().post('/support/contact').send({ name: 'Ada', email: 'ada@example.com', message: 'Hi' }).expect(204);
@@ -340,14 +346,15 @@ describe('admin (e2e)', () => {
   it('shows more about one account: how much it is used, what it did lately, what it agreed to', async () => {
     const person = await signInTrader('profile-person@example.com');
     await http().post('/auth/login').send({ email: 'profile-person@example.com', password }).expect(200);
-    await http().post('/support/messages').set(person.headers).send({ body: 'Hello team' }).expect(201);
+    await openTicket(person, 'Hello team', 'A private detail of my problem');
     await new Promise((done) => setTimeout(done, 200));
     const d = (await http().get(`/admin/users/${person.id}`).set(boss).expect(200)).body;
-    expect(d).toMatchObject({ messages: 1, feedbackSent: 0, indicators: 0, watchlist: 0, playbooks: 0, theme: 'teal' });
+    expect(d).toMatchObject({ feedbackSent: 0, indicators: 0, watchlist: 0, playbooks: 0, theme: 'teal' });
+    expect(d.tickets).toEqual([expect.objectContaining({ subject: 'Hello team', status: 'open' })]);
     expect(d.sessions).toBeGreaterThanOrEqual(2);
     expect(d.accepted.map((a: { document: string }) => a.document).sort()).toEqual(['privacy', 'terms']);
-    expect(d.activity.map((e: { kind: string }) => e.kind).sort()).toEqual(['sent_chat', 'signed_in', 'signed_up']);
-    expect(JSON.stringify(d)).not.toMatch(/password|hash|Hello team/i);
+    expect(d.activity.map((e: { kind: string }) => e.kind).sort()).toEqual(['opened_ticket', 'signed_in', 'signed_up']);
+    expect(JSON.stringify(d)).not.toMatch(/password|hash|private detail/i); // the ticket's title is shown, what was written in it is not
   });
 
   it('keeps the figures for a few seconds, and shows a change made in the dashboard at once', async () => {
@@ -421,11 +428,11 @@ describe('admin (e2e)', () => {
 
     const person = await signInTrader('feed-person@example.com'); // signed up
     await http().post('/auth/login').send({ email: 'feed-person@example.com', password }).expect(200); // signed in
-    await http().post('/support/messages').set(person.headers).send({ body: 'a private question about my account' }).expect(201); // wrote in the chat
+    await openTicket(person, 'A private question about my account', 'a private question about my account'); // opened a ticket
     await waitFor(async () => (await feedOf(boss)).filter((e) => e.email === 'feed-person@example.com').length >= 3);
 
     const mine = (await feedOf(boss)).filter((e) => e.email === 'feed-person@example.com');
-    expect(mine.map((e) => e.kind).sort()).toEqual(['sent_chat', 'signed_in', 'signed_up']);
+    expect(mine.map((e) => e.kind).sort()).toEqual(['opened_ticket', 'signed_in', 'signed_up']);
     // Newest first, and nothing anyone typed is in it.
     const all = await feedOf(boss);
     expect(all.map((e) => e.createdAt)).toEqual(all.map((e) => e.createdAt).toSorted().reverse());
@@ -518,74 +525,86 @@ describe('admin (e2e)', () => {
     expect(JSON.stringify(first)).not.toMatch(/password|hash/i);
   });
 
-  it('shows each support chat as Waiting, Answered or Resolved, lets the team resolve and write notes, and reopens by itself when the person writes', async () => {
+  it('shows each ticket as Waiting, Answered or Resolved, lets the team resolve and reopen it and write notes, and keeps a resolved ticket closed', async () => {
     const waitingCount = async () => {
       stats().forget();
       return (await http().get('/admin/me').set(boss).expect(200)).body.waiting.chats as number;
     };
-    const status = async (id: string) => (await http().get(`/admin/conversations/${id}`).set(boss).expect(200)).body.status as string;
+    const status = async (id: string) => (await http().get(`/admin/tickets/${id}`).set(boss).expect(200)).body.ticket.status as string;
     const person = await signInTrader('chat-person@example.com');
     const baseline = await waitingCount();
 
-    await http().post('/support/messages').set(person.headers).send({ body: 'My chart will not load' }).expect(201);
-    expect(await status(person.id)).toBe('waiting');
+    const ticket = await openTicket(person, 'My chart will not load', 'My chart will not load');
+    expect(await status(ticket)).toBe('waiting');
+    await ctx.db.update(users).set({ lastSeenAt: new Date(Date.now() - 60 * 60_000) }).where(eq(users.id, person.id)); // away, so a reply is emailed
+    const mailBefore = ctx.sent.length;
     expect(await waitingCount()).toBe(baseline + 1);
-    const list = (await http().get('/admin/conversations').set(boss).expect(200)).body;
-    expect(list.conversations.find((c: { userId: string }) => c.userId === person.id)).toMatchObject({ status: 'waiting', email: 'chat-person@example.com' });
+    const list = (await http().get('/admin/tickets').set(boss).expect(200)).body;
+    expect(list.tickets.find((t: { id: string }) => t.id === ticket)).toMatchObject({ status: 'waiting', email: 'chat-person@example.com', subject: 'My chart will not load' });
     expect(list.counts.all).toBe(list.counts.waiting + list.counts.answered + list.counts.resolved);
 
-    // Replying makes it Answered; resolving makes it Resolved and takes it out of the waiting count.
-    await http().post(`/admin/conversations/${person.id}`).set(boss).send({ body: 'Try a hard refresh' }).expect(201);
-    expect(await status(person.id)).toBe('answered');
-    await http().post(`/admin/conversations/${person.id}/resolve`).set(boss).send({ resolved: true }).expect(204);
-    expect(await status(person.id)).toBe('resolved');
+    // Replying makes it Answered; resolving closes it and takes it out of the waiting count.
+    await http().post(`/admin/tickets/${ticket}/messages`).set(boss).send({ body: 'Try a hard refresh' }).expect(201);
+    expect(await status(ticket)).toBe('answered');
+    await new Promise((done) => setTimeout(done, 200));
+    expect(ctx.sent.length).toBe(mailBefore + 1);
+    expect(ctx.sent[mailBefore]!.subject).toBe('The Vireo team replied to you');
+    expect(ctx.sent[mailBefore]!.html).toContain(`http://localhost:3000/support/${ticket}`); // straight to the ticket
+    expect(`${ctx.sent[mailBefore]!.html}`).not.toContain('Try a hard refresh');
+    await http().post(`/admin/tickets/${ticket}/resolve`).set(boss).send({ resolved: true }).expect(204);
+    expect(await status(ticket)).toBe('resolved');
     expect(await waitingCount()).toBe(baseline);
-    // Reopened by hand, or by the person writing again.
-    await http().post(`/admin/conversations/${person.id}/resolve`).set(boss).send({ resolved: false }).expect(204);
-    expect(await status(person.id)).toBe('answered');
-    await http().post(`/admin/conversations/${person.id}/resolve`).set(boss).send({ resolved: true }).expect(204);
-    await http().post('/support/messages').set(person.headers).send({ body: 'Still broken' }).expect(201);
-    expect(await status(person.id)).toBe('waiting');
+    // A resolved ticket is closed on both sides: nobody can write in it until it is reopened.
+    await http().post(`/admin/tickets/${ticket}/messages`).set(boss).send({ body: 'More' }).expect(409);
+    await http().post(`/support/tickets/${ticket}/messages`).set(person.headers).send({ body: 'Still broken' }).expect(409);
+    await http().post(`/admin/tickets/${ticket}/resolve`).set(boss).send({ resolved: false }).expect(204);
+    expect(await status(ticket)).toBe('answered');
+    await http().post(`/support/tickets/${ticket}/messages`).set(person.headers).send({ body: 'Still broken' }).expect(201);
+    expect(await status(ticket)).toBe('waiting');
     expect(await waitingCount()).toBe(baseline + 1);
 
-    // Who they are, and the team's notes (which the person never gets).
-    const detail = (await http().get(`/admin/conversations/${person.id}`).set(boss).expect(200)).body;
+    // Who it is from, and the team's notes (which the person never gets).
+    const detail = (await http().get(`/admin/tickets/${ticket}`).set(boss).expect(200)).body;
     expect(detail.person).toMatchObject({ email: 'chat-person@example.com', name: ACCEPTED.name });
+    expect(detail.ticket).toMatchObject({ subject: 'My chart will not load', open: true });
+    expect(detail.ticket.number).toBeGreaterThan(0);
     expect(detail.messageCount).toBe(3);
-    expect(detail.startedAt).toBeTruthy();
-    await http().post(`/admin/conversations/${person.id}/notes`).set(boss).send({ body: 'Asked about chart loading twice' }).expect(201);
-    await http().post(`/admin/conversations/${person.id}/notes`).set(boss).send({ body: '   ' }).expect(400);
-    const notes = (await http().get(`/admin/conversations/${person.id}`).set(boss)).body.notes;
-    expect(notes).toEqual([expect.objectContaining({ body: 'Asked about chart loading twice', adminEmail: 'boss@example.com' })]);
-    expect(JSON.stringify((await http().get('/support/messages').set(person.headers).expect(200)).body)).not.toContain('Asked about chart loading');
+    await http().post(`/admin/tickets/${ticket}/notes`).set(boss).send({ body: 'Asked about chart loading twice' }).expect(201);
+    await http().post(`/admin/tickets/${ticket}/notes`).set(boss).send({ body: '   ' }).expect(400);
+    expect((await http().get(`/admin/tickets/${ticket}`).set(boss)).body.notes).toEqual([expect.objectContaining({ body: 'Asked about chart loading twice', adminEmail: 'boss@example.com' })]);
+    expect(JSON.stringify((await http().get(`/support/tickets/${ticket}`).set(person.headers).expect(200)).body)).not.toContain('Asked about chart loading');
+    // The person's other tickets are listed beside it.
+    const other = await openTicket(person, 'Another problem');
+    expect((await http().get(`/admin/tickets/${ticket}`).set(boss)).body.otherTickets).toEqual([expect.objectContaining({ id: other, subject: 'Another problem' })]);
 
     // Reading is one permission, changing is another.
     const reader = await newAdmin('chat-reader@example.com', { permissions: ['support:read'] });
-    await http().get(`/admin/conversations/${person.id}`).set(reader).expect(200);
-    await http().post(`/admin/conversations/${person.id}/resolve`).set(reader).send({ resolved: true }).expect(403);
-    await http().post(`/admin/conversations/${person.id}/notes`).set(reader).send({ body: 'x' }).expect(403);
-    await http().post(`/admin/conversations/${person.id}/resolve`).set(boss).send({ resolved: true }).expect(204);
-    await http().post('/admin/conversations/00000000-0000-4000-8000-000000000000/resolve').set(boss).send({ resolved: true }).expect(404);
+    await http().get(`/admin/tickets/${ticket}`).set(reader).expect(200);
+    await http().post(`/admin/tickets/${ticket}/resolve`).set(reader).send({ resolved: true }).expect(403);
+    await http().post(`/admin/tickets/${ticket}/notes`).set(reader).send({ body: 'x' }).expect(403);
+    await http().post(`/admin/tickets/${ticket}/resolve`).set(boss).send({ resolved: true }).expect(204);
+    await http().post('/admin/tickets/00000000-0000-4000-8000-000000000000/resolve').set(boss).send({ resolved: true }).expect(404);
   });
 
-  it('tells the team when the person is typing in their chat, until they stop or send', async () => {
+  it('tells the team when the person is typing in a ticket, until they stop or send', async () => {
     const person = await signInTrader('typist@example.com');
-    const pulse = async (session = boss) => (await http().get(`/admin/conversations/${person.id}/pulse`).set(session).expect(200)).body as { typing: boolean; messages: number };
+    const ticket = await openTicket(person, 'Typing test', 'First message');
+    const pulse = async (session = boss) => (await http().get(`/admin/tickets/${ticket}/pulse`).set(session).expect(200)).body as { typing: boolean; messages: number };
 
-    expect(await pulse()).toMatchObject({ typing: false, messages: 0 });
-    await http().post('/support/typing').expect(401);
-    await http().post('/support/typing').set(person.headers).send({}).expect(204);
+    expect(await pulse()).toMatchObject({ typing: false, messages: 1 });
+    await http().post(`/support/tickets/${ticket}/typing`).expect(401);
+    await http().post(`/support/tickets/${ticket}/typing`).set(person.headers).send({}).expect(204);
     expect((await pulse()).typing).toBe(true);
 
-    // Sending ends it at once, and the new message shows in the count (which is what tells the page to read the conversation again).
-    await http().post('/support/messages').set(person.headers).send({ body: 'Hello there' }).expect(201);
-    expect(await pulse()).toMatchObject({ typing: false, messages: 1 });
+    // Sending ends it at once, and the new message shows in the count (which is what tells the page to read the ticket again).
+    await http().post(`/support/tickets/${ticket}/messages`).set(person.headers).send({ body: 'Hello there' }).expect(201);
+    expect(await pulse()).toMatchObject({ typing: false, messages: 2 });
 
-    // Only admins who may read the chat can look, and what the person is told is nothing.
+    // Only admins who may read the tickets can look.
     const nobody = await newAdmin('no-support@example.com', { permissions: ['users:read'] });
-    await http().get(`/admin/conversations/${person.id}/pulse`).set(nobody).expect(403);
-    await http().get(`/admin/conversations/${person.id}/pulse`).expect(401);
-    await http().get(`/admin/conversations/${person.id}/pulse`).set(person.headers).expect(401);
+    await http().get(`/admin/tickets/${ticket}/pulse`).set(nobody).expect(403);
+    await http().get(`/admin/tickets/${ticket}/pulse`).expect(401);
+    await http().get(`/admin/tickets/${ticket}/pulse`).set(person.headers).expect(401);
   });
 
   it('lists feedback by tab (open, handled, all) a page at a time, with the figures for the cards', async () => {
@@ -618,4 +637,68 @@ describe('admin (e2e)', () => {
     expect((await list('?show=all&pageSize=25')).pageSize).toBe(25);
     for (const bad of ['?pageSize=10', '?show=nope', '?page=0']) await http().get(`/admin/feedback${bad}`).set(boss).expect(400);
   });
+
+  it('answers feedback on the feedback itself (not in a ticket), shows it to the person under their feedback, and emails them once an hour unless they are here', async () => {
+    const waitQuiet = () => new Promise((done) => setTimeout(done, 200));
+    const give = async (who: { headers: { Authorization: string } }, message: string) => {
+      await http().post('/support/feedback').set(who.headers).send({ source: 'form', category: 'idea', message }).expect(204);
+      const all = (await http().get('/admin/feedback?show=all&pageSize=100').set(boss).expect(200)).body.feedback as { id: string; message: string }[];
+      return all.find((f) => f.message === message)!.id;
+    };
+
+    const away = await signInTrader('feedback-away@example.com');
+    const id = await give(away, 'Please add email alerts for gold');
+    await waitQuiet();
+    // Their own request just now counted as being here; they have since gone away.
+    await ctx.db.update(users).set({ lastSeenAt: new Date(Date.now() - 60 * 60_000) }).where(eq(users.id, away.id));
+    const before = ctx.sent.length;
+
+    await http().post(`/admin/feedback/${id}/reply`).set(boss).send({ body: 'Great idea, alerts are on our list.' }).expect(204);
+    // The answer is on the feedback, and no ticket or chat message was made: feedback and tickets stay apart.
+    expect((await http().get('/support/tickets').set(away.headers).expect(200)).body.tickets).toEqual([]);
+    const mine = (await http().get('/support/feedback').set(away.headers).expect(200)).body.feedback as { id: string; message: string; reply: string | null; repliedAt: string | null }[];
+    expect(mine).toEqual([expect.objectContaining({ id, message: 'Please add email alerts for gold', reply: 'Great idea, alerts are on our list.' })]);
+    expect(mine[0]!.repliedAt).not.toBeNull();
+    // Handled and replied in the admin list.
+    const item = ((await http().get('/admin/feedback?show=handled&pageSize=100').set(boss)).body.feedback as { id: string; reply: string; repliedAt: string | null; handledAt: string | null }[]).find((f) => f.id === id)!;
+    expect(item).toMatchObject({ reply: 'Great idea, alerts are on our list.' });
+    expect(item.repliedAt).not.toBeNull();
+    expect(item.handledAt).not.toBeNull();
+    // One email, pointing at the Support page, saying nothing of what was written.
+    await waitQuiet();
+    expect(ctx.sent.length).toBe(before + 1);
+    expect(ctx.sent[before]!.to).toBe('feedback-away@example.com');
+    expect(ctx.sent[before]!.subject).toBe('The Vireo team answered your feedback');
+    expect(ctx.sent[before]!.html).toContain('http://localhost:3000/support');
+    expect(`${ctx.sent[before]!.html} ${ctx.sent[before]!.text}`).not.toMatch(/alerts are on our list|email alerts for gold/);
+    // Answering again replaces the answer and sends no second email within the hour.
+    await http().post(`/admin/feedback/${id}/reply`).set(boss).send({ body: 'And it is now planned.' }).expect(204);
+    expect(((await http().get('/support/feedback').set(away.headers)).body.feedback[0] as { reply: string }).reply).toBe('And it is now planned.');
+    await waitQuiet();
+    expect(ctx.sent.length).toBe(before + 1);
+    // Nobody else sees it.
+    const stranger = await signInTrader('feedback-stranger@example.com');
+    expect((await http().get('/support/feedback').set(stranger.headers).expect(200)).body.feedback).toEqual([]);
+
+    // Someone who is online right now sees it on the page: no email.
+    const here = await signInTrader('feedback-here@example.com');
+    const hereId = await give(here, 'The chart is great');
+    await waitQuiet();
+    await ctx.db.update(users).set({ lastSeenAt: new Date() }).where(eq(users.id, here.id));
+    const mailBefore = ctx.sent.length;
+    await http().post(`/admin/feedback/${hereId}/reply`).set(boss).send({ body: 'Thank you!' }).expect(204);
+    await waitQuiet();
+    expect(ctx.sent.length).toBe(mailBefore);
+
+    // Checks on the request and on who may do it: it only needs the feedback permission now.
+    await http().post(`/admin/feedback/${id}/reply`).set(boss).send({ body: '   ' }).expect(400);
+    await http().post(`/admin/feedback/${id}/reply`).set(boss).send({ body: 'x'.repeat(1501) }).expect(400);
+    await http().post('/admin/feedback/00000000-0000-4000-8000-000000000000/reply').set(boss).send({ body: 'Hello' }).expect(404);
+    const writer = await newAdmin('fb-writer@example.com', { permissions: ['feedback:write'] });
+    await http().post(`/admin/feedback/${id}/reply`).set(writer).send({ body: 'From a colleague' }).expect(204);
+    const reader = await newAdmin('fb-reader@example.com', { permissions: ['feedback:read'] });
+    await http().post(`/admin/feedback/${id}/reply`).set(reader).send({ body: 'Hello' }).expect(403);
+  });
+
+
 });

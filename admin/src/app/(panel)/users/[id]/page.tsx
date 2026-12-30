@@ -27,7 +27,7 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
     ["Drawings", n(d.drawings.reduce((sum, row) => sum + row.n, 0)), d.drawings.length ? `on ${d.drawings.length} ${d.drawings.length === 1 ? "market" : "markets"}` : "none yet"],
     ["Indicators", n(d.indicators), "added to charts"],
     ["Sign-ins", n(d.sessions), "sessions started"],
-    ["Support messages", n(d.messages), d.messages ? "in the chat" : "none"],
+    ["Support tickets", n(d.tickets.length), d.tickets.length ? `${d.tickets.filter((t) => t.status === "open").length} open` : "none"],
     ["Feedback sent", n(d.feedbackSent), "from the tools and the form"],
     ["Saved", n(d.watchlist + d.playbooks), `${d.watchlist} watchlist · ${d.playbooks} playbooks`],
   ];
@@ -81,7 +81,6 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
             {d.accepted.map((a) => (
               <div key={`${a.document}-${a.version}`}><dt>Accepted {a.document}</dt><dd>version {a.version}, {when(a.acceptedAt)}</dd></div>
             ))}
-            {d.messages ? <div><dt>Support chat</dt><dd><Link href={`/support/${u.id}`}>Open the conversation →</Link></dd></div> : null}
           </dl>
         </section>
 
@@ -116,6 +115,22 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
           {d.tools.length ? <Bars rows={d.tools.map((row) => ({ label: toolName(row.kind), value: row.n }))} /> : <p className="muted">No drawings yet.</p>}
         </section>
       </div>
+
+      <section className="card" aria-labelledby="tickets">
+        <h2 id="tickets">Support tickets</h2>
+        {d.tickets.length ? (
+          <ul className="mini-list">
+            {d.tickets.map((t) => (
+              <li key={t.id}>
+                <Link href={`/support/${t.id}`}>#{t.number} {t.subject}</Link>
+                <span className={t.status === "open" ? "tag good" : "tag"}>{t.status === "open" ? "Open" : "Resolved"}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="muted">No tickets from this person.</p>
+        )}
+      </section>
 
       <section className="card" aria-labelledby="feedback">
         <h2 id="feedback">Latest feedback</h2>

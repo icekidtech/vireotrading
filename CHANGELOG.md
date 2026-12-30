@@ -49,6 +49,16 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how entries and commit messages are w
   each message as a card (who it is from, with a link to their account, what it is about, the rating, the text and a Mark handled
   button), ratings by tool as bars beside the list, and a footer with 25, 50 or 100 per page. The backend takes `show=open|handled|all`
   and `pageSize` for feedback and the contact form.
+- **Support is now tickets, and feedback is separate.** A trader opens a **ticket** (a short title and what is wrong) and follows it on
+  their Support page until it is solved; a solved ticket is closed (no more messages, from either side) but stays in their **Past
+  tickets**, where they can still open and read it, and a new problem is a new ticket. They can mark a ticket solved themselves, and can
+  have 5 open at a time. Before, the whole Support page was one endless conversation. In the admin the inbox lists tickets (number,
+  title, who, status), a ticket page shows the person's details and their other tickets, and the team can resolve, reopen and add notes.
+  Everyone's existing conversation became ticket #1 ("Earlier conversation") for them, nothing lost. The reply email (not when the person
+  is online, at most once an hour) now links straight to the ticket.
+- **Feedback answers are not tickets.** Each feedback card has a Reply button; the answer is kept on the feedback and the person sees it
+  under **Your feedback** on their Support page, with an email to say there is one (the email never says what was written; the same rules).
+  It only needs the feedback-write permission. Run `pnpm migrate` (it moves the existing conversations into tickets).
 - **The numbers on the admin menu now keep up.** They used to be read once when the page loaded, so a new feedback message or chat did
   not show until a full reload. The menu now asks again every 15 seconds while the tab is open, and when you return to it.
 - **Admin on a phone:** a bottom bar (Overview, Users, Support, Feedback, More) that stays put while you scroll, with the rest

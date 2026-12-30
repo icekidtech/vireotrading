@@ -20,6 +20,10 @@ export const feedbackSchema = z
 export type FeedbackBody = z.infer<typeof feedbackSchema>;
 
 export const messageSchema = z.object({ body: z.string().trim().min(1).max(MAX_MESSAGE_LENGTH) });
+/** A new ticket: what it is about, and the first message describing the problem. */
+export const MAX_SUBJECT_LENGTH = 120;
+export const createTicketSchema = z.object({ subject: z.string().trim().min(3, 'Give the ticket a short title').max(MAX_SUBJECT_LENGTH), body: z.string().trim().min(1).max(MAX_MESSAGE_LENGTH) });
+export type CreateTicketBody = z.infer<typeof createTicketSchema>;
 export type MessageBody = z.infer<typeof messageSchema>;
 
 export const contactSchema = z.object({

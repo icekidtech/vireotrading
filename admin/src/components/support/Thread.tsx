@@ -18,13 +18,13 @@ export function MessageList({ children, count }: { children: React.ReactNode; co
     list.current?.scrollTo({ top: list.current.scrollHeight });
   }, [count]);
   return (
-    <div className="sup-messages" role="log" aria-label="Conversation" ref={list}>
+    <div className="sup-messages" role="log" aria-label="Ticket" ref={list}>
       {children}
     </div>
   );
 }
 
-/** Resolve, or Reopen, the conversation. */
+/** Resolve (close) the ticket, or reopen it. */
 export function ResolveButton({ id, resolved }: { id: string; resolved: boolean }) {
   const [result, action, pending] = useActionState(resolveAction, {});
   return (
@@ -71,13 +71,13 @@ export function Composer({ id }: { id: string }) {
           </svg>
         </button>
       </div>
-      <p className="muted hint">The person reads this in their support chat. Enter sends, Shift+Enter adds a line.</p>
+      <p className="muted hint">The person reads this in their ticket. Enter sends, Shift+Enter adds a line.</p>
       <Said result={result.done ? {} : result} />
     </form>
   );
 }
 
-/** What the team writes to itself about this conversation. */
+/** What the team writes to itself about this ticket. */
 export function Notes({ id, notes, canWrite }: { id: string; notes: { id: string; adminEmail: string; body: string; createdAt: string; when: string }[]; canWrite: boolean }) {
   const form = useRef<HTMLFormElement>(null);
   const [result, action, pending] = useActionState(async (previous: Result, data: FormData) => {

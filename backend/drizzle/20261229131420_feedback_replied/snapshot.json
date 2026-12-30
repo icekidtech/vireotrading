@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "4f56d285-7c19-403c-8e41-c27462330fe4",
+  "prevIds": [
+    "24c5cc85-2490-4cd9-ab4c-521165eb3eaf"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "feedback",
+        "replied_at"
+      ],
+      "writes": [
+        "s|col|public.feedback.replied_at",
+        "n|col|public.feedback.replied_at",
+        "e|col|public.feedback.replied_at"
+      ],
+      "reads": [
+        "n|tbl|public.feedback",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "feedback",
+        "name": "replied_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

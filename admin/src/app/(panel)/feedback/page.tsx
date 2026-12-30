@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { FeedbackReply } from "@/components/FeedbackReply";
 import { Icon } from "@/components/icons";
 import { ListFooter } from "@/components/ListFooter";
 import { HandledButton } from "@/components/Parts";
@@ -25,6 +26,8 @@ export default async function FeedbackPage({ searchParams }: { searchParams: Pro
   const page = pageNumber(params.page);
   const data = await read<FeedbackList>(`/admin/feedback?${new URLSearchParams({ show, page: String(page), pageSize })}`);
   const { stats } = data;
+  // Answering feedback is part of handling it, so it needs only the feedback permission. (It is kept on the feedback and is not a support ticket.)
+  const canReply = can(admin, "feedback:write");
   const rated = stats.up + stats.down;
   const tools = [...new Set(data.ratings.map((r) => r.tool))]
     .map((tool) => ({ tool, up: data.ratings.find((r) => r.tool === tool && r.rating === "up")?.n ?? 0, down: data.ratings.find((r) => r.tool === tool && r.rating === "down")?.n ?? 0 }))
@@ -97,8 +100,10 @@ export default async function FeedbackPage({ searchParams }: { searchParams: Pro
                         {f.tool ? <span className="tag">{toolName(f.tool)}</span> : null}
                         {f.category ? <span className="tag">{toolName(f.category)}</span> : null}
                         <span className="tag muted-tag">{f.source === "tool" ? "From a tool" : "From the form"}</span>
+                        {f.repliedAt ? <span className="tag good">Replied</span> : null}
                       </p>
                       {f.message ? <p className="fb-message">{f.message}</p> : <p className="muted">Only a rating, no written message.</p>}
+                      {canReply ? <FeedbackReply id={f.id} reply={f.reply} /> : f.reply ? <div className="fb-answer"><strong>Your answer</strong><p>{f.reply}</p></div> : null}
                     </div>
                     <div className="fb-actions">
                       {f.handledAt ? <span className="tag good">Handled</span> : null}

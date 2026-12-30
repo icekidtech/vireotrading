@@ -50,7 +50,7 @@ export default async function OverviewPage() {
           <p className="muted">by {count(o.drawings.people, "person", "people")} · {count(o.indicators, "indicator")}</p>
         </Link>
         <Link href="/support" className="stat">
-          <h2>Chats waiting</h2>
+          <h2>Tickets waiting</h2>
           <p className="figure">{figure(o.waiting.chats)}</p>
           <p className="muted">need an answer</p>
         </Link>

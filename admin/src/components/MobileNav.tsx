@@ -47,7 +47,7 @@ export function MobileNav({ items, name, roleLabel }: { items: NavItem[]; name: 
                 <Icon name={href} />
                 {count ? <span className="badge" aria-label={`${count} waiting`}>{count}</span> : null}
               </span>
-              <span>{label.replace(" chat", "").replace(" form", "")}</span>
+              <span>{label.replace(" form", "")}</span>
             </Link>
           );
         })}
