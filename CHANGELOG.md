@@ -6,6 +6,13 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how entries and commit messages are w
 
 ## [Unreleased]
 
+### Changed
+- **Admin survey page rebuilt.** Statistics come first (responses, last 7 days, questions answered on average, how many would
+  pay, top market, top style, biggest annoyance), then the results by question, the free-text answers, and a list of
+  responses (newest first, 25/50/100 per page). Clicking a row opens that response: every question with the answer given and
+  how common it is among all respondents, and a short conclusion worked out from the real numbers (how typical they are,
+  how their price-gap answer compares, unusual choices). The survey is anonymous, so responses are named by number.
+
 ### Fixed
 - **Signing out did not sign you out in production.** The session cookies are named with a `__Host-` prefix there, and a
   browser ignores any change to such a cookie that is not also marked Secure, deletions included. Signing out (and ending an
